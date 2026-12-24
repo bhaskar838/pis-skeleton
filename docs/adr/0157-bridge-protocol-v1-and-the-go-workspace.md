@@ -58,7 +58,8 @@ sends an agent nothing newer than the minor version it named.
 `go.work` names the Go version and the modules: `packages/go/bridge_protocol` now, the relay and the agent with their
 tasks. `scripts/go.sh` is the one way to run Go's checks, and `make`, CI and the build server's gate all call it:
 - the generated code is current, the contract is linted and formatted, the modules are tidy;
-- golangci-lint, which also forbids `os/exec` and `plugin` in every module: nothing at the Bridge starts a program;
+- golangci-lint, which also forbids `os/exec` and `plugin` in every module: nothing at the Bridge starts a program (since
+  ADR-0169 one file does, the agent's keeper, and no other way to start one passes the linter either);
 - the tests with the race detector, govulncheck, and each dependency's licence against a short list we may ship.
 
 The generators' versions are pinned in the protocol's module, the checkers' in `packages/go/tools`: buf needs a

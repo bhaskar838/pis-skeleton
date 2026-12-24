@@ -15,6 +15,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"dcs-pis.app/bridge/agent/internal/agent"
@@ -449,6 +450,48 @@ func TestWhatTheOwnerOffersAndWhetherItWorks(t *testing.T) {
 			t.Fatal(err)
 		}
 		l.beats(false)
+	})
+}
+
+func TestWhatDCSOffersAndHowItStands(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := paired(t)
+		m.updates.say(bridgev1.UpdatePhase_UPDATE_PHASE_INSTALLED)
+		l, _ := m.welcomed()
+		if status := l.but().GetUpdateStatus(); status.GetVersion() != "1.3.0" ||
+			status.GetPhase() != bridgev1.UpdatePhase_UPDATE_PHASE_INSTALLED {
+			t.Errorf("after Welcome: %v", status)
+		}
+		offer := &bridgev1.UpdateOffer{Manifest: []byte("m"), Signature: []byte("s"), KeyId: "k"}
+		l.tell(&bridgev1.ConnectResponse{Message: &bridgev1.ConnectResponse_UpdateOffer{UpdateOffer: offer}})
+		synctest.Wait()
+		if last, _, steady := m.updates.heard(); !proto.Equal(last, offer) || steady != 0 {
+			t.Errorf("%v, steady %d times", last, steady)
+		}
+		m.updates.say(bridgev1.UpdatePhase_UPDATE_PHASE_WAITING)
+		if status := l.but().GetUpdateStatus(); status.GetPhase() != bridgev1.UpdatePhase_UPDATE_PHASE_WAITING {
+			t.Errorf("%v", status)
+		}
+		l.quiet(time.Minute) // said once
+		l.tell(&bridgev1.ConnectResponse{Message: &bridgev1.ConnectResponse_WithdrawUpdate{WithdrawUpdate: &bridgev1.WithdrawUpdate{}}})
+		synctest.Wait()
+		last, before, steady := m.updates.heard()
+		if last != nil || steady != 1 {
+			t.Errorf("%v, steady %d times in a minute", last, steady)
+		}
+
+		l.tell(&bridgev1.ConnectResponse{Message: &bridgev1.ConnectResponse_UpdateOffer{UpdateOffer: offer}})
+		l.ended <- io.EOF
+		l, _ = m.welcomed()
+		if last, offers, _ := m.updates.heard(); last != nil || offers != before+2 {
+			t.Errorf("an offer outlives its connection: %v of %d", last, offers)
+		}
+		l.but()
+		l.ended <- io.EOF
+		m.call() // one that ends at once is no proof that this agent works
+		if _, _, steady := m.updates.heard(); steady != 1 {
+			t.Errorf("steady %d times", steady)
+		}
 	})
 }
 

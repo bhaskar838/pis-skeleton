@@ -604,6 +604,38 @@
     "wire": "CgUxLjEuMBIFMS4wLjAaBgiAwbHZBiIrCAEQARogR7o9Lh1tqG0x3oJ8xFJ8Q0xkqkq0Q1n8mP2o0oGmH0YggICACQ=="
   },
   {
+    "name": "when a machine may update",
+    "message": "ConnectResponse",
+    "json": {
+      "policy": {
+        "heartbeatEvery": "20s",
+        "cpuPercent": 20,
+        "spoolMaxBytes": "2147483648",
+        "unacknowledgedChunks": 8,
+        "timeZone": "Asia/Kolkata",
+        "maintenanceWindow": {
+          "days": [
+            "WEEKDAY_MONDAY",
+            "WEEKDAY_SUNDAY"
+          ],
+          "startMinute": 300,
+          "endMinute": 480
+        },
+        "updateTrial": "900s",
+        "updatePatience": "259200s"
+      }
+    },
+    "wire": "EjMKAggUEBQYgICAgAggCCoMQXNpYS9Lb2xrYXRhOgoKAgEHEKwCGOADQgMIhAdKBAiA6Q8="
+  },
+  {
+    "name": "an update taken back",
+    "message": "ConnectResponse",
+    "json": {
+      "withdrawUpdate": {}
+    },
+    "wire": "UgA="
+  },
+  {
     "name": "an update refused",
     "message": "ConnectRequest",
     "json": {
@@ -928,6 +960,23 @@
     },
     "breaks": [
       "/: hours.not_empty"
+    ]
+  },
+  {
+    "name": "a release that has no time to connect",
+    "message": "ConnectResponse",
+    "json": {
+      "policy": {
+        "heartbeatEvery": "20s",
+        "cpuPercent": 20,
+        "spoolMaxBytes": "2147483648",
+        "unacknowledgedChunks": 8,
+        "timeZone": "UTC",
+        "updateTrial": "5s"
+      }
+    },
+    "breaks": [
+      "policy.update_trial: duration.gte_lte"
     ]
   }
 ]

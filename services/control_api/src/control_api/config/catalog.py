@@ -1296,6 +1296,55 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         max=365,
         used_from="P5",
     ),
+    # ---- Updates of the Bridge (P5-T4c, ADR-0169). How far each release goes is staff data on M-06, not a setting.
+    SettingDef(
+        "wheels.bridge_update_start_hour",
+        "wheels",
+        "Bridge updates begin (hour)",
+        "Paired computers change over to a new release of the Bridge between two hours of the day, every day, in each "
+        "organisation's time zone, while no read is running. The hour that begins, from 0 to 23.",
+        "int",
+        5,
+        min=0,
+        max=23,
+        used_from="P5",
+    ),
+    SettingDef(
+        "wheels.bridge_update_end_hour",
+        "wheels",
+        "Bridge updates end (hour)",
+        "The hour changing over ends, from 1 to 24. An hour before the beginning is the next morning's; the same hour "
+        "means any time of the day: use it for an urgent release.",
+        "int",
+        8,
+        min=1,
+        max=24,
+        used_from="P5",
+    ),
+    SettingDef(
+        "wheels.bridge_update_trial_minutes",
+        "wheels",
+        "Take a Bridge update back after (minutes)",
+        "How long a new release has to connect to DCS on a computer. After that the release before it runs again there "
+        "by itself.",
+        "int",
+        15,
+        min=5,
+        max=240,
+        used_from="P5",
+    ),
+    SettingDef(
+        "wheels.bridge_update_patience_days",
+        "wheels",
+        "Wait for the Bridge's update hours (days)",
+        "A computer that is always off during the update hours changes over after this many days, whenever no read is "
+        "running.",
+        "int",
+        3,
+        min=0,
+        max=30,
+        used_from="P5",
+    ),
     SettingDef(
         "wheels.tally_window_days",
         "wheels",
@@ -1795,6 +1844,9 @@ DEPLOYMENT_OWNED: Final[tuple[DeploymentValue, ...]] = (
     # that makes run logins is a cluster role (ADR-0087).
     DeploymentValue("Sandbox launcher socket", "launcher_socket", True),
     DeploymentValue("Run login maker password (dcs_engine_runs)", "engine_runs_password", False),
+    # Whose releases of the Bridge staff may roll out: the public halves the agents carry too. The private one is KMS's
+    # (ADR-0169).
+    DeploymentValue("Bridge release keys (public)", "bridge_update_keys", True),
     # Hosts a connector may reach at a private address: the vendor simulator, dev and CI only (ADR-0117).
     DeploymentValue("Vendor hosts at private addresses (simulator)", "acquire_private_hosts", True),
     DeploymentValue("Acquire worker transit key (public)", "acquire_transit_public_key", True),

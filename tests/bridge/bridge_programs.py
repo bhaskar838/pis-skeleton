@@ -30,15 +30,18 @@ REPO = Path(__file__).parents[2]
 
 
 @cache
-def built(module: str, command: str) -> Path:
-    """The program, built from this tree (Go's own cache makes the second time quick)."""
+def built(module: str, command: str, version: str = "", keys: str = "") -> Path:
+    """The program, built from this tree (Go's own cache makes the second time quick). ``version`` and ``keys``: a
+    release of the agent (ADR-0169)."""
     go = shutil.which("go")
     if go is None:
         assert "CI" not in os.environ, "CI's job installs Go"
         pytest.skip("Go is not installed")
-    out = REPO / ".tools" / "bridge" / Path(command).name
+    out = REPO / ".tools" / "bridge" / "-".join(filter(None, (Path(command).name, version)))
+    set_by_the_build = {"main.version": version, "dcs-pis.app/bridge/agent/internal/update.Keys": keys}
+    flags = " ".join(f"-X {name}={value}" for name, value in set_by_the_build.items() if value)
     made = subprocess.run(  # noqa: S603 - our own program
-        [go, "build", "-o", str(out), command],
+        [go, "build", "-ldflags", flags, "-o", str(out), command],
         cwd=REPO / module,
         env={**os.environ, "GOTOOLCHAIN": "local"},
         capture_output=True,
@@ -126,8 +129,18 @@ def tally(companies: Mapping[str, Path], folder: Path, *options: str) -> Iterato
 class Machine:
     """A client's machine with the agent on it."""
 
-    def __init__(self, folder: Path, port: int, ca: Path, name: str = "machine") -> None:
+    def __init__(
+        self,
+        folder: Path,
+        port: int,
+        ca: Path,
+        name: str = "machine",
+        program: Path | None = None,
+        **config: str,
+    ) -> None:
+        """``program``: what the installer put there; this tree's agent if it is not given."""
         self.folder = folder / name
+        self.program = program or built("bridge_agent", "./cmd/dcs-bridge")
         self.data, self.logs = self.folder / "data", self.folder / "logs"
         self.folder.mkdir()
         self.data.mkdir(mode=0o700)
@@ -141,6 +154,7 @@ class Machine:
                     "data_dir": str(self.data),
                     "log_dir": str(self.logs),
                     "page": self.page,
+                    **config,
                 }
             )
         )
@@ -151,10 +165,11 @@ class Machine:
 
     def on(self) -> Any:
         """The machine switched on: the agent runs until the block ends."""
-        program = built("bridge_agent", "./cmd/dcs-bridge")
         # as in an office without a proxy, whatever this server's environment says
         env = {"HTTPS_PROXY": "", "https_proxy": "", "NO_PROXY": "*"}
-        return process([str(program), "run", "--config", str(self.config)], self.folder / "output.log", env)
+        return process(
+            [str(self.program), "run", "--config", str(self.config)], self.folder / "output.log", env
+        )
 
     def allows(self, adapter: str, label: str, **values: str) -> None:
         """Its owner lets DCS read something, on the agent's local page."""
@@ -168,10 +183,9 @@ class Machine:
 
     def tells(self, *command: str) -> subprocess.CompletedProcess[str]:
         """What the machine's administrator reads after typing a command."""
-        program = built("bridge_agent", "./cmd/dcs-bridge")
         name, *rest = command
         return subprocess.run(  # noqa: S603 - built above
-            [str(program), name, "--config", str(self.config), *rest],
+            [str(self.program), name, "--config", str(self.config), *rest],
             capture_output=True,
             text=True,
             timeout=150,

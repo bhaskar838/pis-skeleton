@@ -22,5 +22,9 @@
   "wheels.bridge_offline_notify_hours": 24,
   "wheels.bridge_pairing_minutes": 15,
   "wheels.bridge_pairing_tries": 10,
-  "wheels.bridge_spool_max_mib": 2048
+  "wheels.bridge_spool_max_mib": 2048,
+  "wheels.bridge_update_end_hour": 8,
+  "wheels.bridge_update_patience_days": 3,
+  "wheels.bridge_update_start_hour": 5,
+  "wheels.bridge_update_trial_minutes": 15
 }

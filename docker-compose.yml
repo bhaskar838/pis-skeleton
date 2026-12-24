@@ -231,6 +231,7 @@ services:
       DCS_ACQUIRE_TRANSIT_PUBLIC_KEY: ${DCS_ACQUIRE_TRANSIT_PUBLIC_KEY:?run make env}  # sources' secrets go to the worker (ADR-0118)
       DCS_OAUTH_STATE_SECRET: ${DCS_OAUTH_STATE_SECRET:?run make env}  # signs OAuth sign-in states (ADR-0122)
       DCS_BRIDGE_PAIRING_KEY: ${DCS_BRIDGE_PAIRING_KEY:?run make env}  # pairing codes are kept under it (ADR-0158)
+      DCS_BRIDGE_UPDATE_KEYS: ${DCS_BRIDGE_UPDATE_KEYS:-}  # whose releases of the agent staff may roll out (ADR-0169)
       # Every vendor is the simulator in the local stack (ADR-0122 §8): the browser reaches it on the host's port.
       DCS_VENDOR_SIMULATOR_URL: http://vendor-sim:8090
       DCS_VENDOR_SIMULATOR_PUBLIC_URL: http://localhost:8090

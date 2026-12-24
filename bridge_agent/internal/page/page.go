@@ -72,6 +72,7 @@ type Options struct {
 	Agent    *agent.Agent
 	Settings *settings.Settings
 	Adapters []work.Adapter
+	Updates  agent.Updates
 	Log      Log
 	Address  string // host:port, on this machine
 	Key      string
@@ -211,6 +212,13 @@ type Status struct {
 	Proxy          Proxy         `json:"proxy"`
 	Resources      []Resource    `json:"resources"`
 	Offers         []Offer       `json:"offers"`
+	Update         *Update       `json:"update,omitempty"`
+}
+
+// Update is how this agent stands with a new release.
+type Update struct {
+	Version string `json:"version"`
+	Phase   string `json:"phase"`
 }
 
 // Proxy is how the agent gets out. Its password is never shown again.
@@ -244,6 +252,9 @@ func (p *Page) now() Status {
 		Organisation: is.Organisation, AgentID: is.AgentID, CertificateEnd: is.CertificateEnd, Paused: is.Paused,
 		RunningJobs: is.RunningJobs, WaitingBytes: is.WaitingBytes, Proxy: shown(values.Proxy),
 		Resources: []Resource{}, Offers: []Offer{},
+	}
+	if release, _ := p.Updates.Status(); release != nil {
+		now.Update = &Update{Version: release.GetVersion(), Phase: release.GetPhase().String()}
 	}
 	states := map[string]string{}
 	for _, offered := range p.Agent.Offered() {

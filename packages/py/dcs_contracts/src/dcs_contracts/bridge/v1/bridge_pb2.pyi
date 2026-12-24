@@ -314,7 +314,7 @@ class ConnectRequest(_message.Message):
     def __init__(self, hello: _Optional[_Union[Hello, _Mapping]] = ..., heartbeat: _Optional[_Union[Heartbeat, _Mapping]] = ..., inventory: _Optional[_Union[Inventory, _Mapping]] = ..., job_accepted: _Optional[_Union[JobAccepted, _Mapping]] = ..., chunk: _Optional[_Union[Chunk, _Mapping]] = ..., job_finished: _Optional[_Union[JobFinished, _Mapping]] = ..., renew_certificate: _Optional[_Union[RenewCertificate, _Mapping]] = ..., update_status: _Optional[_Union[UpdateStatus, _Mapping]] = ...) -> None: ...
 
 class ConnectResponse(_message.Message):
-    __slots__ = ("welcome", "policy", "job", "cancel_job", "chunk_ack", "job_closed", "certificate", "update_offer", "disconnect")
+    __slots__ = ("welcome", "policy", "job", "cancel_job", "chunk_ack", "job_closed", "certificate", "update_offer", "disconnect", "withdraw_update")
     WELCOME_FIELD_NUMBER: _ClassVar[int]
     POLICY_FIELD_NUMBER: _ClassVar[int]
     JOB_FIELD_NUMBER: _ClassVar[int]
@@ -324,6 +324,7 @@ class ConnectResponse(_message.Message):
     CERTIFICATE_FIELD_NUMBER: _ClassVar[int]
     UPDATE_OFFER_FIELD_NUMBER: _ClassVar[int]
     DISCONNECT_FIELD_NUMBER: _ClassVar[int]
+    WITHDRAW_UPDATE_FIELD_NUMBER: _ClassVar[int]
     welcome: Welcome
     policy: Policy
     job: Job
@@ -333,7 +334,8 @@ class ConnectResponse(_message.Message):
     certificate: Certificate
     update_offer: UpdateOffer
     disconnect: Disconnect
-    def __init__(self, welcome: _Optional[_Union[Welcome, _Mapping]] = ..., policy: _Optional[_Union[Policy, _Mapping]] = ..., job: _Optional[_Union[Job, _Mapping]] = ..., cancel_job: _Optional[_Union[CancelJob, _Mapping]] = ..., chunk_ack: _Optional[_Union[ChunkAck, _Mapping]] = ..., job_closed: _Optional[_Union[JobClosed, _Mapping]] = ..., certificate: _Optional[_Union[Certificate, _Mapping]] = ..., update_offer: _Optional[_Union[UpdateOffer, _Mapping]] = ..., disconnect: _Optional[_Union[Disconnect, _Mapping]] = ...) -> None: ...
+    withdraw_update: WithdrawUpdate
+    def __init__(self, welcome: _Optional[_Union[Welcome, _Mapping]] = ..., policy: _Optional[_Union[Policy, _Mapping]] = ..., job: _Optional[_Union[Job, _Mapping]] = ..., cancel_job: _Optional[_Union[CancelJob, _Mapping]] = ..., chunk_ack: _Optional[_Union[ChunkAck, _Mapping]] = ..., job_closed: _Optional[_Union[JobClosed, _Mapping]] = ..., certificate: _Optional[_Union[Certificate, _Mapping]] = ..., update_offer: _Optional[_Union[UpdateOffer, _Mapping]] = ..., disconnect: _Optional[_Union[Disconnect, _Mapping]] = ..., withdraw_update: _Optional[_Union[WithdrawUpdate, _Mapping]] = ...) -> None: ...
 
 class Hello(_message.Message):
     __slots__ = ("protocol_minor", "agent_version", "host", "inventory", "held_jobs")
@@ -370,7 +372,7 @@ class Welcome(_message.Message):
     def __init__(self, agent_id: _Optional[str] = ..., organisation_name: _Optional[str] = ..., policy: _Optional[_Union[Policy, _Mapping]] = ..., relay_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class Policy(_message.Message):
-    __slots__ = ("heartbeat_every", "cpu_percent", "spool_max_bytes", "unacknowledged_chunks", "time_zone", "business_hours", "maintenance_window")
+    __slots__ = ("heartbeat_every", "cpu_percent", "spool_max_bytes", "unacknowledged_chunks", "time_zone", "business_hours", "maintenance_window", "update_trial", "update_patience")
     HEARTBEAT_EVERY_FIELD_NUMBER: _ClassVar[int]
     CPU_PERCENT_FIELD_NUMBER: _ClassVar[int]
     SPOOL_MAX_BYTES_FIELD_NUMBER: _ClassVar[int]
@@ -378,6 +380,8 @@ class Policy(_message.Message):
     TIME_ZONE_FIELD_NUMBER: _ClassVar[int]
     BUSINESS_HOURS_FIELD_NUMBER: _ClassVar[int]
     MAINTENANCE_WINDOW_FIELD_NUMBER: _ClassVar[int]
+    UPDATE_TRIAL_FIELD_NUMBER: _ClassVar[int]
+    UPDATE_PATIENCE_FIELD_NUMBER: _ClassVar[int]
     heartbeat_every: _duration_pb2.Duration
     cpu_percent: int
     spool_max_bytes: int
@@ -385,7 +389,9 @@ class Policy(_message.Message):
     time_zone: str
     business_hours: _containers.RepeatedCompositeFieldContainer[Hours]
     maintenance_window: Hours
-    def __init__(self, heartbeat_every: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., cpu_percent: _Optional[int] = ..., spool_max_bytes: _Optional[int] = ..., unacknowledged_chunks: _Optional[int] = ..., time_zone: _Optional[str] = ..., business_hours: _Optional[_Iterable[_Union[Hours, _Mapping]]] = ..., maintenance_window: _Optional[_Union[Hours, _Mapping]] = ...) -> None: ...
+    update_trial: _duration_pb2.Duration
+    update_patience: _duration_pb2.Duration
+    def __init__(self, heartbeat_every: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., cpu_percent: _Optional[int] = ..., spool_max_bytes: _Optional[int] = ..., unacknowledged_chunks: _Optional[int] = ..., time_zone: _Optional[str] = ..., business_hours: _Optional[_Iterable[_Union[Hours, _Mapping]]] = ..., maintenance_window: _Optional[_Union[Hours, _Mapping]] = ..., update_trial: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., update_patience: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ...) -> None: ...
 
 class Hours(_message.Message):
     __slots__ = ("days", "start_minute", "end_minute")
@@ -828,6 +834,10 @@ class ReleaseFile(_message.Message):
     sha256: bytes
     size_bytes: int
     def __init__(self, os: _Optional[_Union[OperatingSystem, str]] = ..., architecture: _Optional[_Union[Architecture, str]] = ..., sha256: _Optional[bytes] = ..., size_bytes: _Optional[int] = ...) -> None: ...
+
+class WithdrawUpdate(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
 
 class UpdateStatus(_message.Message):
     __slots__ = ("version", "phase")

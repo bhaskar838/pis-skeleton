@@ -21,6 +21,7 @@ const (
 	inventoryEvery = 10 * time.Second // at most
 	renewEvery     = time.Hour        // between tries, while the relay does not answer one
 	lastWords      = 5 * time.Second  // for the relay's reason, after a message could not be sent
+	steadyAfter    = 30 * time.Second // the relay has taken a second heartbeat by then: this agent works
 )
 
 var (
@@ -63,6 +64,7 @@ type session struct {
 	paused    bool            // as the relay has it
 	decided   <-chan struct{} // closes when the owner has changed something since it was last looked at
 	looked    <-chan struct{} // closes when a resource's state has changed since
+	updated   <-chan struct{} // closes when there is something else to say about a release
 	request   *identity.Request
 	renewed   bool
 }
@@ -91,6 +93,7 @@ func (a *Agent) connect(ctx context.Context, who *identity.Identity, changed <-c
 		return false, err
 	}
 	defer stream.Close()
+	defer a.Updates.Offer(nil)
 	s := &session{agent: a, who: who, stream: stream, jobs: map[spool.Key]*sending{}}
 	err = s.run(ctx, changed)
 	return s.welcomed, err
@@ -140,6 +143,8 @@ func (s *session) run(ctx context.Context, changed <-chan struct{}) error {
 	defer beat.Stop()
 	renew := time.NewTimer(time.Hour)
 	defer renew.Stop()
+	steady := time.NewTimer(time.Hour)
+	defer steady.Stop()
 	for {
 		next, sent, err := s.next()
 		if err != nil {
@@ -173,6 +178,7 @@ func (s *session) run(ctx context.Context, changed <-chan struct{}) error {
 			}
 			if s.welcomed && was == nil {
 				late.Stop()
+				steady.Reset(steadyAfter)
 				renew.Reset(max(0, s.who.RenewAt().Sub(a.Clock.Now())))
 			}
 			if s.policy != was {
@@ -181,6 +187,10 @@ func (s *session) run(ctx context.Context, changed <-chan struct{}) error {
 		case <-beat.C:
 			s.beat()
 			s.offer(true)
+		case <-steady.C:
+			if s.welcomed {
+				a.Updates.Steady()
+			}
 		case <-renew.C:
 			if err := s.renew(ctx); err != nil {
 				return err
@@ -201,6 +211,8 @@ func (s *session) run(ctx context.Context, changed <-chan struct{}) error {
 			values, _ := a.Settings.Now()
 			_, s.looked = a.looks.inventory(values)
 			s.offer(false)
+		case <-s.once(s.updated):
+			s.update()
 		}
 	}
 }
@@ -240,7 +252,8 @@ func (s *session) say(msg *bridgev1.ConnectRequest) { s.control = append(s.contr
 func (s *session) sayNow(msg *bridgev1.ConnectRequest) {
 	for i, waiting := range s.control {
 		if (msg.GetHeartbeat() != nil && waiting.GetHeartbeat() != nil) ||
-			(msg.GetInventory() != nil && waiting.GetInventory() != nil) {
+			(msg.GetInventory() != nil && waiting.GetInventory() != nil) ||
+			(msg.GetUpdateStatus() != nil && waiting.GetUpdateStatus() != nil) {
 			s.control[i] = msg
 			return
 		}
@@ -299,6 +312,15 @@ func (s *session) offer(always bool) {
 	}
 	s.offered, s.offeredAt = now, time.Now()
 	s.sayNow(&bridgev1.ConnectRequest{Message: &bridgev1.ConnectRequest_Inventory{Inventory: now}})
+}
+
+// update says how this agent stands with a release.
+func (s *session) update() {
+	status, changed := s.agent.Updates.Status()
+	s.updated = changed
+	if status != nil {
+		s.sayNow(&bridgev1.ConnectRequest{Message: &bridgev1.ConnectRequest_UpdateStatus{UpdateStatus: status}})
+	}
 }
 
 func (s *session) renew(ctx context.Context) error {
@@ -396,8 +418,12 @@ func (s *session) handle(ctx context.Context, msg *bridgev1.ConnectResponse) err
 		return s.drop(spool.Key{Job: m.JobClosed.GetJobId(), Attempt: m.JobClosed.GetAttempt()})
 	case *bridgev1.ConnectResponse_Certificate:
 		return s.certificate(ctx, m.Certificate)
+	case *bridgev1.ConnectResponse_UpdateOffer:
+		s.agent.Updates.Offer(m.UpdateOffer)
+	case *bridgev1.ConnectResponse_WithdrawUpdate:
+		s.agent.Updates.Offer(nil)
 	}
-	return nil // UpdateOffer: P5-T4c
+	return nil
 }
 
 func goodbye(end *bridgev1.Disconnect) error {
@@ -428,6 +454,7 @@ func (s *session) welcome(ctx context.Context, welcome *bridgev1.Welcome) error 
 	a.Log.InfoContext(ctx, "connected", slog.String("agent_id", s.who.AgentID), slog.String("way", way.String()),
 		slog.Int("held_jobs", len(s.standing)))
 	s.beat()
+	s.update()
 	return nil
 }
 

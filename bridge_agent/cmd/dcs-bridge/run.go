@@ -25,6 +25,7 @@ import (
 	"dcs-pis.app/bridge/agent/internal/spool"
 	"dcs-pis.app/bridge/agent/internal/tally"
 	"dcs-pis.app/bridge/agent/internal/throttle"
+	"dcs-pis.app/bridge/agent/internal/update"
 	"dcs-pis.app/bridge/agent/internal/vault"
 	"dcs-pis.app/bridge/agent/internal/work"
 	bridgev1 "dcs-pis.app/bridge/protocol/bridge/v1"
@@ -33,6 +34,7 @@ import (
 
 const (
 	service   = "bridge-agent"
+	keeper    = "bridge-keeper"
 	logBytes  = 10 << 20
 	logFiles  = 4
 	codeFile  = "pairing-code"
@@ -48,8 +50,51 @@ func adapters(files *vault.Vault, own []string, log *slog.Logger) []work.Adapter
 	return []work.Adapter{tally.New(log), folder.Files(files, own, log), folder.Reports(files, own, log)}
 }
 
-// run is the agent, until ctx ends. What it logs also goes to console.
-func run(ctx context.Context, path string, console io.Writer) (err error) {
+// keep keeps an agent running, until ctx ends: this program again, or a release that has taken its place (package update).
+// stderr takes what the keeper logs, and what an agent prints as it fails. quiet: the agent logs to its own file alone.
+func keep(ctx context.Context, path string, stderr *os.File, quiet bool) error {
+	given, err := config.Read(path)
+	if err != nil {
+		return err
+	}
+	if err := vault.Folder(given.DataDir); err != nil {
+		return err
+	}
+	log := jsonlog.New(stderr, keeper, slog.LevelInfo)
+	releases, err := releasesOf(given.DataDir)
+	if err != nil {
+		return err
+	}
+	own, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if err := update.Contain(); err != nil {
+		log.WarnContext(ctx, "an agent may outlive its keeper", slog.Any("error", err))
+	}
+	arguments := []string{"work", "--config", path}
+	if quiet {
+		arguments = append(arguments, "--quiet")
+	}
+	k := update.Keeper{
+		Folder: releases, Version: version, Installed: own, Log: log, Start: update.Starter(arguments, stderr),
+	}
+	return k.Run(ctx)
+}
+
+func releasesOf(dataDir string) (*update.Folder, error) {
+	trust, err := update.ParseKeys(update.Keys)
+	if err != nil {
+		return nil, err
+	}
+	return update.OpenFolder(dataDir, trust, machine.Host())
+}
+
+// run is the agent, until ctx ends or a release takes its place. What it logs also goes to console. tell says a line to
+// its keeper.
+func run(ctx context.Context, path string, console io.Writer, tell func(string)) (err error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	given, err := config.Read(path)
 	if err != nil {
 		return err
@@ -106,9 +151,24 @@ func run(ctx context.Context, path string, console io.Writer) (err error) {
 	}
 	defer engine.Stop()
 	host := machine.Host()
+	releases, err := releasesOf(given.DataDir)
+	if err != nil {
+		return err
+	}
+	updates := &update.Updater{
+		Folder: releases, Version: version, Host: host, Tell: tell, End: cancel, Log: log,
+		Fetch: func(ctx context.Context, sha256 string) (io.ReadCloser, error) {
+			return relay.Fetch(ctx, given.Downloads+sha256)
+		},
+		Moment: func() update.Moment {
+			now, patience, trial := rules.Updates()
+			running, _ := engine.Doing()
+			return update.Moment{Quiet: running == 0, Open: now, Patience: patience, Within: trial}
+		},
+	}
 	it, err := agent.New(agent.Options{
 		Relay: relay, Files: files, Settings: owner, Engine: engine, Adapters: readers, Clock: clock,
-		Host: host, Version: version, Log: log, Policy: rules.Set,
+		Host: host, Version: version, Log: log, Policy: rules.Set, Updates: updates,
 	})
 	if err != nil {
 		return err
@@ -118,7 +178,7 @@ func run(ctx context.Context, path string, console io.Writer) (err error) {
 		return err
 	}
 	local, err := page.New(page.Options{
-		Agent: it, Settings: owner, Adapters: readers, Log: file, Address: given.Page, Key: key,
+		Agent: it, Settings: owner, Adapters: readers, Updates: updates, Log: file, Address: given.Page, Key: key,
 		Version: version, Hostname: host.GetHostname(), Logger: log,
 	})
 	if err != nil {
@@ -126,11 +186,11 @@ func run(ctx context.Context, path string, console io.Writer) (err error) {
 	}
 
 	log.InfoContext(ctx, "started", slog.String("version", version), slog.String("relay", given.Relay))
-	ctx, cancel := context.WithCancel(ctx)
 	var beside sync.WaitGroup
 	defer beside.Wait()
 	defer cancel()
 	beside.Go(func() { shareTheMachine(ctx, rules, log) })
+	beside.Go(func() { updates.Run(ctx) })
 	beside.Go(func() { local.Serve(ctx) })
 	beside.Go(func() { folder.Forget(ctx, files, owner, log) })
 	beside.Go(func() { pairOnce(ctx, it, filepath.Join(given.DataDir, codeFile), log) })

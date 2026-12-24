@@ -2,10 +2,12 @@
 its agents and pairing codes current and leaves events for the audit log; it can neither revoke an agent nor undo a
 revocation, make a code, or read anything else of an organisation but its tenant, name, status and time zone. It moves
 the organisation's jobs along and adds the pieces it stored (0029, ADR-0160), but neither makes a job, nor changes what
-one asks for, nor reads a piece or a result again."""
+one asks for, nor reads a piece or a result again. It reads the agent's releases and keeps how a machine stands with one
+(0030, ADR-0169), but neither adds a release nor changes how far one is rolled out."""
 
 from __future__ import annotations
 
+import base64
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -13,7 +15,7 @@ from typing import Any
 import asyncpg
 import pytest
 
-from control_api.testing import seed_agent, seed_bridge_job
+from control_api.testing import seed_agent, seed_bridge_job, signed_release
 
 pytestmark = [pytest.mark.integration, pytest.mark.isolation]
 
@@ -142,6 +144,41 @@ async def test_the_relay_moves_its_organisations_jobs_along_and_no_more(
     ):
         with pytest.raises(asyncpg.InsufficientPrivilegeError):
             await as_org(conn, a_id, sql)
+
+
+async def test_the_relay_offers_releases_but_makes_and_rolls_out_none(
+    orgs: dict[str, Any], conn: asyncpg.Connection, control: Any
+) -> None:
+    a, b = orgs["a"], orgs["b"]
+    staff = control.auth(control.tokens.staff("releases", ["staff_ops"], mfa=True))
+    body = signed_release("91.0.0")
+    taken = await control.client.post("/v1/admin/bridge/releases", json=body, headers=staff)
+    assert taken.status_code == 201, taken.text
+    read = "SELECT manifest, key_id, status, rollout_percent FROM bridge_release WHERE manifest = $1"
+    manifest = base64.b64decode(body["manifest"])
+    async with conn.transaction():
+        await scoped(conn, a["org"]["id"])
+        assert await conn.fetch(read, manifest) == []  # they are the platform's
+    async with conn.transaction():
+        await conn.execute("SELECT set_config('app.scope', 'platform', true)")
+        (release,) = await conn.fetch(read, manifest)
+        assert tuple(release)[1:] == ("test", "active", 0)
+    stands = "UPDATE bridge_agent SET update_version = '91.0.0', update_phase = $2, update_at = now() WHERE id = $1"
+    assert await as_org(conn, a["org"]["id"], stands, a["agent"], "waiting") == "UPDATE 1"
+    assert await as_org(conn, a["org"]["id"], stands, b["agent"], "waiting") == "UPDATE 0"
+    with pytest.raises(asyncpg.CheckViolationError):
+        await as_org(conn, a["org"]["id"], stands, a["agent"], "anything else")
+    for sql in (
+        "INSERT INTO bridge_release (version, manifest, signature, key_id, imported_by) "
+        "VALUES ('92.0.0', 'x', 'x', 'test', 'relay')",
+        "UPDATE bridge_release SET rollout_percent = 100",
+        "UPDATE bridge_release SET status = 'active'",
+        "UPDATE bridge_release SET manifest = 'x'",
+        "DELETE FROM bridge_release",
+        "SELECT imported_by FROM bridge_release",  # who of the staff took it
+    ):
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await as_platform(conn, sql)
 
 
 async def test_the_relay_cannot_revoke_or_undo_it_or_read_anything_else(

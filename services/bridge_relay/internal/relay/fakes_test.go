@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/netip"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -40,6 +41,7 @@ type memory struct {
 	tries      map[netip.Addr]int
 	agents     map[uuid.UUID]*kept
 	jobs       []*keptJob
+	releases   []store.Release
 	changed    func(uuid.UUID)
 	panicsOn   string // a code whose Pair panics
 	detachment int
@@ -54,6 +56,7 @@ type kept struct {
 	machine          store.Machine
 	resources        []store.Resource
 	beats            []store.Beat
+	updates          []string // versions and phases
 }
 
 func newMemory() *memory {
@@ -121,7 +124,7 @@ func (m *memory) Pair(_ context.Context, code string, address netip.Addr, machin
 var organisation = store.Organisation{TenantID: "t_test", Name: "Asha Fitness", TimeZone: "Asia/Kolkata"}
 
 func (m *memory) Attach(_ context.Context, who identity.Agent, connection uuid.UUID, fingerprint []byte,
-	machine store.Machine, resources []store.Resource,
+	_ netip.Addr, machine store.Machine, resources []store.Resource,
 ) (org store.Organisation, standing store.Standing, err error) {
 	err = m.in(func() (uuid.UUID, error) {
 		agent := m.agents[who.ID]
@@ -203,6 +206,17 @@ func (m *memory) Detach(_ context.Context, who identity.Agent, connection uuid.U
 		}
 		return uuid.Nil, nil
 	})
+}
+
+func (m *memory) Releases(context.Context) (found []store.Release, err error) {
+	err = m.in(func() (uuid.UUID, error) { found = slices.Clone(m.releases); return uuid.Nil, nil })
+	return found, err
+}
+
+func (m *memory) Updating(_ context.Context, who identity.Agent, connection uuid.UUID, version, phase string, _ netip.Addr) (
+	store.Standing, error,
+) {
+	return m.change(who, connection, func(agent *kept) { agent.updates = append(agent.updates, version+" "+phase) })
 }
 
 func (m *memory) Listen(ctx context.Context, listening func(bool), changed func(uuid.UUID)) error {
@@ -294,6 +308,7 @@ func start(t *testing.T, timings relay.Timings) *bench {
 		staged: &staged{pieces: map[string][]byte{}}, logs: &lockedBuffer{}, panel: &fixedPanel{values: settings.Values{
 			PairingTries: 3, CertificateLife: 30 * 24 * time.Hour, CPUPercent: 20, SpoolMaxBytes: 1 << 30,
 			BusinessDays: []bridgev1.Weekday{bridgev1.Weekday_WEEKDAY_MONDAY}, BusinessStart: 540, BusinessEnd: 1140,
+			UpdateStart: 300, UpdateEnd: 480, UpdateTrial: 15 * time.Minute, UpdatePatience: 72 * time.Hour,
 		}},
 	}
 	log := jsonlog.New(b.logs, "bridge-relay", slog.LevelDebug)

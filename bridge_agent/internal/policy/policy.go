@@ -126,6 +126,28 @@ func (p *Policy) Gate(ctx context.Context, job *bridgev1.Job) error {
 	}
 }
 
+const (
+	// When DCS does not say, as the contract has it.
+	usualTrial    = 15 * time.Minute
+	usualPatience = 3 * 24 * time.Hour
+)
+
+// Updates is when a new release may take this one's place (package update): now, in the maintenance window; or once the
+// release has waited for the window longer than patience. trial is how long it then has to connect.
+func (p *Policy) Updates() (now bool, patience, trial time.Duration) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	patience, trial = usualPatience, usualTrial
+	if p.current.GetUpdatePatience() != nil {
+		patience = p.current.GetUpdatePatience().AsDuration()
+	}
+	if p.current.GetUpdateTrial() != nil {
+		trial = p.current.GetUpdateTrial().AsDuration()
+	}
+	window := p.current.GetMaintenanceWindow()
+	return window == nil || within([]*bridgev1.Hours{window}, p.clock().In(p.zone)), patience, trial
+}
+
 // light are the jobs that ask one short question: the owner waits for the answer on S-07.
 func light(job *bridgev1.Job) bool {
 	return job.GetListTallyCompanies() != nil || job.GetDiscoverTables() != nil

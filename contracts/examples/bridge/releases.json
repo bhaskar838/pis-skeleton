@@ -1,0 +1,137 @@
+{
+  "about": "How the Bridge Agent's releases are ordered, which machine one is for, and where an agent stands in a rollout (ADR-0169). The relay and the agent (Go) and control-api (Python) answer alike, so all are tested against these.",
+  "ascending": [
+    "0.0.0-dev",
+    "0.9.10",
+    "1.0.0-2",
+    "1.0.0-10",
+    "1.0.0-99999999999999999999999",
+    "1.0.0-alpha",
+    "1.0.0-alpha.1",
+    "1.0.0-alpha.beta",
+    "1.0.0-rc.2",
+    "1.0.0-rc.10",
+    "1.0.0",
+    "1.0.2",
+    "1.0.10",
+    "1.2.0-rc.1",
+    "1.2.0",
+    "1.10.0",
+    "2.0.0"
+  ],
+  "same": [
+    [
+      "1.2.0",
+      "1.2.0"
+    ],
+    [
+      "1.02.0",
+      "1.2.0"
+    ],
+    [
+      "1.0.0-rc.01",
+      "1.0.0-rc.1"
+    ]
+  ],
+  "suits": [
+    {
+      "about": "newer, for this machine",
+      "version": "1.1.0",
+      "suits": true
+    },
+    {
+      "about": "the oldest it may replace",
+      "version": "1.0.0",
+      "suits": true
+    },
+    {
+      "about": "older than it may replace",
+      "version": "0.9.0",
+      "suits": false
+    },
+    {
+      "about": "the same version",
+      "version": "1.2.0",
+      "suits": false
+    },
+    {
+      "about": "an older release than what runs",
+      "version": "1.3.0",
+      "suits": false
+    },
+    {
+      "about": "a candidate of the release",
+      "version": "1.2.0-rc.1",
+      "suits": true
+    },
+    {
+      "about": "another processor",
+      "version": "1.1.0",
+      "architecture": "arm64",
+      "suits": false
+    },
+    {
+      "about": "another system",
+      "version": "1.1.0",
+      "os": "linux",
+      "suits": true
+    },
+    {
+      "about": "another system and processor",
+      "version": "1.1.0",
+      "os": "linux",
+      "architecture": "arm64",
+      "suits": true
+    }
+  ],
+  "release": {
+    "version": "1.2.0",
+    "replaces_from": "1.0.0",
+    "files": [
+      [
+        "windows",
+        "amd64"
+      ],
+      [
+        "linux",
+        "amd64"
+      ],
+      [
+        "linux",
+        "arm64"
+      ]
+    ]
+  },
+  "places": [
+    {
+      "version": "1.2.0",
+      "agent": "0190f3a2-7c11-7d3e-8a55-1f2e3d4c5b6a",
+      "place": 11
+    },
+    {
+      "version": "1.2.0",
+      "agent": "0190f3a2-7c11-7d3e-8a55-1f2e3d4c5b6b",
+      "place": 8
+    },
+    {
+      "version": "1.2.0",
+      "agent": "00000000-0000-0000-0000-000000000000",
+      "place": 67
+    },
+    {
+      "version": "1.3.0-rc.1",
+      "agent": "0190f3a2-7c11-7d3e-8a55-1f2e3d4c5b6a",
+      "place": 93
+    },
+    {
+      "version": "1.3.0-rc.1",
+      "agent": "0190f3a2-7c11-7d3e-8a55-1f2e3d4c5b6b",
+      "place": 3
+    },
+    {
+      "version": "1.3.0-rc.1",
+      "agent": "00000000-0000-0000-0000-000000000000",
+      "place": 36
+    }
+  ]
+}

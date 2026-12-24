@@ -83,6 +83,8 @@ type session struct {
 	id          uuid.UUID // bridge_agent.connection_id while this is the agent's connection
 	address     netip.Addr
 	fingerprint []byte
+	host        *bridgev1.Host // as it said Hello
+	version     string
 	until       time.Time // the certificate's end is the connection's
 	log         *slog.Logger
 
@@ -90,6 +92,7 @@ type session struct {
 
 	organisation store.Organisation
 	policy       *bridgev1.Policy
+	offered      *bridgev1.UpdateOffer // that the agent has over this connection
 
 	jobs   map[uuid.UUID]*running // that the agent has
 	taking bool                   // its last heartbeat said it takes jobs
@@ -209,6 +212,9 @@ func (s *session) run(ctx context.Context) error {
 			if err := s.sendPolicy(ctx); err != nil {
 				return err
 			}
+			if err := s.offerUpdate(ctx); err != nil {
+				return err
+			}
 		case <-silence.C:
 			return status.Error(codes.DeadlineExceeded, "the agent is silent")
 		case <-expiry.C:
@@ -255,8 +261,9 @@ func (s *session) greeting(ctx context.Context, incoming <-chan received) (*brid
 }
 
 func (s *session) attach(ctx context.Context, hello *bridgev1.Hello) error {
+	s.host, s.version = hello.GetHost(), hello.GetAgentVersion()
 	standing, err := s.use(ctx, func(ctx context.Context) (standing store.Standing, err error) {
-		s.organisation, standing, err = s.relay.store.Attach(ctx, s.who, s.id, s.fingerprint,
+		s.organisation, standing, err = s.relay.store.Attach(ctx, s.who, s.id, s.fingerprint, s.address,
 			machine(hello.GetHost(), hello.GetAgentVersion()), resources(hello.GetInventory()))
 		return standing, err
 	})
@@ -288,7 +295,10 @@ func (s *session) welcome(ctx context.Context, hello *bridgev1.Hello) error {
 	}}}); err != nil {
 		return err
 	}
-	return s.resume(ctx, hello.GetHeldJobs())
+	if err := s.resume(ctx, hello.GetHeldJobs()); err != nil {
+		return err
+	}
+	return s.offerUpdate(ctx)
 }
 
 // use runs one use of the store in its own time.
@@ -389,8 +399,11 @@ func (s *session) handle(ctx context.Context, msg *bridgev1.ConnectRequest) erro
 		return s.chunk(ctx, m.Chunk)
 	case *bridgev1.ConnectRequest_JobFinished:
 		return s.finished(ctx, m.JobFinished)
-	case *bridgev1.ConnectRequest_UpdateStatus: // no update is offered yet (P5-T4c)
-		return nil
+	case *bridgev1.ConnectRequest_UpdateStatus:
+		if !s.say(1) {
+			return errProtocol
+		}
+		return s.updating(ctx, m.UpdateStatus)
 	default: // a second Hello
 		return errProtocol
 	}
@@ -453,6 +466,12 @@ func (s *session) policyNow(ctx context.Context) *bridgev1.Policy {
 // zone is what the contract takes for a time zone's name.
 var zone = regexp.MustCompile(`^[A-Za-z0-9_+-]{1,32}(/[A-Za-z0-9_+-]{1,32}){0,2}$`)
 
+var everyDay = []bridgev1.Weekday{
+	bridgev1.Weekday_WEEKDAY_MONDAY, bridgev1.Weekday_WEEKDAY_TUESDAY, bridgev1.Weekday_WEEKDAY_WEDNESDAY,
+	bridgev1.Weekday_WEEKDAY_THURSDAY, bridgev1.Weekday_WEEKDAY_FRIDAY, bridgev1.Weekday_WEEKDAY_SATURDAY,
+	bridgev1.Weekday_WEEKDAY_SUNDAY,
+}
+
 func policy(values settings.Values, timeZone string, heartbeat time.Duration) *bridgev1.Policy {
 	if !zone.MatchString(timeZone) {
 		timeZone = "UTC"
@@ -460,6 +479,10 @@ func policy(values settings.Values, timeZone string, heartbeat time.Duration) *b
 	p := &bridgev1.Policy{
 		HeartbeatEvery: durationpb.New(heartbeat), CpuPercent: values.CPUPercent, SpoolMaxBytes: values.SpoolMaxBytes,
 		UnacknowledgedChunks: unacknowledgedChunks, TimeZone: timeZone,
+		UpdateTrial: durationpb.New(values.UpdateTrial), UpdatePatience: durationpb.New(values.UpdatePatience),
+	}
+	if values.UpdateStart != values.UpdateEnd {
+		p.MaintenanceWindow = &bridgev1.Hours{Days: everyDay, StartMinute: values.UpdateStart, EndMinute: values.UpdateEnd}
 	}
 	if len(values.BusinessDays) > 0 && values.BusinessStart != values.BusinessEnd {
 		p.BusinessHours = []*bridgev1.Hours{{

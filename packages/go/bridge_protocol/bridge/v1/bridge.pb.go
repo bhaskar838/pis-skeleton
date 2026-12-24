@@ -841,14 +841,21 @@ func (CursorKind) EnumDescriptor() ([]byte, []int) {
 type UpdatePhase int32
 
 const (
-	UpdatePhase_UPDATE_PHASE_UNSPECIFIED       UpdatePhase = 0
-	UpdatePhase_UPDATE_PHASE_WAITING           UpdatePhase = 1 // for the maintenance window, or for a running job
-	UpdatePhase_UPDATE_PHASE_INSTALLED         UpdatePhase = 2
-	UpdatePhase_UPDATE_PHASE_ROLLED_BACK       UpdatePhase = 3
+	UpdatePhase_UPDATE_PHASE_UNSPECIFIED UpdatePhase = 0
+	// It is on the machine, and waits for the maintenance window or for a running job.
+	UpdatePhase_UPDATE_PHASE_WAITING UpdatePhase = 1
+	// It runs, and has connected.
+	UpdatePhase_UPDATE_PHASE_INSTALLED UpdatePhase = 2
+	// It did not connect in time: the release before it runs again.
+	UpdatePhase_UPDATE_PHASE_ROLLED_BACK UpdatePhase = 3
+	// No key built into the agent signed it.
 	UpdatePhase_UPDATE_PHASE_REFUSED_SIGNATURE UpdatePhase = 4
-	UpdatePhase_UPDATE_PHASE_REFUSED_HASH      UpdatePhase = 5
+	// The file is not the one the manifest names. Tried again.
+	UpdatePhase_UPDATE_PHASE_REFUSED_HASH UpdatePhase = 5
+	// It is not newer than what runs, may not replace it, or has no file for this machine.
 	UpdatePhase_UPDATE_PHASE_REFUSED_DOWNGRADE UpdatePhase = 6
-	UpdatePhase_UPDATE_PHASE_DOWNLOAD_FAILED   UpdatePhase = 7
+	// Tried again.
+	UpdatePhase_UPDATE_PHASE_DOWNLOAD_FAILED UpdatePhase = 7
 )
 
 // Enum value maps for UpdatePhase.
@@ -1402,6 +1409,7 @@ type ConnectResponse struct {
 	//	*ConnectResponse_Certificate
 	//	*ConnectResponse_UpdateOffer
 	//	*ConnectResponse_Disconnect
+	//	*ConnectResponse_WithdrawUpdate
 	Message       isConnectResponse_Message `protobuf_oneof:"message"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1525,6 +1533,15 @@ func (x *ConnectResponse) GetDisconnect() *Disconnect {
 	return nil
 }
 
+func (x *ConnectResponse) GetWithdrawUpdate() *WithdrawUpdate {
+	if x != nil {
+		if x, ok := x.Message.(*ConnectResponse_WithdrawUpdate); ok {
+			return x.WithdrawUpdate
+		}
+	}
+	return nil
+}
+
 type isConnectResponse_Message interface {
 	isConnectResponse_Message()
 }
@@ -1565,6 +1582,10 @@ type ConnectResponse_Disconnect struct {
 	Disconnect *Disconnect `protobuf:"bytes,9,opt,name=disconnect,proto3,oneof"`
 }
 
+type ConnectResponse_WithdrawUpdate struct {
+	WithdrawUpdate *WithdrawUpdate `protobuf:"bytes,10,opt,name=withdraw_update,json=withdrawUpdate,proto3,oneof"`
+}
+
 func (*ConnectResponse_Welcome) isConnectResponse_Message() {}
 
 func (*ConnectResponse_Policy) isConnectResponse_Message() {}
@@ -1582,6 +1603,8 @@ func (*ConnectResponse_Certificate) isConnectResponse_Message() {}
 func (*ConnectResponse_UpdateOffer) isConnectResponse_Message() {}
 
 func (*ConnectResponse_Disconnect) isConnectResponse_Message() {}
+
+func (*ConnectResponse_WithdrawUpdate) isConnectResponse_Message() {}
 
 type Hello struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1796,10 +1819,15 @@ type Policy struct {
 	TimeZone string `protobuf:"bytes,5,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
 	// Heavy work waits until these are over, unless the job says run_now. None: no business hours.
 	BusinessHours []*Hours `protobuf:"bytes,6,rep,name=business_hours,json=businessHours,proto3" json:"business_hours,omitempty"`
-	// When the agent may replace itself.
+	// When the agent may replace itself. None: whenever no job runs.
 	MaintenanceWindow *Hours `protobuf:"bytes,7,opt,name=maintenance_window,json=maintenanceWindow,proto3" json:"maintenance_window,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// How long a new release may take to connect before the one it replaced runs again. Unset: 15 minutes.
+	UpdateTrial *durationpb.Duration `protobuf:"bytes,8,opt,name=update_trial,json=updateTrial,proto3" json:"update_trial,omitempty"`
+	// How long a release waits for the maintenance window. A machine that is always off then installs it after that,
+	// whenever no job runs. Unset: 3 days.
+	UpdatePatience *durationpb.Duration `protobuf:"bytes,9,opt,name=update_patience,json=updatePatience,proto3" json:"update_patience,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Policy) Reset() {
@@ -1877,6 +1905,20 @@ func (x *Policy) GetBusinessHours() []*Hours {
 func (x *Policy) GetMaintenanceWindow() *Hours {
 	if x != nil {
 		return x.MaintenanceWindow
+	}
+	return nil
+}
+
+func (x *Policy) GetUpdateTrial() *durationpb.Duration {
+	if x != nil {
+		return x.UpdateTrial
+	}
+	return nil
+}
+
+func (x *Policy) GetUpdatePatience() *durationpb.Duration {
+	if x != nil {
+		return x.UpdatePatience
 	}
 	return nil
 }
@@ -4557,7 +4599,8 @@ func (x *FoundForeignKey) GetReferredColumns() []string {
 	return nil
 }
 
-// A release for this agent. It trusts only what `signature` covers, checked with a key built into it.
+// A release for this agent, until the connection ends or the relay offers another or none. The agent trusts only what
+// `signature` covers, checked with a key built into it.
 type UpdateOffer struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	Manifest  []byte                 `protobuf:"bytes,1,opt,name=manifest,proto3" json:"manifest,omitempty"`   // a serialized ReleaseManifest: the exact bytes that were signed
@@ -4757,6 +4800,44 @@ func (x *ReleaseFile) GetSizeBytes() uint64 {
 	return 0
 }
 
+// The release offered over this connection is not to be installed any more: its rollout was paused or withdrawn.
+type WithdrawUpdate struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WithdrawUpdate) Reset() {
+	*x = WithdrawUpdate{}
+	mi := &file_bridge_v1_bridge_proto_msgTypes[52]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WithdrawUpdate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WithdrawUpdate) ProtoMessage() {}
+
+func (x *WithdrawUpdate) ProtoReflect() protoreflect.Message {
+	mi := &file_bridge_v1_bridge_proto_msgTypes[52]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WithdrawUpdate.ProtoReflect.Descriptor instead.
+func (*WithdrawUpdate) Descriptor() ([]byte, []int) {
+	return file_bridge_v1_bridge_proto_rawDescGZIP(), []int{52}
+}
+
+// How the agent stands with a release. Sent after Welcome when there is anything to say, and when it changes.
 type UpdateStatus struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Version       string                 `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
@@ -4767,7 +4848,7 @@ type UpdateStatus struct {
 
 func (x *UpdateStatus) Reset() {
 	*x = UpdateStatus{}
-	mi := &file_bridge_v1_bridge_proto_msgTypes[52]
+	mi := &file_bridge_v1_bridge_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4779,7 +4860,7 @@ func (x *UpdateStatus) String() string {
 func (*UpdateStatus) ProtoMessage() {}
 
 func (x *UpdateStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_bridge_v1_bridge_proto_msgTypes[52]
+	mi := &file_bridge_v1_bridge_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4792,7 +4873,7 @@ func (x *UpdateStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateStatus.ProtoReflect.Descriptor instead.
 func (*UpdateStatus) Descriptor() ([]byte, []int) {
-	return file_bridge_v1_bridge_proto_rawDescGZIP(), []int{52}
+	return file_bridge_v1_bridge_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *UpdateStatus) GetVersion() string {
@@ -4851,7 +4932,7 @@ const file_bridge_v1_bridge_proto_rawDesc = "" +
 	"\fjob_finished\x18\x06 \x01(\v2\x16.bridge.v1.JobFinishedH\x00R\vjobFinished\x12J\n" +
 	"\x11renew_certificate\x18\a \x01(\v2\x1b.bridge.v1.RenewCertificateH\x00R\x10renewCertificate\x12>\n" +
 	"\rupdate_status\x18\b \x01(\v2\x17.bridge.v1.UpdateStatusH\x00R\fupdateStatusB\x10\n" +
-	"\amessage\x12\x05\xbaH\x02\b\x01\"\xf8\x03\n" +
+	"\amessage\x12\x05\xbaH\x02\b\x01\"\xbe\x04\n" +
 	"\x0fConnectResponse\x12.\n" +
 	"\awelcome\x18\x01 \x01(\v2\x12.bridge.v1.WelcomeH\x00R\awelcome\x12+\n" +
 	"\x06policy\x18\x02 \x01(\v2\x11.bridge.v1.PolicyH\x00R\x06policy\x12\"\n" +
@@ -4865,7 +4946,9 @@ const file_bridge_v1_bridge_proto_rawDesc = "" +
 	"\fupdate_offer\x18\b \x01(\v2\x16.bridge.v1.UpdateOfferH\x00R\vupdateOffer\x127\n" +
 	"\n" +
 	"disconnect\x18\t \x01(\v2\x15.bridge.v1.DisconnectH\x00R\n" +
-	"disconnectB\x10\n" +
+	"disconnect\x12D\n" +
+	"\x0fwithdraw_update\x18\n" +
+	" \x01(\v2\x19.bridge.v1.WithdrawUpdateH\x00R\x0ewithdrawUpdateB\x10\n" +
 	"\amessage\x12\x05\xbaH\x02\b\x01\"\xba\x02\n" +
 	"\x05Hello\x12%\n" +
 	"\x0eprotocol_minor\x18\x01 \x01(\rR\rprotocolMinor\x12f\n" +
@@ -4882,7 +4965,7 @@ const file_bridge_v1_bridge_proto_rawDesc = "" +
 	"\xbaH\ar\x05\x10\x01\x18\xc8\x01R\x10organisationName\x121\n" +
 	"\x06policy\x18\x03 \x01(\v2\x11.bridge.v1.PolicyB\x06\xbaH\x03\xc8\x01\x01R\x06policy\x12A\n" +
 	"\n" +
-	"relay_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\trelayTime\"\xdc\x03\n" +
+	"relay_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\trelayTime\"\x81\x05\n" +
 	"\x06Policy\x12V\n" +
 	"\x0fheartbeat_every\x18\x01 \x01(\v2\x19.google.protobuf.DurationB\x12\xbaH\x0f\xc8\x01\x01\xaa\x01\t\"\x03\b\xac\x022\x02\b\x05R\x0eheartbeatEvery\x12*\n" +
 	"\vcpu_percent\x18\x02 \x01(\rB\t\xbaH\x06*\x04\x18d(\x01R\n" +
@@ -4892,7 +4975,10 @@ const file_bridge_v1_bridge_proto_rawDesc = "" +
 	"\x15unacknowledged_chunks\x18\x04 \x01(\rB\t\xbaH\x06*\x04\x18@(\x01R\x14unacknowledgedChunks\x12V\n" +
 	"\ttime_zone\x18\x05 \x01(\tB9\xbaH6r422^[A-Za-z0-9_+-]{1,32}(/[A-Za-z0-9_+-]{1,32}){0,2}$R\btimeZone\x12A\n" +
 	"\x0ebusiness_hours\x18\x06 \x03(\v2\x10.bridge.v1.HoursB\b\xbaH\x05\x92\x01\x02\x10\x0eR\rbusinessHours\x12?\n" +
-	"\x12maintenance_window\x18\a \x01(\v2\x10.bridge.v1.HoursR\x11maintenanceWindow\"\x82\x02\n" +
+	"\x12maintenance_window\x18\a \x01(\v2\x10.bridge.v1.HoursR\x11maintenanceWindow\x12N\n" +
+	"\fupdate_trial\x18\b \x01(\v2\x19.google.protobuf.DurationB\x10\xbaH\r\xaa\x01\n" +
+	"\"\x04\b\x80\xa3\x052\x02\b<R\vupdateTrial\x12S\n" +
+	"\x0fupdate_patience\x18\t \x01(\v2\x19.google.protobuf.DurationB\x0f\xbaH\f\xaa\x01\t\"\x05\b\x80\x9a\x9e\x012\x00R\x0eupdatePatience\"\x82\x02\n" +
 	"\x05Hours\x12=\n" +
 	"\x04days\x18\x01 \x03(\x0e2\x12.bridge.v1.WeekdayB\x15\xbaH\x12\x92\x01\x0f\b\x01\x10\a\x18\x01\"\a\x82\x01\x04\x10\x01 \x00R\x04days\x12+\n" +
 	"\fstart_minute\x18\x02 \x01(\rB\b\xbaH\x05*\x03\x10\xa0\vR\vstartMinute\x12'\n" +
@@ -5132,7 +5218,8 @@ const file_bridge_v1_bridge_proto_rawDesc = "" +
 	"\x06sha256\x18\x03 \x01(\fB\a\xbaH\x04z\x02h R\x06sha256\x12,\n" +
 	"\n" +
 	"size_bytes\x18\x04 \x01(\x04B\r\xbaH\n" +
-	"2\b\x18\x80\x80\x80\x80\x02(\x01R\tsizeBytes\"\xa5\x01\n" +
+	"2\b\x18\x80\x80\x80\x80\x02(\x01R\tsizeBytes\"\x10\n" +
+	"\x0eWithdrawUpdate\"\xa5\x01\n" +
 	"\fUpdateStatus\x12[\n" +
 	"\aversion\x18\x01 \x01(\tBA\xbaH>r<2:^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}(-[0-9A-Za-z.]{1,32})?$R\aversion\x128\n" +
 	"\x05phase\x18\x02 \x01(\x0e2\x16.bridge.v1.UpdatePhaseB\n" +
@@ -5267,7 +5354,7 @@ func file_bridge_v1_bridge_proto_rawDescGZIP() []byte {
 }
 
 var file_bridge_v1_bridge_proto_enumTypes = make([]protoimpl.EnumInfo, 14)
-var file_bridge_v1_bridge_proto_msgTypes = make([]protoimpl.MessageInfo, 53)
+var file_bridge_v1_bridge_proto_msgTypes = make([]protoimpl.MessageInfo, 54)
 var file_bridge_v1_bridge_proto_goTypes = []any{
 	(PairRefusalReason)(0),        // 0: bridge.v1.PairRefusalReason
 	(OperatingSystem)(0),          // 1: bridge.v1.OperatingSystem
@@ -5335,16 +5422,17 @@ var file_bridge_v1_bridge_proto_goTypes = []any{
 	(*UpdateOffer)(nil),           // 63: bridge.v1.UpdateOffer
 	(*ReleaseManifest)(nil),       // 64: bridge.v1.ReleaseManifest
 	(*ReleaseFile)(nil),           // 65: bridge.v1.ReleaseFile
-	(*UpdateStatus)(nil),          // 66: bridge.v1.UpdateStatus
-	(*durationpb.Duration)(nil),   // 67: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil), // 68: google.protobuf.Timestamp
+	(*WithdrawUpdate)(nil),        // 66: bridge.v1.WithdrawUpdate
+	(*UpdateStatus)(nil),          // 67: bridge.v1.UpdateStatus
+	(*durationpb.Duration)(nil),   // 68: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil), // 69: google.protobuf.Timestamp
 }
 var file_bridge_v1_bridge_proto_depIdxs = []int32{
 	18, // 0: bridge.v1.PairRequest.host:type_name -> bridge.v1.Host
 	17, // 1: bridge.v1.PairResponse.certificate:type_name -> bridge.v1.Certificate
 	0,  // 2: bridge.v1.PairRefusal.reason:type_name -> bridge.v1.PairRefusalReason
-	67, // 3: bridge.v1.PairRefusal.retry_after:type_name -> google.protobuf.Duration
-	68, // 4: bridge.v1.Certificate.not_after:type_name -> google.protobuf.Timestamp
+	68, // 3: bridge.v1.PairRefusal.retry_after:type_name -> google.protobuf.Duration
+	69, // 4: bridge.v1.Certificate.not_after:type_name -> google.protobuf.Timestamp
 	1,  // 5: bridge.v1.Host.os:type_name -> bridge.v1.OperatingSystem
 	2,  // 6: bridge.v1.Host.architecture:type_name -> bridge.v1.Architecture
 	21, // 7: bridge.v1.ConnectRequest.hello:type_name -> bridge.v1.Hello
@@ -5354,7 +5442,7 @@ var file_bridge_v1_bridge_proto_depIdxs = []int32{
 	45, // 11: bridge.v1.ConnectRequest.chunk:type_name -> bridge.v1.Chunk
 	47, // 12: bridge.v1.ConnectRequest.job_finished:type_name -> bridge.v1.JobFinished
 	29, // 13: bridge.v1.ConnectRequest.renew_certificate:type_name -> bridge.v1.RenewCertificate
-	66, // 14: bridge.v1.ConnectRequest.update_status:type_name -> bridge.v1.UpdateStatus
+	67, // 14: bridge.v1.ConnectRequest.update_status:type_name -> bridge.v1.UpdateStatus
 	23, // 15: bridge.v1.ConnectResponse.welcome:type_name -> bridge.v1.Welcome
 	24, // 16: bridge.v1.ConnectResponse.policy:type_name -> bridge.v1.Policy
 	31, // 17: bridge.v1.ConnectResponse.job:type_name -> bridge.v1.Job
@@ -5364,80 +5452,83 @@ var file_bridge_v1_bridge_proto_depIdxs = []int32{
 	17, // 21: bridge.v1.ConnectResponse.certificate:type_name -> bridge.v1.Certificate
 	63, // 22: bridge.v1.ConnectResponse.update_offer:type_name -> bridge.v1.UpdateOffer
 	30, // 23: bridge.v1.ConnectResponse.disconnect:type_name -> bridge.v1.Disconnect
-	18, // 24: bridge.v1.Hello.host:type_name -> bridge.v1.Host
-	27, // 25: bridge.v1.Hello.inventory:type_name -> bridge.v1.Inventory
-	22, // 26: bridge.v1.Hello.held_jobs:type_name -> bridge.v1.HeldJob
-	24, // 27: bridge.v1.Welcome.policy:type_name -> bridge.v1.Policy
-	68, // 28: bridge.v1.Welcome.relay_time:type_name -> google.protobuf.Timestamp
-	67, // 29: bridge.v1.Policy.heartbeat_every:type_name -> google.protobuf.Duration
-	25, // 30: bridge.v1.Policy.business_hours:type_name -> bridge.v1.Hours
-	25, // 31: bridge.v1.Policy.maintenance_window:type_name -> bridge.v1.Hours
-	3,  // 32: bridge.v1.Hours.days:type_name -> bridge.v1.Weekday
-	28, // 33: bridge.v1.Inventory.resources:type_name -> bridge.v1.Resource
-	4,  // 34: bridge.v1.Resource.adapter:type_name -> bridge.v1.Adapter
-	6,  // 35: bridge.v1.Resource.state:type_name -> bridge.v1.ResourceState
-	5,  // 36: bridge.v1.Resource.engine:type_name -> bridge.v1.DatabaseEngine
-	7,  // 37: bridge.v1.Disconnect.reason:type_name -> bridge.v1.DisconnectReason
-	67, // 38: bridge.v1.Disconnect.retry_after:type_name -> google.protobuf.Duration
-	68, // 39: bridge.v1.Job.deadline:type_name -> google.protobuf.Timestamp
-	68, // 40: bridge.v1.Job.hold_until:type_name -> google.protobuf.Timestamp
-	32, // 41: bridge.v1.Job.list_tally_companies:type_name -> bridge.v1.ListTallyCompanies
-	33, // 42: bridge.v1.Job.export_tally:type_name -> bridge.v1.ExportTally
-	37, // 43: bridge.v1.Job.discover_tables:type_name -> bridge.v1.DiscoverTables
-	38, // 44: bridge.v1.Job.read_table:type_name -> bridge.v1.ReadTable
-	42, // 45: bridge.v1.Job.collect_files:type_name -> bridge.v1.CollectFiles
-	34, // 46: bridge.v1.ExportTally.company:type_name -> bridge.v1.TallyCompanyRef
-	8,  // 47: bridge.v1.ExportTally.masters:type_name -> bridge.v1.TallyMaster
-	36, // 48: bridge.v1.ExportTally.day_book:type_name -> bridge.v1.DateRange
-	35, // 49: bridge.v1.ExportTally.unless_unchanged:type_name -> bridge.v1.TallyAlterationIds
-	67, // 50: bridge.v1.DiscoverTables.statement_timeout:type_name -> google.protobuf.Duration
-	39, // 51: bridge.v1.ReadTable.table:type_name -> bridge.v1.TableRef
-	41, // 52: bridge.v1.ReadTable.since:type_name -> bridge.v1.Value
-	41, // 53: bridge.v1.ReadTable.position:type_name -> bridge.v1.Value
-	40, // 54: bridge.v1.ReadTable.limits:type_name -> bridge.v1.ReadLimits
-	67, // 55: bridge.v1.ReadLimits.statement_timeout:type_name -> google.protobuf.Duration
-	67, // 56: bridge.v1.ReadLimits.lock_timeout:type_name -> google.protobuf.Duration
-	9,  // 57: bridge.v1.Chunk.compression:type_name -> bridge.v1.Compression
-	10, // 58: bridge.v1.JobFinished.outcome:type_name -> bridge.v1.JobOutcome
-	11, // 59: bridge.v1.JobFinished.reason:type_name -> bridge.v1.JobReason
-	49, // 60: bridge.v1.JobFinished.parts:type_name -> bridge.v1.Part
-	54, // 61: bridge.v1.JobFinished.tally_companies:type_name -> bridge.v1.TallyCompanies
-	56, // 62: bridge.v1.JobFinished.tally_exported:type_name -> bridge.v1.TallyExported
-	57, // 63: bridge.v1.JobFinished.table_read:type_name -> bridge.v1.TableRead
-	58, // 64: bridge.v1.JobFinished.files_collected:type_name -> bridge.v1.FilesCollected
-	50, // 65: bridge.v1.Part.tally_export:type_name -> bridge.v1.TallyExportPart
-	51, // 66: bridge.v1.Part.catalog:type_name -> bridge.v1.CatalogPart
-	52, // 67: bridge.v1.Part.rows:type_name -> bridge.v1.RowsPart
-	53, // 68: bridge.v1.Part.file:type_name -> bridge.v1.FilePart
-	8,  // 69: bridge.v1.TallyExportPart.masters:type_name -> bridge.v1.TallyMaster
-	36, // 70: bridge.v1.TallyExportPart.day_book:type_name -> bridge.v1.DateRange
-	68, // 71: bridge.v1.FilePart.modified_at:type_name -> google.protobuf.Timestamp
-	55, // 72: bridge.v1.TallyCompanies.companies:type_name -> bridge.v1.TallyCompany
-	34, // 73: bridge.v1.TallyCompany.company:type_name -> bridge.v1.TallyCompanyRef
-	35, // 74: bridge.v1.TallyCompany.alteration_ids:type_name -> bridge.v1.TallyAlterationIds
-	35, // 75: bridge.v1.TallyExported.alteration_ids:type_name -> bridge.v1.TallyAlterationIds
-	41, // 76: bridge.v1.TableRead.position:type_name -> bridge.v1.Value
-	41, // 77: bridge.v1.TableRead.high_water:type_name -> bridge.v1.Value
-	60, // 78: bridge.v1.TableCatalog.tables:type_name -> bridge.v1.FoundTable
-	39, // 79: bridge.v1.FoundTable.table:type_name -> bridge.v1.TableRef
-	61, // 80: bridge.v1.FoundTable.columns:type_name -> bridge.v1.FoundColumn
-	62, // 81: bridge.v1.FoundTable.foreign_keys:type_name -> bridge.v1.FoundForeignKey
-	12, // 82: bridge.v1.FoundColumn.cursor:type_name -> bridge.v1.CursorKind
-	39, // 83: bridge.v1.FoundForeignKey.referred_table:type_name -> bridge.v1.TableRef
-	68, // 84: bridge.v1.ReleaseManifest.released_at:type_name -> google.protobuf.Timestamp
-	65, // 85: bridge.v1.ReleaseManifest.files:type_name -> bridge.v1.ReleaseFile
-	1,  // 86: bridge.v1.ReleaseFile.os:type_name -> bridge.v1.OperatingSystem
-	2,  // 87: bridge.v1.ReleaseFile.architecture:type_name -> bridge.v1.Architecture
-	13, // 88: bridge.v1.UpdateStatus.phase:type_name -> bridge.v1.UpdatePhase
-	14, // 89: bridge.v1.PairingService.Pair:input_type -> bridge.v1.PairRequest
-	19, // 90: bridge.v1.AgentService.Connect:input_type -> bridge.v1.ConnectRequest
-	15, // 91: bridge.v1.PairingService.Pair:output_type -> bridge.v1.PairResponse
-	20, // 92: bridge.v1.AgentService.Connect:output_type -> bridge.v1.ConnectResponse
-	91, // [91:93] is the sub-list for method output_type
-	89, // [89:91] is the sub-list for method input_type
-	89, // [89:89] is the sub-list for extension type_name
-	89, // [89:89] is the sub-list for extension extendee
-	0,  // [0:89] is the sub-list for field type_name
+	66, // 24: bridge.v1.ConnectResponse.withdraw_update:type_name -> bridge.v1.WithdrawUpdate
+	18, // 25: bridge.v1.Hello.host:type_name -> bridge.v1.Host
+	27, // 26: bridge.v1.Hello.inventory:type_name -> bridge.v1.Inventory
+	22, // 27: bridge.v1.Hello.held_jobs:type_name -> bridge.v1.HeldJob
+	24, // 28: bridge.v1.Welcome.policy:type_name -> bridge.v1.Policy
+	69, // 29: bridge.v1.Welcome.relay_time:type_name -> google.protobuf.Timestamp
+	68, // 30: bridge.v1.Policy.heartbeat_every:type_name -> google.protobuf.Duration
+	25, // 31: bridge.v1.Policy.business_hours:type_name -> bridge.v1.Hours
+	25, // 32: bridge.v1.Policy.maintenance_window:type_name -> bridge.v1.Hours
+	68, // 33: bridge.v1.Policy.update_trial:type_name -> google.protobuf.Duration
+	68, // 34: bridge.v1.Policy.update_patience:type_name -> google.protobuf.Duration
+	3,  // 35: bridge.v1.Hours.days:type_name -> bridge.v1.Weekday
+	28, // 36: bridge.v1.Inventory.resources:type_name -> bridge.v1.Resource
+	4,  // 37: bridge.v1.Resource.adapter:type_name -> bridge.v1.Adapter
+	6,  // 38: bridge.v1.Resource.state:type_name -> bridge.v1.ResourceState
+	5,  // 39: bridge.v1.Resource.engine:type_name -> bridge.v1.DatabaseEngine
+	7,  // 40: bridge.v1.Disconnect.reason:type_name -> bridge.v1.DisconnectReason
+	68, // 41: bridge.v1.Disconnect.retry_after:type_name -> google.protobuf.Duration
+	69, // 42: bridge.v1.Job.deadline:type_name -> google.protobuf.Timestamp
+	69, // 43: bridge.v1.Job.hold_until:type_name -> google.protobuf.Timestamp
+	32, // 44: bridge.v1.Job.list_tally_companies:type_name -> bridge.v1.ListTallyCompanies
+	33, // 45: bridge.v1.Job.export_tally:type_name -> bridge.v1.ExportTally
+	37, // 46: bridge.v1.Job.discover_tables:type_name -> bridge.v1.DiscoverTables
+	38, // 47: bridge.v1.Job.read_table:type_name -> bridge.v1.ReadTable
+	42, // 48: bridge.v1.Job.collect_files:type_name -> bridge.v1.CollectFiles
+	34, // 49: bridge.v1.ExportTally.company:type_name -> bridge.v1.TallyCompanyRef
+	8,  // 50: bridge.v1.ExportTally.masters:type_name -> bridge.v1.TallyMaster
+	36, // 51: bridge.v1.ExportTally.day_book:type_name -> bridge.v1.DateRange
+	35, // 52: bridge.v1.ExportTally.unless_unchanged:type_name -> bridge.v1.TallyAlterationIds
+	68, // 53: bridge.v1.DiscoverTables.statement_timeout:type_name -> google.protobuf.Duration
+	39, // 54: bridge.v1.ReadTable.table:type_name -> bridge.v1.TableRef
+	41, // 55: bridge.v1.ReadTable.since:type_name -> bridge.v1.Value
+	41, // 56: bridge.v1.ReadTable.position:type_name -> bridge.v1.Value
+	40, // 57: bridge.v1.ReadTable.limits:type_name -> bridge.v1.ReadLimits
+	68, // 58: bridge.v1.ReadLimits.statement_timeout:type_name -> google.protobuf.Duration
+	68, // 59: bridge.v1.ReadLimits.lock_timeout:type_name -> google.protobuf.Duration
+	9,  // 60: bridge.v1.Chunk.compression:type_name -> bridge.v1.Compression
+	10, // 61: bridge.v1.JobFinished.outcome:type_name -> bridge.v1.JobOutcome
+	11, // 62: bridge.v1.JobFinished.reason:type_name -> bridge.v1.JobReason
+	49, // 63: bridge.v1.JobFinished.parts:type_name -> bridge.v1.Part
+	54, // 64: bridge.v1.JobFinished.tally_companies:type_name -> bridge.v1.TallyCompanies
+	56, // 65: bridge.v1.JobFinished.tally_exported:type_name -> bridge.v1.TallyExported
+	57, // 66: bridge.v1.JobFinished.table_read:type_name -> bridge.v1.TableRead
+	58, // 67: bridge.v1.JobFinished.files_collected:type_name -> bridge.v1.FilesCollected
+	50, // 68: bridge.v1.Part.tally_export:type_name -> bridge.v1.TallyExportPart
+	51, // 69: bridge.v1.Part.catalog:type_name -> bridge.v1.CatalogPart
+	52, // 70: bridge.v1.Part.rows:type_name -> bridge.v1.RowsPart
+	53, // 71: bridge.v1.Part.file:type_name -> bridge.v1.FilePart
+	8,  // 72: bridge.v1.TallyExportPart.masters:type_name -> bridge.v1.TallyMaster
+	36, // 73: bridge.v1.TallyExportPart.day_book:type_name -> bridge.v1.DateRange
+	69, // 74: bridge.v1.FilePart.modified_at:type_name -> google.protobuf.Timestamp
+	55, // 75: bridge.v1.TallyCompanies.companies:type_name -> bridge.v1.TallyCompany
+	34, // 76: bridge.v1.TallyCompany.company:type_name -> bridge.v1.TallyCompanyRef
+	35, // 77: bridge.v1.TallyCompany.alteration_ids:type_name -> bridge.v1.TallyAlterationIds
+	35, // 78: bridge.v1.TallyExported.alteration_ids:type_name -> bridge.v1.TallyAlterationIds
+	41, // 79: bridge.v1.TableRead.position:type_name -> bridge.v1.Value
+	41, // 80: bridge.v1.TableRead.high_water:type_name -> bridge.v1.Value
+	60, // 81: bridge.v1.TableCatalog.tables:type_name -> bridge.v1.FoundTable
+	39, // 82: bridge.v1.FoundTable.table:type_name -> bridge.v1.TableRef
+	61, // 83: bridge.v1.FoundTable.columns:type_name -> bridge.v1.FoundColumn
+	62, // 84: bridge.v1.FoundTable.foreign_keys:type_name -> bridge.v1.FoundForeignKey
+	12, // 85: bridge.v1.FoundColumn.cursor:type_name -> bridge.v1.CursorKind
+	39, // 86: bridge.v1.FoundForeignKey.referred_table:type_name -> bridge.v1.TableRef
+	69, // 87: bridge.v1.ReleaseManifest.released_at:type_name -> google.protobuf.Timestamp
+	65, // 88: bridge.v1.ReleaseManifest.files:type_name -> bridge.v1.ReleaseFile
+	1,  // 89: bridge.v1.ReleaseFile.os:type_name -> bridge.v1.OperatingSystem
+	2,  // 90: bridge.v1.ReleaseFile.architecture:type_name -> bridge.v1.Architecture
+	13, // 91: bridge.v1.UpdateStatus.phase:type_name -> bridge.v1.UpdatePhase
+	14, // 92: bridge.v1.PairingService.Pair:input_type -> bridge.v1.PairRequest
+	19, // 93: bridge.v1.AgentService.Connect:input_type -> bridge.v1.ConnectRequest
+	15, // 94: bridge.v1.PairingService.Pair:output_type -> bridge.v1.PairResponse
+	20, // 95: bridge.v1.AgentService.Connect:output_type -> bridge.v1.ConnectResponse
+	94, // [94:96] is the sub-list for method output_type
+	92, // [92:94] is the sub-list for method input_type
+	92, // [92:92] is the sub-list for extension type_name
+	92, // [92:92] is the sub-list for extension extendee
+	0,  // [0:92] is the sub-list for field type_name
 }
 
 func init() { file_bridge_v1_bridge_proto_init() }
@@ -5465,6 +5556,7 @@ func file_bridge_v1_bridge_proto_init() {
 		(*ConnectResponse_Certificate)(nil),
 		(*ConnectResponse_UpdateOffer)(nil),
 		(*ConnectResponse_Disconnect)(nil),
+		(*ConnectResponse_WithdrawUpdate)(nil),
 	}
 	file_bridge_v1_bridge_proto_msgTypes[17].OneofWrappers = []any{
 		(*Job_ListTallyCompanies)(nil),
@@ -5502,7 +5594,7 @@ func file_bridge_v1_bridge_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bridge_v1_bridge_proto_rawDesc), len(file_bridge_v1_bridge_proto_rawDesc)),
 			NumEnums:      14,
-			NumMessages:   53,
+			NumMessages:   54,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

@@ -15,7 +15,8 @@ make dev | make reset | make seed | make test | make test-go | make test-e2e | m
 
 ## Style
 Python: ruff + mypy strict, async SQLAlchemy, Pydantic v2. TS: strict, server components by default, shadcn/ui.
-Go: golangci-lint (`.golangci.yml`), standard library first; no module may start a program (`os/exec` is denied).
+Go: golangci-lint (`.golangci.yml`), standard library first; no module may start a program (`os/exec` is denied),
+but for `bridge_agent/internal/update/start.go`, which starts only an agent DCS signed (ADR-0169).
 Commit format: conventional commits.
 
 ## Repo map (Phase 0 + 0.5)
@@ -344,6 +345,13 @@ Commit format: conventional commits.
     minute, queue `control`) writes them into the audit chain and tells people about an agent offline for a day.
     Tests seed agents with `testing.seed_agent` (the relay's login: control-api may not insert one) and jobs with
     `testing.seed_bridge_job` (the acquire worker's)
+  - `bridge_releases.py` + `routers/bridge_releases.py` (ADR-0169, migration 0030): the agent's releases for staff
+    (`/v1/admin/bridge/releases`, `platform:bridge:read|write`): taken only when signed with a key of `bridge_update_keys`
+    (`release_keys.py`), a version once; `rollout_percent` (0 at first), `paused`, `withdrawn` for good, audited; counts
+    only. `dcs_contracts.bridge.releases` orders versions and places agents as Go's `release.go` does
+    (`contracts/examples/bridge/releases.json`). `scripts/bridge_release.py` makes a release (KMS, or a key in a file) and
+    a development key. Tests: `testing.signed_release`, `BRIDGE_RELEASE_KEY`; `tests/bridge/test_update.py` runs a whole
+    update with real programs
   - `bridge_sources.py` (ADR-0164): a Tally company as a source (channel `bridge`, one per company and organisation, by
     Tally's GUID), or a folder on a machine (`FOLDER_ADAPTERS`, ADR-0168: no settings, one source each, hourly by
     `wheels.folder_sync_minutes`; a firing that finds its machine away makes no run). `companies` asks the machine now (`ListTallyCompaniesWorkflow` through `WorkflowStarter.join`); the
@@ -615,6 +623,10 @@ Commit format: conventional commits.
   `trouble`, an empty export has no part; one question at a time per address, private addresses only. `internal/tallysim`
   and `cmd/tally-sim` stand in for TallyPrime from a folder of exports per company (never installed; a changed file moves the
   alteration numbers); a real TallyPrime is not checked yet (P5-Q3).
+  `internal/update` (ADR-0169): `Keeper` (`dcs-bridge run`, the installed program: starts `dcs-bridge work`, itself or a
+  release in `<data_dir>/update/`, checks signature and hash before every start, goes back when a release does not connect;
+  its words with the agent never change), `Updater` (in the agent: follows the relay's offer, downloads, waits for the
+  update hours), `trust.go` (`Keys`, set by the build); `start.go` alone may start a program (`forbidigo`).
   `internal/folder` (ADR-0168): a folder's new and changed files, for both kinds of folder: each once it holds still, the
   oldest first; `ledger.go` remembers what was sent and by which job, and counts only a job DCS says it kept; no file name in
   a log; `share_windows.go` signs in to a share.

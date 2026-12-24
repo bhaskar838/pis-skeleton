@@ -248,7 +248,7 @@ func TestAConnectionsLife(t *testing.T) {
 	offers := []store.Resource{{ID: uuid.NewString(), Adapter: "sql", Label: "Billing", State: "ready", Engine: &mssql}}
 	attach := func(connection uuid.UUID, fingerprint []byte) store.Standing {
 		t.Helper()
-		organisation, standing, err := db.Attach(ctx, who, connection, fingerprint, pc, offers)
+		organisation, standing, err := db.Attach(ctx, who, connection, fingerprint, address, pc, offers)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -270,7 +270,7 @@ func TestAConnectionsLife(t *testing.T) {
 		t.Error("attached with a certificate that is not the agent's")
 	}
 	// another organisation's certificate finds no such agent
-	_, standing, err := db.Attach(ctx, identity.Agent{Org: given.B.ID, ID: who.ID}, second, got.Certificate.Fingerprint, pc, nil)
+	_, standing, err := db.Attach(ctx, identity.Agent{Org: given.B.ID, ID: who.ID}, second, got.Certificate.Fingerprint, address, pc, nil)
 	is(store.Revoked, standing, err)
 
 	standing, err = db.Heard(ctx, who, first, store.Beat{Paused: true, RunningJobs: 1<<32 - 1, SpoolBytes: 1<<64 - 1})

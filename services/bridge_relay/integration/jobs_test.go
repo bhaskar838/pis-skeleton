@@ -67,7 +67,7 @@ func connected(t *testing.T, db *store.Store) (identity.Agent, uuid.UUID) {
 		t.Fatal(err)
 	}
 	connection := uuid.New()
-	if _, standing, err := db.Attach(t.Context(), got.Agent, connection, got.Certificate.Fingerprint, pc, nil); err != nil || standing != store.Current {
+	if _, standing, err := db.Attach(t.Context(), got.Agent, connection, got.Certificate.Fingerprint, address, pc, nil); err != nil || standing != store.Current {
 		t.Fatal(standing, err)
 	}
 	return got.Agent, connection

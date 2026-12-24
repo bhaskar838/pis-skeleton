@@ -14,10 +14,11 @@ people who have other work to do. Whoever breaks into DCS must not get into that
 ## Decision
 
 ### 1. One program, `dcs-bridge` (`bridge_agent`)
-A Go module of its own, without cgo and without starting another program (`os/exec` is denied by the linter). `agent.json`,
-which the installer writes, says which relay to call and where to keep files. Everything else is either DCS's to say (the
-relay's `Policy`) or the owner's (`settings`), and the owner's part is never sent to DCS: an inventory names a resource by
-an ID and the label the owner gave it. Where something is, its password and the proxy stay on the machine (P5-Q7).
+A Go module of its own, without cgo and without starting another program (`os/exec` is denied by the linter; since
+ADR-0169 its keeper starts the agent, and only what DCS signed). `agent.json`, which the installer writes, says which
+relay to call and where to keep files. Everything else is either DCS's to say (the relay's `Policy`) or the owner's
+(`settings`), and the owner's part is never sent to DCS: an inventory names a resource by an ID and the label the owner
+gave it. Where something is, its password and the proxy stay on the machine (P5-Q7).
 
 ### 2. The vault
 The private key is made on the machine and never leaves it. It, the owner's settings (with their passwords) and the

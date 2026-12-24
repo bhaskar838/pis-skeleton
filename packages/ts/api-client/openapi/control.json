@@ -7144,6 +7144,294 @@
         "title": "RegionUpdate",
         "type": "object"
       },
+      "ReleaseFileOut": {
+        "properties": {
+          "architecture": {
+            "title": "Architecture",
+            "type": "string"
+          },
+          "os": {
+            "title": "Os",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "os",
+          "architecture",
+          "sha256",
+          "size_bytes"
+        ],
+        "title": "ReleaseFileOut",
+        "type": "object"
+      },
+      "ReleaseImported": {
+        "properties": {
+          "changed_at": {
+            "format": "date-time",
+            "title": "Changed At",
+            "type": "string"
+          },
+          "created": {
+            "description": "False: this release was here already",
+            "title": "Created",
+            "type": "boolean"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ReleaseFileOut"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "imported_at": {
+            "format": "date-time",
+            "title": "Imported At",
+            "type": "string"
+          },
+          "imported_by": {
+            "title": "Imported By",
+            "type": "string"
+          },
+          "key_id": {
+            "title": "Key Id",
+            "type": "string"
+          },
+          "released_at": {
+            "format": "date-time",
+            "title": "Released At",
+            "type": "string"
+          },
+          "replaces_from": {
+            "description": "The oldest version it may replace",
+            "title": "Replaces From",
+            "type": "string"
+          },
+          "rollout_percent": {
+            "title": "Rollout Percent",
+            "type": "integer"
+          },
+          "running": {
+            "description": "Paired machines whose agent is this version",
+            "title": "Running",
+            "type": "integer"
+          },
+          "standing": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Paired machines on another version, by how they last stood with this release: waiting, rolled_back, refused_signature, refused_hash, refused_downgrade, download_failed",
+            "title": "Standing",
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "paused",
+              "withdrawn"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "replaces_from",
+          "released_at",
+          "key_id",
+          "status",
+          "rollout_percent",
+          "files",
+          "imported_by",
+          "imported_at",
+          "changed_at",
+          "running",
+          "standing",
+          "created"
+        ],
+        "title": "ReleaseImported",
+        "type": "object"
+      },
+      "ReleaseIn": {
+        "additionalProperties": false,
+        "description": "``release.json``, as ``scripts/bridge_release.py`` writes it.",
+        "properties": {
+          "key_id": {
+            "pattern": "^[a-z0-9-]{1,32}$",
+            "title": "Key Id",
+            "type": "string"
+          },
+          "manifest": {
+            "contentEncoding": "base64",
+            "description": "A ReleaseManifest: the exact bytes that were signed",
+            "title": "Manifest",
+            "type": "string"
+          },
+          "signature": {
+            "contentEncoding": "base64",
+            "description": "ECDSA P-256 over the manifest's SHA-256, DER",
+            "title": "Signature",
+            "type": "string"
+          }
+        },
+        "required": [
+          "manifest",
+          "signature",
+          "key_id"
+        ],
+        "title": "ReleaseIn",
+        "type": "object"
+      },
+      "ReleaseList": {
+        "properties": {
+          "releases": {
+            "items": {
+              "$ref": "#/components/schemas/ReleaseOut"
+            },
+            "title": "Releases",
+            "type": "array"
+          }
+        },
+        "required": [
+          "releases"
+        ],
+        "title": "ReleaseList",
+        "type": "object"
+      },
+      "ReleaseOut": {
+        "properties": {
+          "changed_at": {
+            "format": "date-time",
+            "title": "Changed At",
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ReleaseFileOut"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "imported_at": {
+            "format": "date-time",
+            "title": "Imported At",
+            "type": "string"
+          },
+          "imported_by": {
+            "title": "Imported By",
+            "type": "string"
+          },
+          "key_id": {
+            "title": "Key Id",
+            "type": "string"
+          },
+          "released_at": {
+            "format": "date-time",
+            "title": "Released At",
+            "type": "string"
+          },
+          "replaces_from": {
+            "description": "The oldest version it may replace",
+            "title": "Replaces From",
+            "type": "string"
+          },
+          "rollout_percent": {
+            "title": "Rollout Percent",
+            "type": "integer"
+          },
+          "running": {
+            "description": "Paired machines whose agent is this version",
+            "title": "Running",
+            "type": "integer"
+          },
+          "standing": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Paired machines on another version, by how they last stood with this release: waiting, rolled_back, refused_signature, refused_hash, refused_downgrade, download_failed",
+            "title": "Standing",
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "paused",
+              "withdrawn"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "replaces_from",
+          "released_at",
+          "key_id",
+          "status",
+          "rollout_percent",
+          "files",
+          "imported_by",
+          "imported_at",
+          "changed_at",
+          "running",
+          "standing"
+        ],
+        "title": "ReleaseOut",
+        "type": "object"
+      },
+      "ReleasePatch": {
+        "additionalProperties": false,
+        "properties": {
+          "rollout_percent": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Offered to so many machines in a hundred",
+            "title": "Rollout Percent"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "active",
+                  "paused",
+                  "withdrawn"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "withdrawn is for good",
+            "title": "Status"
+          }
+        },
+        "title": "ReleasePatch",
+        "type": "object"
+      },
       "ReplayIn": {
         "additionalProperties": false,
         "properties": {
@@ -11982,6 +12270,307 @@
         "summary": "Run chain verification now",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/v1/admin/bridge/releases": {
+      "get": {
+        "operationId": "list_releases_v1_admin_bridge_releases_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "The Bridge Agent's releases (M-06)",
+        "tags": [
+          "admin: bridge"
+        ]
+      },
+      "post": {
+        "operationId": "import_release_v1_admin_bridge_releases_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseImported"
+                }
+              }
+            },
+            "description": "The release was here already"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseImported"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Take a signed release of the Bridge Agent (M-06)",
+        "tags": [
+          "admin: bridge"
+        ]
+      }
+    },
+    "/v1/admin/bridge/releases/{version}": {
+      "patch": {
+        "operationId": "change_release_v1_admin_bridge_releases__version__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}(-[0-9A-Za-z.]{1,32})?$",
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleasePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Change a release's rollout (M-06)",
+        "tags": [
+          "admin: bridge"
         ]
       }
     },

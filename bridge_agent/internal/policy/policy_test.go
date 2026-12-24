@@ -135,6 +135,32 @@ func TestWhatDoesNotWait(t *testing.T) {
 	})
 }
 
+func TestWhenAReleaseMayTakeOver(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) { // Saturday 00:00 UTC, 05:30 in Kolkata
+		p, err := Open(files{}, time.Now, quiet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if now, patience, trial := p.Updates(); !now || patience != 72*time.Hour || trial != 15*time.Minute {
+			t.Errorf("before DCS has said: %t, %s, %s", now, patience, trial)
+		}
+		said := office("Asia/Kolkata", hours(300, 600, saturday))
+		said.MaintenanceWindow = hours(300, 480, saturday, sunday)
+		said.UpdatePatience, said.UpdateTrial = durationpb.New(0), durationpb.New(time.Hour)
+		if err := protocol.Check(said); err != nil {
+			t.Fatal(err)
+		}
+		p.Set(said)
+		if now, patience, trial := p.Updates(); !now || patience != 0 || trial != time.Hour {
+			t.Errorf("in the window: %t, %s, %s", now, patience, trial)
+		}
+		time.Sleep(151 * time.Minute)
+		if now, _, _ := p.Updates(); now {
+			t.Error("at 08:01 the window is over")
+		}
+	})
+}
+
 func TestTheLastPolicyIsKept(t *testing.T) {
 	kept := files{}
 	first, err := Open(kept, time.Now, quiet)

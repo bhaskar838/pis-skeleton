@@ -78,7 +78,12 @@ JOB_DAYS: Final = "wheels.bridge_job_days"
 
 AGENT_EVENT: Final = "bridge.agent"  # on the organisation's channel: an agent changed, read it again
 OFFLINE_NOTIFICATION: Final = "bridge.offline"
-AUDITED: Final = {"paired": "bridge.agent_paired", "certificate_renewed": "bridge.certificate_renewed"}
+AUDITED: Final = {
+    "paired": "bridge.agent_paired",
+    "certificate_renewed": "bridge.certificate_renewed",
+    "updated": "bridge.agent_updated",  # it connected with another version (ADR-0169)
+    "update_rolled_back": "bridge.update_rolled_back",
+}
 KEEP_CODES: Final = timedelta(days=7)
 KEEP_TRIES: Final = timedelta(hours=2)
 SWEEP_AT_ONCE: Final = 500

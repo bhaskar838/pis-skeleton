@@ -101,7 +101,7 @@ func TestOverTheWire(t *testing.T) {
 			defer engine.Stop()
 			it, err := agent.New(agent.Options{
 				Relay: way, Files: files, Settings: owner, Engine: engine, Adapters: []work.Adapter{adapter},
-				Clock: &agent.Clock{}, Host: this.Host(), Version: "1.2.3", Log: log,
+				Clock: &agent.Clock{}, Host: this.Host(), Version: "1.2.3", Log: log, Updates: &updates{},
 			})
 			if err != nil {
 				t.Fatal(err)

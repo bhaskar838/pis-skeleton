@@ -29,14 +29,17 @@ type Store interface {
 	CountTry(ctx context.Context, address netip.Addr, most int) (time.Duration, error)
 	Pair(ctx context.Context, code string, address netip.Addr, machine store.Machine,
 		issue func(identity.Agent) (ca.Issued, error)) (store.Paired, error)
-	Attach(ctx context.Context, who identity.Agent, connection uuid.UUID, fingerprint []byte, machine store.Machine,
-		resources []store.Resource) (store.Organisation, store.Standing, error)
+	Attach(ctx context.Context, who identity.Agent, connection uuid.UUID, fingerprint []byte, address netip.Addr,
+		machine store.Machine, resources []store.Resource) (store.Organisation, store.Standing, error)
 	Standing(ctx context.Context, who identity.Agent, connection uuid.UUID) (store.Standing, error)
 	Heard(ctx context.Context, who identity.Agent, connection uuid.UUID, beat store.Beat) (store.Standing, error)
 	Offered(ctx context.Context, who identity.Agent, connection uuid.UUID, resources []store.Resource) (store.Standing, error)
 	Renewed(ctx context.Context, who identity.Agent, connection uuid.UUID, issued ca.Issued, address netip.Addr) (
 		store.Standing, error)
 	Detach(ctx context.Context, who identity.Agent, connection uuid.UUID) error
+	Releases(ctx context.Context) ([]store.Release, error)
+	Updating(ctx context.Context, who identity.Agent, connection uuid.UUID, version, phase string, address netip.Addr) (
+		store.Standing, error)
 	Resume(ctx context.Context, who identity.Agent, connection uuid.UUID, held []store.Held) (
 		map[uuid.UUID]store.Progress, store.Standing, error)
 	Give(ctx context.Context, who identity.Agent, connection uuid.UUID, out []uuid.UUID, room int) (
@@ -64,7 +67,7 @@ type Timings struct {
 	Handshake time.Duration // for TLS
 	Hello     time.Duration // for a stream's first message
 	Heartbeat time.Duration // what agents are asked to send
-	Policy    time.Duration // between looks at the panel's values
+	Policy    time.Duration // between looks at the panel's values and the releases
 	Store     time.Duration // for one use of the Control DB (KMS included), one piece stored, one message written
 }
 
@@ -97,6 +100,7 @@ type Relay struct {
 	http    *http.Server // the fallback's
 
 	sessions sessions
+	releases releases
 	sockets  *sockets
 	draining chan struct{}
 	drain    sync.Once

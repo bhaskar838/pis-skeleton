@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import jwt
-from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from temporalio.client import Schedule, ScheduleAlreadyRunningError, ScheduleUpdate
 from temporalio.service import RPCError, RPCStatusCode
 
@@ -54,6 +54,9 @@ MAIL_HOOK_SECRET = "test-mail-secret-0123456789abcdef"  # noqa: S105 - test-only
 SFTP_HOOK_SECRET = "test-sftp-secret-0123456789abcdef"  # noqa: S105 - test-only value
 OAUTH_STATE_SECRET = "test-oauth-state-0123456789abcdef"  # noqa: S105 - test-only value (ADR-0122)
 BRIDGE_PAIRING_KEY = "test-bridge-pairing-0123456789ab"  # test-only value (ADR-0158)
+# What the Bridge Agent's releases are signed with in tests (ADR-0169); ``signed_release`` signs with it.
+BRIDGE_RELEASE_KEY = ec.generate_private_key(ec.SECP256R1())
+BRIDGE_UPDATE_KEYS = f"test={public_der(BRIDGE_RELEASE_KEY)}"
 # The acquire worker's transit pair (ADR-0118): control-api seals to the public half, the worker opens with the other.
 TRANSIT_PRIVATE, TRANSIT_PUBLIC = new_key_pair()
 
@@ -158,6 +161,7 @@ def make_settings(urls: ClusterUrls, key_dir: Path, **overrides: Any) -> Control
         "acquire_transit_private_key": TRANSIT_PRIVATE,
         "oauth_state_secret": OAUTH_STATE_SECRET,
         "bridge_pairing_key": BRIDGE_PAIRING_KEY,
+        "bridge_update_keys": BRIDGE_UPDATE_KEYS,
     }
     values.update(overrides)
     return ControlSettings(**values)
@@ -311,6 +315,39 @@ def build_test_state(settings: ControlSettings, tokens: TokenFactory, store: Ten
 
 def new_store(client: Any, bucket: str) -> TenantObjectStore:
     return TenantObjectStore(client, ObjectStoreConfig(bucket))
+
+
+def signed_release(
+    version: str,
+    replaces_from: str = "1.0.0",
+    *,
+    machines: tuple[tuple[str, str], ...] = (("windows", "amd64"), ("linux", "amd64")),
+    key: ec.EllipticCurvePrivateKey = BRIDGE_RELEASE_KEY,
+    key_id: str = "test",
+) -> dict[str, str]:
+    """A release of the Bridge Agent as ``scripts/bridge_release.py`` hands it over; its programs exist nowhere."""
+    import base64
+    import hashlib
+
+    from cryptography.hazmat.primitives import hashes
+
+    from dcs_contracts.bridge.v1 import bridge_pb2 as pb
+
+    made = pb.ReleaseManifest(version=version, replaces_from=replaces_from)
+    made.released_at.FromJsonString("2026-12-24T10:00:00Z")
+    for os_, architecture in machines:
+        made.files.add(
+            os=pb.OperatingSystem.Value(f"OPERATING_SYSTEM_{os_.upper()}"),
+            architecture=pb.Architecture.Value(f"ARCHITECTURE_{architecture.upper()}"),
+            sha256=hashlib.sha256(f"{version} {os_} {architecture}".encode()).digest(),
+            size_bytes=12 << 20,
+        )
+    manifest = made.SerializeToString()
+    return {
+        "manifest": base64.b64encode(manifest).decode(),
+        "signature": base64.b64encode(key.sign(manifest, ec.ECDSA(hashes.SHA256()))).decode(),
+        "key_id": key_id,
+    }
 
 
 async def seed_agent(cluster: ClusterUrls, org_id: str, **values: Any) -> uuid.UUID:

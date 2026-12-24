@@ -31,6 +31,17 @@ const PROBLEMS = {
   relay_away: "DCS does not answer now. The agent tries again by itself.",
 };
 
+// How the agent stands with a new release. The version comes before these words.
+const UPDATES = {
+  UPDATE_PHASE_WAITING: "is ready. The agent changes over to it by itself at a quiet moment.",
+  UPDATE_PHASE_INSTALLED: "runs now.",
+  UPDATE_PHASE_ROLLED_BACK: "did not work on this computer, so the version before runs again. DCS has been told.",
+  UPDATE_PHASE_REFUSED_SIGNATURE: "was refused: DCS did not sign it for this version. Install DCS Bridge anew from DCS.",
+  UPDATE_PHASE_REFUSED_HASH: "did not arrive as DCS sent it. Something on the way may change downloads. The agent tries again.",
+  UPDATE_PHASE_REFUSED_DOWNGRADE: "is not for this computer. Nothing changes.",
+  UPDATE_PHASE_DOWNLOAD_FAILED: "could not be downloaded. The agent tries again.",
+};
+
 const ERRORS = {
   no_key: "This page opens only with its own link. Use the shortcut the installer made, or run “dcs-bridge page” as an administrator.",
   code_malformed: "A pairing code has eight letters and digits.",
@@ -115,6 +126,8 @@ function show(now) {
   let problem = PROBLEMS[now.problem] || "";
   if (now.state === "waiting" && now.next_try) problem += ` Next try: ${when(now.next_try)}.`;
   $("problem").textContent = problem.trim();
+  const release = now.update && UPDATES[now.update.phase];
+  $("update").textContent = release ? `Version ${now.update.version} ${release}` : "";
 
   const facts = [];
   if (now.organisation) facts.push(["Organisation", now.organisation]);

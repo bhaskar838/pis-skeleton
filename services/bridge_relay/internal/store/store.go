@@ -263,17 +263,20 @@ func event(ctx context.Context, tx pgx.Tx, who identity.Agent, kind string, addr
 // ------------------------------------------------------------------------------------------------------ connections
 
 // Attach makes connection the agent's one connection, if the certificate it came on is the agent's: the one it signed
-// in with before, or the renewed one, which then replaces it.
+// in with before, or the renewed one, which then replaces it. An agent that comes back at another version leaves the
+// audit log's event.
 func (s *Store) Attach(
-	ctx context.Context, who identity.Agent, connection uuid.UUID, fingerprint []byte, machine Machine, resources []Resource,
+	ctx context.Context, who identity.Agent, connection uuid.UUID, fingerprint []byte, address netip.Addr, machine Machine,
+	resources []Resource,
 ) (Organisation, Standing, error) {
 	var organisation Organisation
 	standing := Revoked
 	err := s.org(ctx, who.Org, func(tx pgx.Tx) error {
 		var active, current, renewed bool
+		var before string
 		err := tx.QueryRow(ctx, `
-			SELECT status = 'active', cert_fingerprint = $2, coalesce(renewed_fingerprint = $2, false)
-			FROM bridge_agent WHERE id = $1 FOR UPDATE`, who.ID, fingerprint).Scan(&active, &current, &renewed)
+			SELECT status = 'active', cert_fingerprint = $2, coalesce(renewed_fingerprint = $2, false), version
+			FROM bridge_agent WHERE id = $1 FOR UPDATE`, who.ID, fingerprint).Scan(&active, &current, &renewed, &before)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		} else if err != nil || !active || (!current && !renewed) {
@@ -294,6 +297,13 @@ func (s *Store) Attach(
 			}
 		}
 		machine = machine.clean()
+		if machine.Version != before {
+			if err = event(ctx, tx, who, "updated", address, map[string]string{
+				"from": before, "to": machine.Version,
+			}); err != nil {
+				return err
+			}
+		}
 		_, err = tx.Exec(ctx, `
 			UPDATE bridge_agent SET connection_id = $2, connected_at = now(), last_seen_at = now(), hostname = $3, os = $4,
 				architecture = $5, os_version = $6, version = $7, resources = $8 WHERE id = $1`,

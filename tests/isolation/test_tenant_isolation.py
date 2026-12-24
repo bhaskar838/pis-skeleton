@@ -94,6 +94,10 @@ CONTROL_ROUTES: dict[str, str] = {
     "POST /v1/admin/registry/tools/{tool_id}/retire": "staff",
     "POST /v1/admin/registry/tools/{tool_id}/versions/{version}/publish": "staff",  # ADR-0112
     "POST /v1/admin/registry/tools/{tool_id}/versions/{version}/contract-test": "staff",
+    # M-06 the Bridge Agent's releases (ADR-0169)
+    "GET /v1/admin/bridge/releases": "staff",
+    "POST /v1/admin/bridge/releases": "staff",
+    "PATCH /v1/admin/bridge/releases/{version}": "staff",
     "GET /v1/public/brand": "public",
     "GET /v1/public/countries": "public",
     # received files (Phase 1)

@@ -141,6 +141,10 @@ class ControlSettings(DcsSettings):
     # Only control-api, which makes codes, and the relay, which looks them up, hold it: the codes in the Control DB say
     # nothing to anyone else. Empty: no machine can be paired.
     bridge_pairing_key: SecretStr = SecretStr("")
+    # The public keys the Bridge Agent's releases are signed with (P5-T4c, ADR-0169): the one in use and the next, as
+    # "id=key,id=key", a key being base64 of its DER (P-256); the agents of this deployment are built with the same.
+    # Staff may roll out only what one of them signed. Empty: no release is taken.
+    bridge_update_keys: str = ""
 
     # --- orchestration & messaging
     temporal_host: str = "localhost:7233"
@@ -215,6 +219,13 @@ class ControlSettings(DcsSettings):
         key = self.bridge_pairing_key.get_secret_value()
         if key and len(key) < 32:
             raise ValueError("bridge_pairing_key must be at least 32 characters (ADR-0158)")
+        return self
+
+    @model_validator(mode="after")
+    def _bridge_update_keys_are_p256(self) -> ControlSettings:
+        from control_api.release_keys import parse_keys
+
+        parse_keys(self.bridge_update_keys)  # a ValueError: settings refuse it
         return self
 
     @model_validator(mode="after")

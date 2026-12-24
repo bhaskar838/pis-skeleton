@@ -76,6 +76,11 @@ func TestAMachineIsPairedThenConnects(t *testing.T) {
 		len(policy.GetBusinessHours()) != 1 || policy.GetHeartbeatEvery().AsDuration() != quick.Heartbeat {
 		t.Errorf("%+v", policy)
 	}
+	if window := policy.GetMaintenanceWindow(); len(window.GetDays()) != 7 || window.GetStartMinute() != 300 ||
+		window.GetEndMinute() != 480 || policy.GetUpdateTrial().AsDuration() != 15*time.Minute ||
+		policy.GetUpdatePatience().AsDuration() != 72*time.Hour {
+		t.Errorf("%+v", policy)
+	}
 	b.send(stream, heartbeat(2))
 	b.eventually("the heartbeat", func() bool {
 		beats := b.memory.agent(answer.GetAgentId()).beats
@@ -359,8 +364,9 @@ func TestTheInventoryIsKeptWhole(t *testing.T) {
 func TestAChangedPanelValueReachesAgents(t *testing.T) {
 	b := start(t, quick)
 	stream, _ := b.connected(b.paired())
-	b.panel.change(func(v *settings.Values) { v.CPUPercent, v.BusinessDays = 55, nil })
-	if policy := b.receive(stream).GetPolicy(); policy.GetCpuPercent() != 55 || len(policy.GetBusinessHours()) != 0 {
+	b.panel.change(func(v *settings.Values) { v.CPUPercent, v.BusinessDays, v.UpdateStart = 55, nil, v.UpdateEnd })
+	if policy := b.receive(stream).GetPolicy(); policy.GetCpuPercent() != 55 || len(policy.GetBusinessHours()) != 0 ||
+		policy.GetMaintenanceWindow() != nil {
 		t.Errorf("%v", policy)
 	}
 }

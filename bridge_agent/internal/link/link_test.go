@@ -288,6 +288,53 @@ func TestThroughAnOfficesProxy(t *testing.T) {
 	})
 }
 
+func TestADownload(t *testing.T) {
+	files := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/bridge/abc":
+			_, _ = w.Write([]byte("the program"))
+		case "/bridge/elsewhere":
+			http.Redirect(w, r, "/bridge/abc", http.StatusFound)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer files.Close()
+	roots := x509.NewCertPool()
+	roots.AddCert(files.Certificate())
+	port := files.URL[strings.LastIndex(files.URL, ":"):]
+	fetch := func(proxy, address string) (string, error) {
+		l, err := link.New("127.0.0.1:1", roots, func() string { return proxy })
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := l.Fetch(t.Context(), address)
+		if err != nil {
+			return "", err
+		}
+		defer body.Close() //nolint:errcheck // read only
+		text, err := io.ReadAll(body)
+		return string(text), err
+	}
+	if text, err := fetch(link.Direct, files.URL+"/bridge/abc"); err != nil || text != "the program" {
+		t.Errorf("%q, %v", text, err)
+	}
+	proxy, tunnels := office(t, "", http.StatusOK)
+	if text, err := fetch(proxy, files.URL+"/bridge/abc"); err != nil || text != "the program" || *tunnels != 1 {
+		t.Errorf("through the proxy: %q, %v, %d tunnels", text, err, *tunnels)
+	}
+	for _, not := range []string{files.URL + "/bridge/none", files.URL + "/bridge/elsewhere", "https://localhost" + port + "/bridge/abc"} {
+		if text, err := fetch(link.Direct, not); err == nil {
+			t.Errorf("%s: %q", not, text)
+		}
+	}
+	plain := httptest.NewServer(files.Config.Handler) // a developer's own machine
+	defer plain.Close()
+	if text, err := fetch(link.Direct, plain.URL+"/bridge/abc"); err != nil || text != "the program" {
+		t.Errorf("%q, %v", text, err)
+	}
+}
+
 func TestTheEnvironmentsProxy(t *testing.T) {
 	relay := relaytest.Start(t)
 	l, err := link.New("bridge.example.com:443", relay.Roots, func() string { return "" })

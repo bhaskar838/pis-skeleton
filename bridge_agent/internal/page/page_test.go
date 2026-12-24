@@ -85,8 +85,18 @@ type lines string
 
 func (l lines) Tail(int) ([]byte, error) { return []byte(l), nil }
 
+// release is what there is to say about one.
+type release struct{ status *bridgev1.UpdateStatus }
+
+func (*release) Offer(*bridgev1.UpdateOffer) {}
+
+func (r *release) Status() (*bridgev1.UpdateStatus, <-chan struct{}) { return r.status, nil }
+
+func (*release) Steady() {}
+
 type machine struct {
 	t     *testing.T
+	news  *release
 	relay *dcs
 	owner *settings.Settings
 	page  *page.Page
@@ -103,7 +113,7 @@ func newMachine(t *testing.T) *machine {
 		t.Fatal(err)
 	}
 	log := jsonlog.New(io.Discard, "test", slog.LevelInfo)
-	m := &machine{t: t, relay: &dcs{t: t, ca: relaytest.NewCA(t)}, owner: owner}
+	m := &machine{t: t, news: &release{}, relay: &dcs{t: t, ca: relaytest.NewCA(t)}, owner: owner}
 	readers := []work.Adapter{ledger{}}
 	engine, err := work.NewEngine(spool.NewMemory(1<<20), readers,
 		func(id string) (settings.Resource, bool) { values, _ := owner.Now(); return values.Find(id) }, nil, time.Now, log)
@@ -117,13 +127,13 @@ func newMachine(t *testing.T) *machine {
 			Hostname: "TILL-1", Os: bridgev1.OperatingSystem_OPERATING_SYSTEM_WINDOWS,
 			Architecture: bridgev1.Architecture_ARCHITECTURE_AMD64,
 		},
-		Version: "1.2.3", Log: log,
+		Version: "1.2.3", Log: log, Updates: m.news,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if m.page, err = page.New(page.Options{
-		Agent: it, Settings: owner, Adapters: readers, Log: lines("{\"msg\":\"started\"}\n"), Address: here, Key: key,
+		Agent: it, Settings: owner, Adapters: readers, Updates: m.news, Log: lines("{\"msg\":\"started\"}\n"), Address: here, Key: key,
 		Version: "1.2.3", Hostname: "TILL-1", Logger: log,
 	}); err != nil {
 		t.Fatal(err)
@@ -301,6 +311,11 @@ func TestThePageHasWordsForEverything(t *testing.T) {
 			said = append(said, name)
 		}
 	}
+	for number, name := range bridgev1.UpdatePhase_name {
+		if number != 0 {
+			said = append(said, name)
+		}
+	}
 	for _, word := range said {
 		if !strings.Contains(string(script), "\n  "+word+": ") {
 			t.Errorf("the page has no words for %s", word)
@@ -310,6 +325,18 @@ func TestThePageHasWordsForEverything(t *testing.T) {
 		if strings.Contains(string(script), way) {
 			t.Errorf("the page uses %s", way)
 		}
+	}
+}
+
+func TestHowAReleaseStands(t *testing.T) {
+	m := newMachine(t)
+	if now := m.ask("GET", "/api/status", "", 200); now.Update != nil {
+		t.Errorf("%+v", now.Update)
+	}
+	m.news.status = &bridgev1.UpdateStatus{Version: "1.3.0", Phase: bridgev1.UpdatePhase_UPDATE_PHASE_ROLLED_BACK}
+	if now := m.ask("GET", "/api/status", "", 200); now.Update == nil || now.Update.Version != "1.3.0" ||
+		now.Update.Phase != "UPDATE_PHASE_ROLLED_BACK" {
+		t.Errorf("%+v", now.Update)
 	}
 }
 

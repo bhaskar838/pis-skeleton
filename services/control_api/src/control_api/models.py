@@ -478,7 +478,7 @@ class BridgeAgent(Base):
     """A Bridge Agent paired with an organisation (P5-T3b, ADR-0158). The relay keeps it current; control-api only
     revokes it. ``resources``: what its owner lets DCS read there, as ``{id, adapter, label, state, engine}``.
     ``renewed_*``: its next certificate, until it first signs in with it. ``connection_id``: the one connection that
-    serves it."""
+    serves it. ``update_*``: the release it was last offered, and how it stood with it (ADR-0169)."""
 
     __tablename__ = "bridge_agent"
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
@@ -502,6 +502,10 @@ class BridgeAgent(Base):
     running_jobs: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     spool_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     resources: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
+    update_version: Mapped[str | None] = mapped_column(Text)
+    # waiting | installed | rolled_back | refused_signature | refused_hash | refused_downgrade | download_failed
+    update_phase: Mapped[str | None] = mapped_column(Text)
+    update_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     offline_notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
@@ -542,10 +546,26 @@ class BridgeEvent(Base):
     agent_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("bridge_agent.id", ondelete="CASCADE"), nullable=False
     )
-    kind: Mapped[str] = mapped_column(Text, nullable=False)  # paired | certificate_renewed
+    kind: Mapped[str] = mapped_column(Text, nullable=False)  # paired | certificate_renewed | ...
     at: Mapped[datetime] = _created()
     ip: Mapped[Any | None] = mapped_column(INET)
     details: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class BridgeRelease(Base):
+    """A release of the Bridge Agent (P5-T4c, ADR-0169): what DCS signed, and to how many machines in a hundred the
+    relay offers it while it is active. Platform rows; a version never changes."""
+
+    __tablename__ = "bridge_release"
+    version: Mapped[str] = mapped_column(Text, primary_key=True)
+    manifest: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)  # the exact bytes that were signed
+    signature: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    key_id: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False)  # active | paused | withdrawn
+    rollout_percent: Mapped[int] = mapped_column(Integer, nullable=False)
+    imported_by: Mapped[str] = mapped_column(Text, nullable=False)
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class BridgeJob(Base):

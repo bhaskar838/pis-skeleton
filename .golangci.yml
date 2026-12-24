@@ -7,6 +7,7 @@ linters:
     - contextcheck
     - depguard
     - errorlint
+    - forbidigo
     - gosec
     - misspell
     - nilerr
@@ -20,7 +21,7 @@ linters:
     depguard:
       rules:
         # The agent runs typed jobs only (SPEC §5.9) and the relay reads nothing it carries: neither starts a program
-        # or loads code. A reasoned exception names its one file here.
+        # or loads code. The one exception goes without these packages: see forbidigo.
         no-programs:
           files: ["$all", "!$test"]
           deny:
@@ -31,6 +32,14 @@ linters:
           deny:
             - {pkg: github.com/golang/protobuf, desc: "use google.golang.org/protobuf"}
             - {pkg: log$, desc: "use log/slog"}
+    forbidigo:
+      analyze-types: true
+      forbid:
+        # What os/exec is made of. One file may use it (exclusions, below): the agent's keeper starts the installed
+        # program again, or a release whose signature and hash it has just checked (ADR-0169).
+        - pattern: '^(\w+\.)?(StartProcess|ForkExec|Exec|CreateProcess\w*|ShellExecute\w*|WinExec)$'
+          pkg: '^(os|syscall|golang\.org/x/sys/(unix|windows))$'
+          msg: neither the relay nor the agent starts a program (ADR-0157, ADR-0169)
     sloglint:
       attr-only: true
       context: scope
@@ -39,6 +48,7 @@ linters:
     rules:
       # made-up keys, the test's own files, and clients that break the rules on purpose
       - {path: _test\.go$, linters: [gosec], text: "G101|G103|G304|G402|G703"}
+      - {path: '^(bridge_agent/)?internal/update/start\.go$', linters: [forbidigo], text: 'os\.StartProcess'}
 formatters:
   enable: [gofmt, goimports]
   settings:

@@ -20,7 +20,7 @@ type fakePanel struct {
 
 func (f *fakePanel) Settings(_ context.Context, keys []string) (map[string]json.RawMessage, error) {
 	f.reads++
-	if len(keys) < 7 {
+	if len(keys) < 11 {
 		return nil, errors.New("the relay asks for every value it reads")
 	}
 	return f.values, f.err
@@ -46,6 +46,7 @@ func TestDefaultsAreThePlans(t *testing.T) {
 			bridgev1.Weekday_WEEKDAY_THURSDAY, bridgev1.Weekday_WEEKDAY_FRIDAY, bridgev1.Weekday_WEEKDAY_SATURDAY,
 		},
 		BusinessStart: 9 * 60, BusinessEnd: 19 * 60,
+		UpdateStart: 5 * 60, UpdateEnd: 8 * 60, UpdateTrial: 15 * time.Minute, UpdatePatience: 3 * 24 * time.Hour,
 	}
 	if got := p.Now(t.Context()); !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v", got)
@@ -78,6 +79,7 @@ func TestTheLastValuesStayWhenThePanelCannotAnswer(t *testing.T) {
 	reader.err = nil
 	for key, value := range map[string]string{
 		cpuPercent: `"many"`, pairingTries: "0", businessDays: `["monday","monday"]`, businessEnd: `[7]`,
+		updateStart: "24", updateTrial: "0", updatePatience: "31",
 	} {
 		*now = now.Add(Fresh)
 		reader.values = map[string]json.RawMessage{key: []byte(value)}

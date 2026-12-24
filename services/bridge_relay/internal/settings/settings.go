@@ -27,6 +27,10 @@ const (
 	businessDays    = "wheels.bridge_business_days"
 	businessStart   = "wheels.bridge_business_start_hour"
 	businessEnd     = "wheels.bridge_business_end_hour"
+	updateStart     = "wheels.bridge_update_start_hour"
+	updateEnd       = "wheels.bridge_update_end_hour"
+	updateTrial     = "wheels.bridge_update_trial_minutes"
+	updatePatience  = "wheels.bridge_update_patience_days"
 )
 
 // Fresh is how long a value read from the panel is used before it is read again.
@@ -41,6 +45,10 @@ type Values struct {
 	BusinessDays    []bridgev1.Weekday // none: no business hours
 	BusinessStart   uint32             // minutes after midnight, in the organisation's time zone
 	BusinessEnd     uint32
+	UpdateStart     uint32 // the maintenance window, every day; the same as its end: any time
+	UpdateEnd       uint32
+	UpdateTrial     time.Duration // how long a new release has to connect
+	UpdatePatience  time.Duration // how long it waits for the window
 }
 
 var weekdays = map[string]bridgev1.Weekday{
@@ -121,6 +129,10 @@ func parse(all map[string]json.RawMessage) (Values, error) {
 		SpoolMaxBytes:   uint64(number(spoolMaxMiB, 64, 1<<30)) << 20, //nolint:gosec // within its bounds
 		BusinessStart:   uint32(number(businessStart, 0, 23)) * 60,    //nolint:gosec // within its bounds
 		BusinessEnd:     uint32(number(businessEnd, 1, 24)) * 60,      //nolint:gosec // within its bounds
+		UpdateStart:     uint32(number(updateStart, 0, 23)) * 60,      //nolint:gosec // within its bounds
+		UpdateEnd:       uint32(number(updateEnd, 1, 24)) * 60,        //nolint:gosec // within its bounds
+		UpdateTrial:     time.Duration(number(updateTrial, 1, 24*60)) * time.Minute,
+		UpdatePatience:  time.Duration(number(updatePatience, 0, 30)) * 24 * time.Hour,
 	}
 	var days []string
 	if err := json.Unmarshal(all[businessDays], &days); err != nil {

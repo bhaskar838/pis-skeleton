@@ -48,6 +48,16 @@ func (c *Clock) Now() time.Time { return time.Now().Add(time.Duration(c.ahead.Lo
 
 func (c *Clock) set(relay time.Time) { c.ahead.Store(int64(time.Until(relay))) }
 
+// Updates is what becomes of the releases DCS offers (package update).
+type Updates interface {
+	// Offer is what DCS offers over this connection: nil for nothing, and once the connection has ended.
+	Offer(offer *bridgev1.UpdateOffer)
+	// Status is what there is to say about a release (nil: nothing), and closes the channel when that changes.
+	Status() (*bridgev1.UpdateStatus, <-chan struct{})
+	// Steady is a connection that works.
+	Steady()
+}
+
 // Options are an agent's parts.
 type Options struct {
 	Relay    Relay
@@ -60,7 +70,8 @@ type Options struct {
 	Version  string
 	Log      *slog.Logger
 	// Policy is told of every policy the relay sends.
-	Policy func(*bridgev1.Policy)
+	Policy  func(*bridgev1.Policy)
+	Updates Updates
 }
 
 // Agent is this machine's.

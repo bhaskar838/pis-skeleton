@@ -3,17 +3,25 @@ package main
 import (
 	"context"
 	"fmt"
-	"io"
 	"os"
+	"path/filepath"
 	"time"
 
 	"golang.org/x/sys/windows/svc"
+
+	"dcs-pis.app/bridge/agent/internal/config"
+	"dcs-pis.app/bridge/agent/internal/vault"
 )
 
 const (
 	serviceName = "DCSBridge" // as the installer registers it
 	stopWithin  = 30 * time.Second
 	failed      = 1 // the service's own exit code: its reason is in the log
+
+	// A service has no console. What it would say there is in this file beside the agent's log: what the keeper does, and
+	// the last words of an agent that crashed.
+	serviceLog  = "service.log"
+	mostService = 1 << 20
 )
 
 // serve runs the agent as a Windows service, or for whoever typed the command.
@@ -23,11 +31,33 @@ func serve(ctx context.Context, path string) error {
 		return err
 	}
 	if !service {
-		return run(ctx, path, os.Stderr)
+		return keep(ctx, path, os.Stderr, false)
 	}
 	return svc.Run(serviceName, runner(func(ctx context.Context) error {
-		return run(ctx, path, io.Discard) // a service has no console
+		said, err := openServiceLog(path)
+		if err != nil {
+			return err
+		}
+		defer said.Close() //nolint:errcheck // the last thing it does
+		return keep(ctx, path, said, true)
 	}))
+}
+
+// openServiceLog goes on with the last file, or begins it again once it is large.
+func openServiceLog(path string) (*os.File, error) {
+	given, err := config.Read(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := vault.Folder(given.LogDir); err != nil {
+		return nil, err
+	}
+	name := filepath.Join(given.LogDir, serviceLog)
+	how := os.O_APPEND | os.O_CREATE | os.O_WRONLY
+	if about, err := os.Stat(name); err == nil && about.Size() > mostService {
+		how = os.O_TRUNC | os.O_CREATE | os.O_WRONLY
+	}
+	return os.OpenFile(name, how, 0o600) //nolint:gosec // in the log's folder
 }
 
 // runner is what the service does, for Windows' service manager.

@@ -38,9 +38,15 @@ func main() {
 	flags := flag.NewFlagSet("dcs-bridge", flag.ExitOnError)
 	flags.Usage = func() { fmt.Fprint(os.Stderr, usage) }
 	path := flags.String("config", config.DefaultPath(), "the agent's configuration file")
+	quiet := flags.Bool("quiet", false, "work: log to the agent's own file alone")
 	_ = flags.Parse(os.Args[2:]) // ExitOnError
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := command(ctx, os.Args[1], *path, flags.Args(), os.Stdout)
+	var err error
+	if os.Args[1] == "work" { // what a keeper starts (package update)
+		err = kept(ctx, *path, *quiet)
+	} else {
+		err = command(ctx, os.Args[1], *path, flags.Args(), os.Stdout)
+	}
 	stop()
 	if errors.Is(err, errUsage) {
 		fmt.Fprint(os.Stderr, usage)
@@ -52,6 +58,21 @@ func main() {
 }
 
 var errUsage = errors.New("not a command")
+
+// kept is the agent itself. It ends when its keeper closes its input, and tells the keeper things on its output.
+func kept(ctx context.Context, path string, quiet bool) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		cancel()
+	}()
+	console := io.Writer(os.Stderr)
+	if quiet {
+		console = io.Discard
+	}
+	return run(ctx, path, console, func(line string) { _, _ = fmt.Fprintln(os.Stdout, line) })
+}
 
 func command(ctx context.Context, name, path string, rest []string, out io.Writer) error {
 	switch {

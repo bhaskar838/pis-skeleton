@@ -275,7 +275,48 @@ type machine struct {
 	dir     string
 	clerk   *clerk
 	policed chan *bridgev1.Policy
+	updates *updates
 	stop    func()
+}
+
+// updates is what the agent hears about releases, and has to say.
+type updates struct {
+	mu      sync.Mutex
+	offers  []*bridgev1.UpdateOffer
+	steady  int
+	status  *bridgev1.UpdateStatus
+	changed chan struct{}
+}
+
+func (u *updates) Offer(offer *bridgev1.UpdateOffer) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.offers = append(u.offers, offer)
+}
+
+func (u *updates) Status() (*bridgev1.UpdateStatus, <-chan struct{}) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.status, u.changed
+}
+
+func (u *updates) Steady() { u.mu.Lock(); defer u.mu.Unlock(); u.steady++ }
+
+func (u *updates) say(phase bridgev1.UpdatePhase) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.status = &bridgev1.UpdateStatus{Version: "1.3.0", Phase: phase}
+	close(u.changed)
+	u.changed = make(chan struct{})
+}
+
+func (u *updates) heard() (last *bridgev1.UpdateOffer, offers, steady int) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if len(u.offers) > 0 {
+		last = u.offers[len(u.offers)-1]
+	}
+	return last, len(u.offers), u.steady
 }
 
 // clerk is an adapter that does what a test says.
@@ -329,7 +370,8 @@ func newMachine(t *testing.T, o *office, dir string, kept spool.Spool) *machine 
 	}
 	m := &machine{
 		t: t, office: o, owner: owner, clock: &agent.Clock{}, dir: dir, policed: make(chan *bridgev1.Policy, 10),
-		clerk: &clerk{state: bridgev1.ResourceState_RESOURCE_STATE_READY},
+		clerk:   &clerk{state: bridgev1.ResourceState_RESOURCE_STATE_READY},
+		updates: &updates{changed: make(chan struct{})},
 	}
 	log := jsonlog.New(io.Discard, "test", slog.LevelInfo)
 	offers := func(id string) (settings.Resource, bool) { values, _ := owner.Now(); return values.Find(id) }
@@ -342,7 +384,7 @@ func newMachine(t *testing.T, o *office, dir string, kept spool.Spool) *machine 
 			Hostname: "PC", Os: bridgev1.OperatingSystem_OPERATING_SYSTEM_WINDOWS,
 			Architecture: bridgev1.Architecture_ARCHITECTURE_AMD64,
 		},
-		Version: "1.2.3", Log: log, Policy: func(p *bridgev1.Policy) { m.policed <- p },
+		Version: "1.2.3", Log: log, Policy: func(p *bridgev1.Policy) { m.policed <- p }, Updates: m.updates,
 	}); err != nil {
 		t.Fatal(err)
 	}

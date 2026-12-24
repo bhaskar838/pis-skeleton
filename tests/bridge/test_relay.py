@@ -72,7 +72,7 @@ async def test_the_relay_on_the_control_db(
     if go is None:
         assert "CI" not in os.environ, "CI's job installs Go"
         pytest.skip("Go is not installed")
-    a = await organisation(control, f"Bridge A {uuid.uuid4().hex[:6]}", codes=9)
+    a = await organisation(control, f"Bridge A {uuid.uuid4().hex[:6]}", codes=10)
     b = await organisation(control, f"Bridge B {uuid.uuid4().hex[:6]}", codes=0)
     given = {
         "relay": plain(cluster.control("dcs_control_bridge")),
@@ -108,8 +108,8 @@ async def test_the_relay_on_the_control_db(
     listed = await control.client.get("/v1/bridge/agents", headers=a["headers"])
     agents = listed.json()
     assert listed.status_code == 200
-    # seven machines, and the eighth, which was revoked
-    assert sorted(agent["hostname"] for agent in agents) == ["ACCOUNTS-PC"] * 6 + ["FRONT-DESK"]
+    # eight machines, and the ninth, which was revoked
+    assert sorted(agent["hostname"] for agent in agents) == ["ACCOUNTS-PC"] * 7 + ["FRONT-DESK"]
     assert all(agent["online"] for agent in agents)
     assert (await control.client.get("/v1/bridge/agents", headers=b["headers"])).json() == []
 
@@ -124,11 +124,21 @@ async def test_the_relay_on_the_control_db(
             )
         ).all()
     paired = [e for e in events if e.action == "bridge.agent_paired"]
-    assert len(paired) == 8
+    assert len(paired) == 9
     assert {e.details["hostname"] for e in paired} == {"ACCOUNTS-PC", "FRONT-DESK"}
     assert {str(e.ip) for e in paired} == {"203.0.113.7", "127.0.0.1"}
     (renewed,) = [e for e in events if e.action == "bridge.certificate_renewed"]
     assert renewed.target_id in {str(e.target_id) for e in paired}
+
+    # one machine was offered a release that did not work there, and came back with another version
+    said = [e for e in events if e.action in ("bridge.update_rolled_back", "bridge.agent_updated")]
+    assert [{k: v for k, v in e.details.items() if k != "at"} for e in said] == [
+        {"version": "80.0.0"},
+        {"from": "1.0.0", "to": "80.0.0"},
+    ]
+    assert {e.target_id for e in said} <= {e.target_id for e in paired} and said[0].target_id == said[
+        1
+    ].target_id
 
     # the pieces of the job that went through the relay, where the acquire worker looks for them
     async with control.state.db.platform_tx() as s:
