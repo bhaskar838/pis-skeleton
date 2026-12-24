@@ -459,6 +459,20 @@ def test_a_key_that_does_not_fit_is_the_rules(rules: Proposal, seen: dict[str, A
     assert reconcile(answer, rules, model=MODEL, prompt="v3", **seen).source_pk == 'trim(col("member_id"))'
 
 
+def test_the_model_does_not_replace_the_key_the_source_declares(
+    rules: Proposal, seen: dict[str, Any]
+) -> None:
+    answer = answer_of(rules)
+    answer["source_pk"] = 'hash_id(col("name"), col("email"))'
+    guessed = reconcile(answer, rules, model=MODEL, prompt="v3", **seen)
+    assert guessed.key_confidence == MODEL_ONLY
+    declared = seen | {"dataset": dataclasses.replace(seen["dataset"], key=("member_id",))}
+    for found in (rules, None):
+        proposal = reconcile(answer, found, model=MODEL, prompt="v3", **declared)
+        assert (proposal.source_pk, proposal.key_confidence) == ('trim(col("member_id"))', 1.0)
+        assert not any(n.startswith("source key:") for n in proposal.notes)
+
+
 def test_what_the_model_left_out_is_kept_from_the_rules(rules: Proposal, seen: dict[str, Any]) -> None:
     """Leaving a field out gives no reason: the rules' stays, unless the answer reads its column for something else."""
     answer = answer_of(rules)

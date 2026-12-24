@@ -179,6 +179,27 @@ def test_without_a_key_every_column_is_hashed(
     assert columns_read(proposal.source_pk) == {"Name", "Email", "Customer Code"}
 
 
+def test_the_key_the_source_declares_goes_before_any_guess(
+    make: Any, entities: dict[str, EntityDef], india: Locale
+) -> None:
+    """A database's primary key, an API's record key (ADR-0155): no header or count says it better."""
+    data = make(
+        Column("Member ID", "text", 0, 400),  # what the headers and the counts would choose
+        Column("Name", "text", 0, 400),
+        Column("Email", "text"),
+        Column("branch", "integer", 0, 3),
+        Column("no", "integer", 0, 150),
+    )
+    assert rule_draft(data, entities, india).source_pk == 'trim(col("Member ID"))'
+    one = rule_draft(dataclasses.replace(data, key=("no",)), entities, india)
+    assert (one.source_pk, one.key_confidence) == ('trim(col("no"))', UNIQUE_KEY)
+    two = rule_draft(dataclasses.replace(data, key=("branch", "no")), entities, india)
+    assert (two.source_pk, two.key_confidence) == ('hash_id(col("branch"), col("no"))', UNIQUE_KEY)
+    assert not any(n.startswith("source key:") for n in two.notes)
+    lacking = dataclasses.replace(data, key=("branch", "gone"))  # not all of it: no key
+    assert not lacking.key_held and rule_draft(lacking, entities, india).source_pk == 'trim(col("Member ID"))'
+
+
 def test_no_draft_without_a_target(make: Any, entities: dict[str, EntityDef], india: Locale) -> None:
     data = make(Column("zzz", "text"))
     assert draft(classify(data, entities), data, entities, india) is None

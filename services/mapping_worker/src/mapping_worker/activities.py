@@ -4,10 +4,11 @@
    version back: nothing is proposed again (re-mapping is the Workbench's, P2-T13b). Otherwise its facts: the
    committed dataset, its profile and its columns' profiles. A dataset without them is refused.
 2. **The organisation's locale**: its country and the books' currency (business profile), from the Control DB.
-   A later dataset of an API stream whose earlier dataset has a live mapping (``dcs_transform.carry.root``) gets a
-   copy of it, carried from it, when it has the columns the mapping needs (``carry.needs``; P4-T7a2, ADR-0120): no
-   template, rules or model, and it is auto-acceptable while ``fuel_lines.auto_accept`` is on. One that lacks some is
-   mapped afresh below and waits for a person whatever its confidence, with a note naming the columns.
+   A later dataset of an API stream or a database table whose earlier dataset has a live mapping
+   (``dcs_transform.carry.root``) gets a copy of it, carried from it, when it has the columns the mapping needs
+   (``carry.needs``; P4-T7a2, ADR-0120; ADR-0155): no template, rules or model, and it is auto-acceptable while
+   ``fuel_lines.auto_accept`` is on. One that lacks some, or whose rows the source now tells apart by other columns,
+   is mapped afresh below and waits for a person whatever its confidence, with a note saying which.
 3. **Rules first** (ADR-0049): ``classify`` and the rule draft. The worker's ``EntityIndex`` (ADR-0060) tells the
    classifier how close the dataset's name and headers are to each entity, and its ``Calibration`` (ADR-0061) what
    the classifier's confidence has meant on the corpus. Mapping Memory (P2-T8c, ADR-0063 §5) says which fields people
@@ -155,6 +156,9 @@ NO_TARGET = "no column names a field of any CBM entity"
 NO_VALID_SPEC = "neither the model's answer nor the rule draft is a valid Mapping Spec"
 CARRIED = "carried from the stream's mapping {spec_id} (version {version} of dataset {dataset_id})"
 CANNOT_CARRY = "the stream's mapping needs columns this dataset lacks ({columns}): it waits for a person"
+REKEYED = (
+    "the source tells the stream's rows apart by other columns than before: its mapping waits for a person"
+)
 
 
 @dataclass(frozen=True)
@@ -311,11 +315,11 @@ class MappingActivities:
         review: str | None = None  # why the version waits for a person whatever its confidence
         if (
             root is not None
-        ):  # an API stream's later dataset: its stream's mapping, if it can load it (ADR-0120)
+        ):  # a synced stream's later dataset: its stream's mapping, if it can load it (ADR-0120, ADR-0155)
             missing = sorted(carry.needs(root.document, self.entities) - set(data.source_columns))
-            if not missing:
+            if not missing and not root.rekeyed:
                 return await self._carried(ctx, data, spec_id, root)
-            review = CANNOT_CARRY.format(columns=", ".join(missing))
+            review = CANNOT_CARRY.format(columns=", ".join(missing)) if missing else REKEYED
         locale = await self.org.locale(ctx.org_id)
         if locale is None:
             raise refused("no such organisation")

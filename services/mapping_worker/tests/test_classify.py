@@ -176,6 +176,31 @@ def test_a_fact_stays_the_target(make: Any, entities: dict[str, EntityDef]) -> N
     assert (found.target, found.children) == ("order", ())
 
 
+def test_when_a_row_was_written_makes_no_child(
+    make: Any, members: Dataset, entities: dict[str, EntityDef]
+) -> None:
+    """Nearly every database table says when a row was made and changed: a customer with a city is not an order
+    placed when their row was (ADR-0155). A column that tells of something else still makes the child."""
+    who = (
+        Column("full_name", "text", semantic="person_name"),
+        Column("email", "text", semantic="email"),
+        Column("phone", "text", semantic="phone"),
+        Column("city", "text"),
+    )
+    made = Column("created_at", "datetime", format="ISO 8601")
+    changed = Column("updated_at", "datetime", format="ISO 8601")
+    found = classify(make(*who, made, changed), entities)
+    assert "order" not in found.children
+    for child in found.children:
+        assert not found.fits[child].columns & {"created_at", "updated_at"}
+    assert {m.column for m in found.fits[found.target].common} >= {"created_at", "updated_at"}
+    # a sheet of members still has its memberships, read without the row's own times
+    sheet = dataclasses.replace(members, columns=(*members.columns, made))
+    member = classify(sheet, entities)
+    assert (member.target, member.children) == ("person", ("membership",))
+    assert "created_at" not in member.fits["membership"].columns
+
+
 def test_nothing_to_classify(make: Any, entities: dict[str, EntityDef]) -> None:
     found = classify(make(Column("zzz", "text"), Column("empty", "empty")), entities)
     assert (found.target, found.children, found.confidence, dict(found.fits)) == (None, (), 0.0, {})

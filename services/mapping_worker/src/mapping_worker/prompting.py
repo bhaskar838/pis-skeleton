@@ -41,7 +41,7 @@ from dcs_model_gateway.types import Pii
 from mapping_worker.classify import Classification
 from mapping_worker.facts import Dataset, Locale
 from mapping_worker.proposal import FieldProposal, Proposal, col, columns_read
-from mapping_worker.rules import CURRENCY, value
+from mapping_worker.rules import CURRENCY, source_key, value
 
 TASK = "map_fields"
 MODEL_ONLY = 0.85
@@ -493,7 +493,9 @@ def reconcile(
 
     source_pk = quoted_columns(double_quoted(str(answer["source_pk"])), columns)
     key_confidence = MODEL_ONLY
-    if draft is not None and not _typed(source_pk, typed, DslType.TEXT):
+    if dataset.key_held:  # the source says what tells its rows apart: no guess replaces it
+        source_pk, key_confidence = source_key(dataset, [])
+    elif draft is not None and not _typed(source_pk, typed, DslType.TEXT):
         source_pk, key_confidence = draft.source_pk, draft.key_confidence
         notes.append("source key: the model's does not fit; the rules' is used")
     elif draft is not None and columns_read(draft.source_pk) == columns_read(source_pk):

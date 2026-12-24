@@ -217,6 +217,9 @@ def parents(
 
 
 def _row_key(dataset: Dataset, preferred: list[str]) -> tuple[Expr, float]:
+    if dataset.key_held:
+        columns = [col(name) for name in dataset.key]
+        return call("trim", *columns) if len(columns) == 1 else call("hash_id", *columns), UNIQUE_KEY
     keyish = [c for c in dataset.columns if c.inferred_type != "empty" and _key_like(c)]
     keyish.sort(key=lambda c: (c.name not in preferred, dataset.columns.index(c)))
     for column in keyish:
@@ -232,7 +235,7 @@ def _row_key(dataset: Dataset, preferred: list[str]) -> tuple[Expr, float]:
 
 def source_key(dataset: Dataset, preferred: list[str]) -> tuple[str, float]:
     """The source key: a row's own, and for an unpivoted dataset the row's (among the columns the unpivot keeps,
-    counted as profiled) and its period."""
+    counted as profiled) and its period. The key the source declares (a database's, an API's) goes before any guess."""
     u = dataset.unpivot
     if u is None:
         expr, confidence = _row_key(dataset, preferred)

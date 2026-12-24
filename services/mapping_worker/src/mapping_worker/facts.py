@@ -89,12 +89,19 @@ class Dataset:
     file: str | None = None  # the file the rows came from (an archive's member, else the upload): a hint too
     unpivot: Unpivot | None = None  # the long view of a wide dataset (``wide.unpivoted``)
     parser: str | None = None  # the parser family it came from (``tally``): templates bound to one read it
+    # the columns the source itself says tell its rows apart (a database table's key, an API record's), if it does
+    key: tuple[str, ...] = ()
 
     @property
     def source_columns(self) -> tuple[str, ...]:
         """The columns the dataset has, before any unpivot: what the spec compiles against."""
         profiled = self.unpivot.wide if self.unpivot is not None else self
         return tuple(c.name for c in profiled.columns)
+
+    @property
+    def key_held(self) -> bool:
+        """The source names a key and the dataset has every column of it (an unpivot may have made rows of one)."""
+        return bool(self.key) and {c.name for c in self.columns}.issuperset(self.key)
 
     def column(self, name: str) -> Column:
         return next(c for c in self.columns if c.name == name)

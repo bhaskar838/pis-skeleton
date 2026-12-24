@@ -76,7 +76,8 @@ def propose(
             continue
         fields[entity] = out
 
-    if found.key is not None:
+    # a template any export may match reads a key off a header; the source's own key is better (ADR-0155)
+    if found.key is not None and not (dataset.key_held and template.parser is None):
         source_pk, key_confidence = unparse(call("trim", col(found.columns[found.key]))), TEMPLATE
     else:
         source_pk, key_confidence = source_key(dataset, [])

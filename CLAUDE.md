@@ -116,7 +116,8 @@ Commit format: conventional commits.
   the root `pyproject.toml` (workspace, import-linter's connector contract), the Makefile, CI, `gate.sh` and the
   Dockerfile name each one. Its streams' templates live in `dcs_cbm/templates/<id>.py`, bound to the parser family
   `<id>`; `tests/connector_templates` maps its cassettes through Bronze, the profiler, the template and the dry run
-  against golden core rows (`golden.py`, shared; `DCS_UPDATE_GOLDEN=1`). A connector with webhooks keeps its events in
+  against golden core rows (`golden.py`, shared; `DCS_UPDATE_GOLDEN=1`); `test_postgres.py` there takes a real database
+  from S-04's routes to core and the assessment. A connector with webhooks keeps its events in
   `webhooks/events.json` (synthetic until recorded). `razorpay` is the first (webhooks too); `hubspot` the OAuth
   reference (ADR-0124: the CRM search by last change, oldest first, 50 pages a sync; owners and pipelines read whole);
   `salesforce`, `zoho_crm` and `pipedrive` (ADR-0130) answer each account at its own address: the provider `keep`s
@@ -435,8 +436,10 @@ Commit format: conventional commits.
   panel values, `rw` credentials and the org's base
   currency (its business profile, ADR-0058) only; no model gateway
 - `services/mapping_worker` — queue `mapping` (ADR-0049, ADR-0050): profiled dataset → Mapping Spec version. An
-  API stream's later dataset first carries its stream's mapping (`dcs_transform.carry`, ADR-0120: a draft, dry-run,
-  accepted while auto-acceptance is on; one lacking a needed column is mapped afresh for review). Else a
+  API stream's or database table's later dataset first carries its stream's mapping (`dcs_transform.carry`, ADR-0120:
+  a draft, dry-run, accepted while auto-acceptance is on; one lacking a needed column, or whose key the source has
+  changed, is mapped afresh for review). The key a batch's manifest names (`Dataset.key`, ADR-0155) is the source key,
+  before any guess and the model's. Else a
   mapping template first (`templated`, ADR-0067: a known export gets the template's version, with no classifier and
   no model). Otherwise rules first (`classify`, `rules`: timestamps through `parse_datetime`, subtotal row filters,
   children the rows cannot fill left out, the records a row names as parents; `wide`: a sheet with a column per

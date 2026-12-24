@@ -65,6 +65,7 @@ from mapping_worker.activities import (
     NO_TARGET,
     NO_VALID_SPEC,
     PROPOSED_EVENT,
+    REKEYED,
     REVIEW_EVENT,
     SAMPLE_VALUES,
     UNMAPPED_EVENT,
@@ -94,6 +95,7 @@ def row_of(dataset: Dataset) -> dict[str, Any]:
         "parser": f"{dataset.parser}/1" if dataset.parser else None,
         "row_count": dataset.row_count,
         "profile": json.dumps({"scanned_rows": dataset.scanned_rows, "counts_over": "scanned_rows"}),
+        "key": json.dumps(list(dataset.key)) if dataset.key else None,  # in the source's own names
     }
 
 
@@ -797,7 +799,7 @@ async def stream_mapping(h: Harness, members: Dataset, **changes: Any) -> dict[s
     root |= {"status": "AUTO_ACCEPTED", "decided_by": store.ACTOR}
     root["spec"] = root["spec"] | changes | {"status": "AUTO_ACCEPTED"}
     h.conn.root = {k: root[k] for k in ("id", "dataset_id", "target_entity", "cbm_version", "proposed_by")}
-    h.conn.root["spec"] = json.dumps(root["spec"])
+    h.conn.root |= {"spec": json.dumps(root["spec"]), "rekeyed": None}
     return root
 
 
@@ -883,6 +885,33 @@ async def test_a_later_dataset_without_the_columns_its_stream_needs_is_mapped_af
     fresh = h.conn.specs[-1]
     assert fresh.get("carried_from") is None and len(h.provider.requests) == 2  # mapped as any dataset is
     assert result.confidence == 1.0 and fresh["auto_acceptable"] is False  # confident, yet a person decides
+
+
+async def test_a_table_whose_key_changed_is_mapped_afresh_for_review(h: Harness, members: Dataset) -> None:
+    """ADR-0155: core's IDs are made from the old key, which two rows may share now."""
+    await stream_mapping(h, members)
+    assert h.conn.root is not None
+    h.conn.root["rekeyed"] = True
+    result = await h.run(h.inp(str(uuid.uuid4())))
+    assert result.notes[-1] == REKEYED
+    fresh = h.conn.specs[-1]
+    assert fresh.get("carried_from") is None and fresh["auto_acceptable"] is False
+
+
+async def test_a_dataset_is_keyed_as_its_manifest_says(h: Harness, members: Dataset) -> None:
+    assert h.conn.dataset is not None
+    names = {c.name: c.original_name or c.name for c in members.columns}  # as the source writes them
+    h.conn.dataset["key"] = json.dumps([names["mobile_no"], names["member_id"]])
+    result = await h.run(h.inp(members.dataset_id))
+    assert h.conn.specs[-1]["spec"]["source_pk"] == 'hash_id(col("mobile_no"), col("member_id"))'
+    assert not any(n.startswith("source key:") for n in result.notes)
+
+
+def test_a_declared_key_is_read_in_bronzes_names() -> None:
+    columns = [Column("id", "integer"), Column("Order_ID", "integer", original_name="Order ID")]
+    assert store.declared_key(["Order ID", "id"], columns) == ("Order_ID", "id")
+    for names in (None, [], ["Order ID", "gone"], ["Order_ID"], [3], "id"):  # none, or not all of it
+        assert store.declared_key(names, columns) == ()
 
 
 async def decide(h: Harness, spec_id: str) -> str:

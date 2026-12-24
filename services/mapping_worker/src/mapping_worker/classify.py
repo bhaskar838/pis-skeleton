@@ -14,7 +14,9 @@ names the entity or one of its synonyms (P2-T4d).
 * **Children** (``also_creates``): other entities that point at the target (a ``ref`` field to it, such as
   ``membership.person_id``) and read at least one column that neither the target nor a better child reads. A member
   sheet with a plan and a joining date is people who also have memberships; a subscription, which could read the
-  same plan and fee, is not a third entity for them.
+  same plan and fee, is not a third entity for them. No child reads when the row itself was written (``created_at``,
+  ``updated_at``, which nearly every database table has): that says nothing of when something else happened, so a
+  customer's row with a city is not an order too (ADR-0155).
 * **Confidence**: lower when another entity scores almost as high, or when the target rests on a single column.
 
 A timestamp field (a check-in's time) reads a date-and-time column in a format ``parse_datetime`` reads (P2-T6b1), or
@@ -41,7 +43,7 @@ corpus (``calibration``); ``raw_confidence`` keeps the rule of thumb above.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from dcs_cbm.model import MAPPABLE_COMMON, CbmField, EntityDef, EntityKind, FieldType
 from dcs_dsl import formats
@@ -54,6 +56,7 @@ HINT = 0.5
 CLOSE = 0.7  # runner-up / target above this lowers the confidence
 SINGLE_COLUMN = 0.6  # the most a target resting on one column can reach
 MAX_CHILDREN = 10  # Mapping Spec v1: also_creates
+RECORD_TIMES = frozenset({"src_created_at", "src_updated_at"})  # when the source wrote the row
 OWNERS = frozenset(
     {"party", "person"}
 )  # what other dimensions belong to: addresses, identifiers, memberships
@@ -216,6 +219,17 @@ def _belongs_to(entity: EntityDef, parent: str) -> bool:
     )
 
 
+def _child(fit: EntityFit, entity: EntityDef, written: frozenset[str]) -> EntityFit | None:
+    """The entity as a child of rows written at the columns ``written``: without them, or None when it needs one."""
+    kept = tuple(m for m in fit.matches if m.column not in written)
+    if len(kept) == len(fit.matches):
+        return fit
+    lost = {m.field for m in fit.matches} - {m.field for m in kept}
+    if not kept or any(f.name in lost and f.spec.required for f in entity.fields):
+        return None
+    return replace(fit, matches=kept)
+
+
 def _target(ranked: list[EntityFit], entities: Mapping[str, EntityDef]) -> EntityFit:
     """The best-ranked entity, or the best entity it belongs to that reads more columns."""
     best = ranked[0]
@@ -265,11 +279,16 @@ def classify(
         agree = target is by_rules is nearest
     children: list[str] = []
     claimed = set(target.columns)
+    written = frozenset(m.column for m in target.common if m.field in RECORD_TIMES) - target.columns
     for f in found:  # best first: a better child keeps the columns two candidates both read
-        if f is target or not _points_at(entities[f.entity], target.entity) or not f.columns - claimed:
+        if f is target or not _points_at(entities[f.entity], target.entity):
             continue
+        child = _child(f, entities[f.entity], written)
+        if child is None or not child.columns - claimed:
+            continue
+        fits[f.entity] = child
         children.append(f.entity)
-        claimed |= f.columns
+        claimed |= child.columns
     children = children[:MAX_CHILDREN]
     rivals = [f.score for f in found if f is not target and f.entity not in children]
     ratio = rivals[0] / target.score if rivals else 0.0

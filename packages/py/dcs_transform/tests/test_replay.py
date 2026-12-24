@@ -68,17 +68,25 @@ class Pipeline:
     write: Any  # the conftest's write_parts
 
     async def dataset(
-        self, shape: Any, rows: Any, extracted_at: datetime, channel: str = "FILE"
+        self,
+        shape: Any,
+        rows: Any,
+        extracted_at: datetime,
+        channel: str = "FILE",
+        key: list[str] | None = None,  # the one the batch's manifest names
     ) -> uuid.UUID:
         batch, dataset = uuid.uuid4(), uuid.uuid4()
         await self.t.rw.execute(
             "INSERT INTO raw_registry.ingestion_batch (id, source_id, channel, manifest_version, manifest, "
-            "manifest_uri, extracted_at, status) VALUES ($1, $2, $4, '1.0', '{}'::jsonb, 's3://b/m.json', $3, "
+            "manifest_uri, extracted_at, status) VALUES ($1, $2, $4, '1.0', $5::jsonb, 's3://b/m.json', $3, "
             "'committed')",
             batch,
             shape.source,
             extracted_at,
             channel,
+            json.dumps(
+                {"streams": [{"stream": shape.stream, "primary_key": key}]} if key is not None else {}
+            ),
         )
         snapshot = {"columns": [{"name": c, "original": c, "type": "string"} for c in shape.columns]}
         await self.t.rw.execute(
@@ -537,6 +545,27 @@ async def test_an_api_streams_later_datasets_carry_its_mapping(
             c2,
             uuid.uuid4(),
         )
+
+
+async def test_a_database_tables_later_datasets_carry_its_mapping_until_its_key_changes(
+    pipe: Pipeline, members: Any, members_spec: dict[str, Any]
+) -> None:
+    """ADR-0155: as an API's stream; one that the database now keys by other columns waits for a person."""
+    t = pipe.t
+    first = await pipe.dataset(members, members.rows, T1, "DATABASE", ["Member ID"])
+    a1 = await pipe.spec(members_spec, first)
+    same = await pipe.dataset(members, LATER, T2, "DATABASE", ["Member ID"])
+    assert (found := await carry.root(t.rw, same)) is not None
+    assert (found.spec_id, found.rekeyed) == (a1, False)
+    unsaid = await pipe.dataset(members, LATER, T2, "DATABASE")  # nothing to compare
+    assert (found := await carry.root(t.rw, unsaid)) is not None and not found.rekeyed
+    for n, key in enumerate((["Member ID", "Joined"], ["Email"], []), start=1):
+        other = await pipe.dataset(members, LATER, T2 + timedelta(days=n), "DATABASE", key)
+        assert (found := await carry.root(t.rw, other)) is not None and found.rekeyed, key
+        assert await carry.again(t.rw, other, actor="mapping-worker", now=NOW) is None
+    # One source's channel never carries another's.
+    api = await pipe.dataset(members, LATER, T2 + timedelta(days=9), "API", ["Member ID"])
+    assert await carry.root(t.rw, api) is None
 
 
 async def test_carried_versions_follow_the_mapping_they_copy(

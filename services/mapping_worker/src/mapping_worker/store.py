@@ -1,12 +1,13 @@
 """The tenant database side of a mapping, as ``<tenant>_rw``: a dataset's facts, its latest version, a new version.
 
 * ``dataset``: the committed dataset with its profile (ADR-0021, ADR-0052) and its columns' profiles, in file order. A
-  dataset whose batch is not committed, or that has no profile yet, has no facts to map.
+  dataset whose batch is not committed, or that has no profile yet, has no facts to map. A synced stream's key is
+  the one its batch's manifest names (ADR-0155).
 * ``latest``: the dataset's highest version, whatever its status.
 * ``insert``: the version and its audit event in one transaction, as a draft; ``auto_acceptable`` when the mapping
   decided it needs no person (ADR-0062). ``False`` when the dataset got a version in the meantime (any unique rule:
   the version number, the ID, one live version per dataset): the caller returns that one instead.
-* ``insert_carried``: a later dataset of an API stream gets a copy of the stream's mapping as its first version, a
+* ``insert_carried``: a synced stream's later dataset gets a copy of the stream's mapping as its first version, a
   draft ``carried_from`` it (P4-T7a2, ADR-0120), auto-acceptable while auto-acceptance is on.
 * ``accept``: an auto-acceptable draft whose dry run passed (the transform worker wrote it) becomes
   ``AUTO_ACCEPTED``, with its audit event; a carried draft only while the version it copies is still live. Anything
@@ -35,7 +36,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
@@ -191,7 +192,9 @@ async def document(conn: asyncpg.Connection, dataset_id: uuid.UUID, version: int
 async def dataset(conn: asyncpg.Connection, dataset_id: uuid.UUID) -> Dataset | None:
     row = await conn.fetchrow(
         "SELECT d.source_id, d.stream, d.name, d.source_locator, d.schema_snapshot ->> 'parser' AS parser, "
-        "p.row_count, p.profile "
+        "p.row_count, p.profile, "
+        "(SELECT s.entry -> 'primary_key' FROM jsonb_array_elements(b.manifest -> 'streams') AS s(entry) "
+        "WHERE s.entry ->> 'stream' = d.stream LIMIT 1) AS key "
         "FROM raw_registry.raw_dataset d "
         "JOIN raw_registry.ingestion_batch b ON b.id = d.batch_id "
         "JOIN raw_registry.dataset_profile p ON p.dataset_id = d.id "
@@ -214,10 +217,20 @@ async def dataset(conn: asyncpg.Connection, dataset_id: uuid.UUID) -> Dataset | 
         stream=row["stream"],
         row_count=row["row_count"],
         scanned_rows=scanned if isinstance(scanned, int) else row["row_count"],
-        columns=tuple(profiled_column(c) for c in columns),
+        columns=(profiled := tuple(profiled_column(c) for c in columns)),
         file=file_name(_json(row["source_locator"]) or {}),
         parser=parser_family(row["parser"]),
+        key=declared_key(_json(row["key"]), profiled),
     )
+
+
+def declared_key(names: Any, columns: Iterable[Column]) -> tuple[str, ...]:
+    """The Bronze columns of the key a manifest gives its stream (``primary_key``, in the source's own names); empty
+    when it gives none or the dataset lacks one of them."""
+    held = {c.original_name or c.name: c.name for c in columns}
+    if not isinstance(names, list) or not all(isinstance(n, str) and n in held for n in names):
+        return ()
+    return tuple(held[n] for n in names)
 
 
 def parser_family(parser: str | None) -> str | None:

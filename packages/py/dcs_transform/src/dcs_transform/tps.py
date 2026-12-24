@@ -9,7 +9,7 @@
 * ``restore``: an older version's mappings become live again. A dataset whose live version computes something else
   (another spec hash) gets a new ``ACCEPTED`` version, a copy of the one the older TPS names, accepted in the name
   of whoever restores, and its live version is superseded; a live dataset the older TPS does not hold has its live
-  version superseded. The versions carried from a superseded one follow it (``carry.follow``), and the API dataset
+  version superseded. The versions carried from a superseded one follow it (``carry.follow``), and the synced dataset
   of one that is not replaced is carried from its stream's root again, as it was before it had a mapping of its
   own. Then ``record``: the new TPS version has the older one's hash when the CBM is the same.
 
@@ -231,7 +231,7 @@ async def restore(
             written.extend(await carry.follow(conn, old, copies.get(dataset_id), actor=actor, now=now))
         for dataset_id in sorted(
             replaced.keys() - copies.keys()
-        ):  # an API dataset: its stream's mapping again
+        ):  # a synced stream's dataset: its stream's mapping again
             if (again := await carry.again(conn, dataset_id, actor=actor, now=now)) is not None:
                 written.append(again)
         recorded = await record(conn, reason=f"restored {version}", actor=actor, cbm_version=cbm_version)

@@ -1,13 +1,16 @@
-"""Carried versions (P4-T7a2, plan D9, ADR-0120): a stream's later batches keep its mapping.
+"""Carried versions (P4-T7a2, plan D9, ADR-0120; a database's tables, ADR-0155): a stream's later batches keep its
+mapping.
 
-An API source's streams get a new dataset with every sync. A stream's first dataset is mapped as any dataset is (a
-template, the rules, the model, a person); each later one gets a copy of the stream's mapping, ``carried_from`` it,
-when the copy can load it: the dataset has every column the mapping needs (``needs``). A column that only optional
-fields read may be missing (an API batch's Bronze has only the fields its records hold): a carried version compiles
-``sparse`` and reads it as null.
+An API source's streams, and a database source's tables, get a new dataset with every sync. A stream's first dataset
+is mapped as any dataset is (a template, the rules, the model, a person); each later one gets a copy of the stream's
+mapping, ``carried_from`` it, when the copy can load it: the dataset has every column the mapping needs (``needs``).
+A column that only optional fields read may be missing (an API batch's Bronze has only the fields its records hold): a
+carried version compiles ``sparse`` and reads it as null.
 
 * ``root``: the version a dataset may carry: the newest live version that is not itself carried, among the datasets
-  of the same API source and stream from batches extracted no later than its own.
+  of the same source and stream from batches extracted no later than its own. ``rekeyed``: the source has since said
+  that other columns tell the stream's rows apart; core's IDs are made from the old ones, which may now be the same
+  for two rows, so the version is not carried and a person decides.
 * ``needs``: the columns a version cannot do without: its source key's, its unpivot's and its target's required
   fields'.
 * ``document``: a version's document, copied for another dataset.
@@ -38,7 +41,7 @@ from dcs_dsl import DslError, parse
 from dcs_transform.compiler import columns_in, made_columns
 
 AUTO_ACCEPTED = "AUTO_ACCEPTED"
-API = "API"
+STREAMED = ("API", "DATABASE")  # channels whose streams come again with every sync (raw_registry's spelling)
 CARRIED_ACTION = "mapping.spec_carried"  # details: the dataset, the version and the version it copies
 
 
@@ -50,6 +53,7 @@ class Root:
     target_entity: str
     cbm_version: str
     proposed_by: str
+    rekeyed: bool = False
 
 
 def _json(value: Any) -> Any:
@@ -90,24 +94,33 @@ def document(root: Mapping[str, Any], dataset_id: uuid.UUID, version: int, statu
     }
 
 
+# The key the batch's manifest gives the dataset's stream; null when it gives none (a child table's, a file's).
+_KEY = (
+    "(SELECT e.entry -> 'primary_key' FROM jsonb_array_elements(b.manifest -> 'streams') AS e(entry) "
+    "WHERE e.entry ->> 'stream' = d.stream LIMIT 1)"
+)
+
+
 async def root(conn: asyncpg.Connection, dataset_id: uuid.UUID) -> Root | None:
     """The version ``dataset_id`` may carry, or None (a file's dataset, a stream's first, or none of its stream's
     earlier datasets has a live version that is not carried)."""
     row = await conn.fetchrow(
-        "WITH me AS (SELECT d.source_id, d.stream, b.extracted_at, b.channel FROM raw_registry.raw_dataset d "
+        f"WITH me AS (SELECT d.source_id, d.stream, b.extracted_at, b.channel, {_KEY} AS key "
+        "FROM raw_registry.raw_dataset d "
         "JOIN raw_registry.ingestion_batch b ON b.id = d.batch_id WHERE d.id = $1) "
-        "SELECT s.id, s.dataset_id, s.spec, s.target_entity, s.cbm_version, s.proposed_by "
+        "SELECT s.id, s.dataset_id, s.spec, s.target_entity, s.cbm_version, s.proposed_by, "
+        f"me.key <> {_KEY} AS rekeyed "
         "FROM me, mapping.mapping_spec s "
         "JOIN raw_registry.raw_dataset d ON d.id = s.dataset_id "
         "JOIN raw_registry.ingestion_batch b ON b.id = d.batch_id "
-        "WHERE me.channel = $3 AND d.source_id = me.source_id AND d.stream = me.stream AND d.id <> $1 "
-        "AND b.channel = $3 "
+        "WHERE me.channel = ANY($3::text[]) AND d.source_id = me.source_id AND d.stream = me.stream AND d.id <> $1 "
+        "AND b.channel = me.channel "
         "AND b.status = 'committed' AND b.extracted_at <= me.extracted_at "
         "AND s.status = ANY($2::text[]) AND s.carried_from IS NULL "
         "ORDER BY b.extracted_at DESC, b.id DESC, d.id DESC LIMIT 1",
         dataset_id,
         list(LIVE),
-        API,
+        list(STREAMED),
     )
     if row is None:
         return None
@@ -118,6 +131,7 @@ async def root(conn: asyncpg.Connection, dataset_id: uuid.UUID) -> Root | None:
         row["target_entity"],
         row["cbm_version"],
         row["proposed_by"],
+        rekeyed=row["rekeyed"] is True,  # null: one of the two has no key to compare
     )
 
 
@@ -189,9 +203,11 @@ async def audit(conn: asyncpg.Connection, spec_id: uuid.UUID, actor: str, detail
 async def again(
     conn: asyncpg.Connection, dataset_id: uuid.UUID, *, actor: str, now: datetime
 ) -> uuid.UUID | None:
-    """``dataset_id``, without a live version, carried from its stream's root, if it has one."""
+    """``dataset_id``, without a live version, carried from its stream's root, if it has one with its key."""
     found = await root(conn, dataset_id)
-    return None if found is None else await carry(conn, found.spec_id, dataset_id, actor=actor, now=now)
+    if found is None or found.rekeyed:
+        return None
+    return await carry(conn, found.spec_id, dataset_id, actor=actor, now=now)
 
 
 async def follow(

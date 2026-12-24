@@ -182,6 +182,20 @@ def test_an_invoice_register(
     assert decision is not None and (decision.status, decision.confidence) == ("AUTO_ACCEPTED", 0.9)
 
 
+def test_a_register_from_a_database_is_keyed_as_its_table_is(
+    make: Any, entities: dict[str, EntityDef], india: Locale
+) -> None:
+    """A template any export may match reads the key off a header; one of a known system keeps its own."""
+    data = invoices(make)
+    table = dataclasses.replace(data, columns=(*data.columns, Column("id", "integer", 0, 30)), key=("id",))
+    proposal = propose(table, entities, india)
+    assert proposal is not None
+    assert (proposal.source_pk, proposal.key_confidence) == ('trim(col("id"))', 1.0)
+    tally = propose(dataclasses.replace(vouchers(make), key=("Date",)), entities, india)
+    unkeyed = propose(vouchers(make), entities, india)
+    assert tally is not None and unkeyed is not None and tally.source_pk == unkeyed.source_pk
+
+
 def test_a_date_that_reads_both_ways_goes_to_a_person(
     make: Any, entities: dict[str, EntityDef], india: Locale, ctx: dict[str, Any]
 ) -> None:
