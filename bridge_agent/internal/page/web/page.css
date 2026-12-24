@@ -1,0 +1,47 @@
+/* The colours are the DCS web app's (packages/ts/ui/src/theme.css). */
+:root {
+  color-scheme: light dark;
+  --background: #ffffff; --foreground: #0f172a; --muted: #f1f5f9; --quiet: #475569; --border: #cbd5e1;
+  --primary: #4338ca; --on-primary: #ffffff; --bad: #b91c1c; --good: #15803d; --warning: #a16207;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #020617; --foreground: #e2e8f0; --muted: #1e293b; --quiet: #94a3b8; --border: #475569;
+    --primary: #a5b4fc; --on-primary: #0f172a; --bad: #f87171; --good: #4ade80; --warning: #facc15;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0 auto; max-width: 44rem; padding: 1.5rem 1rem 3rem; background: var(--background); color: var(--foreground);
+  font: 1rem/1.5 "Inter", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+}
+h1 { font-size: 1.5rem; margin: 0; }
+h2 { font-size: 1.125rem; margin: 0 0 .5rem; }
+p { margin: .25rem 0 .75rem; }
+section { border: 1px solid var(--border); border-radius: .75rem; margin: 1rem 0; padding: 1rem 1.25rem; }
+.quiet { color: var(--quiet); font-size: .875rem; }
+.notice { border: 1px solid var(--bad); border-radius: .5rem; padding: .75rem 1rem; }
+.state { align-items: center; display: flex; gap: .5rem; }
+.dot { background: var(--warning); border-radius: 50%; height: .75rem; width: .75rem; }
+.dot.good { background: var(--good); }
+.dot.bad { background: var(--bad); }
+dl { display: grid; gap: .25rem 1rem; grid-template-columns: max-content 1fr; margin: 0 0 1rem; }
+dt { color: var(--quiet); }
+dd { margin: 0; overflow-wrap: anywhere; }
+ul { list-style: none; margin: 0; padding: 0; }
+li { align-items: center; border-top: 1px solid var(--border); display: flex; gap: 1rem; justify-content: space-between; padding: .75rem 0; }
+li > div { min-width: 0; overflow-wrap: anywhere; }
+label { display: block; font-weight: 500; margin: .75rem 0 .25rem; }
+input, select, button { border-radius: .5rem; font: inherit; min-height: 2.75rem; padding: .5rem .75rem; }
+input, select { background: var(--background); border: 1px solid var(--border); color: inherit; width: 100%; }
+button { background: var(--primary); border: 1px solid var(--primary); color: var(--on-primary); cursor: pointer; }
+button.plain { background: transparent; border-color: var(--border); color: inherit; }
+button:disabled { cursor: progress; opacity: .6; }
+form > button { margin-top: 1rem; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.line { display: flex; gap: .5rem; }
+#code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .15em; text-transform: uppercase; }
+details { border-top: 1px solid var(--border); padding-top: .75rem; }
+summary { cursor: pointer; font-weight: 500; }
+pre { background: var(--muted); border-radius: .5rem; font-size: .75rem; margin: 1rem 0 0; max-height: 24rem; overflow: auto; padding: .75rem; }

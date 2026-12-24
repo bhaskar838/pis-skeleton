@@ -44,6 +44,14 @@ const (
 	RelayAway          Problem = "relay_away"
 )
 
+// Problems are all of them, for whoever words them.
+func Problems() []Problem {
+	return []Problem{
+		Revoked, Replaced, AgentTooOld, NotActive, CertificateRefused, CertificateEnded, ProxySignIn, ProxyRefused, WrongClock,
+		NotTheRelay, NoNetwork, RelayAway,
+	}
+}
+
 // Status is how the agent stands.
 type Status struct {
 	State          State
@@ -59,8 +67,8 @@ type Status struct {
 	WaitingBytes   uint64
 }
 
-// problem says what kept the agent from the relay.
-func problem(err error) Problem {
+// ProblemOf says what kept the agent from the relay.
+func ProblemOf(err error) Problem {
 	var certificate *x509.CertificateInvalidError
 	var authority *x509.UnknownAuthorityError
 	var hostname *x509.HostnameError

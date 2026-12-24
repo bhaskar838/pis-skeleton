@@ -13,6 +13,9 @@ func protect(key []byte) ([]byte, error) { return slices.Clone(key), nil }
 
 func unprotect(kept []byte) ([]byte, error) { return kept, nil }
 
+// lockFolder takes the folder from other accounts, if it is ours: a packager may have made it for everyone to read.
+func lockFolder(dir string) error { return os.Chmod(dir, 0o700) } //nolint:gosec // a folder has to be entered
+
 // private refuses a key that another user may have read.
 func private(path string) error {
 	info, err := os.Stat(path)

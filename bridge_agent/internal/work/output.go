@@ -35,6 +35,7 @@ type output struct {
 	ctx    context.Context //nolint:containedctx // the job's: an Output is made for one
 	engine *Engine
 	key    spool.Key
+	spec   *bridgev1.Job
 	next   uint64
 	parts  []*bridgev1.Part
 }
@@ -62,6 +63,14 @@ func (o *output) Part(part *bridgev1.Part, write func(io.Writer) error) error {
 	kept.Sha256 = doc.whole.Sum(nil)
 	o.parts = append(o.parts, kept)
 	return nil
+}
+
+// Rest is Output's.
+func (o *output) Rest() error {
+	if o.ctx.Err() != nil {
+		return context.Cause(o.ctx)
+	}
+	return o.engine.mayGoOn(o.ctx, o.spec)
 }
 
 // document cuts what is written to it into pieces.

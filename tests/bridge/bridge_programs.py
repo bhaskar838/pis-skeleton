@@ -116,6 +116,7 @@ class Machine:
                     "ca_file": str(ca),
                     "data_dir": str(self.data),
                     "log_dir": str(self.logs),
+                    "page": f"127.0.0.1:{free_port()}",
                 }
             )
         )
@@ -130,6 +131,17 @@ class Machine:
         # as in an office without a proxy, whatever this server's environment says
         env = {"HTTPS_PROXY": "", "https_proxy": "", "NO_PROXY": "*"}
         return process([str(program), "run", "--config", str(self.config)], self.folder / "output.log", env)
+
+    def tells(self, *command: str) -> subprocess.CompletedProcess[str]:
+        """What the machine's administrator reads after typing a command."""
+        program = built("bridge_agent", "./cmd/dcs-bridge")
+        name, *rest = command
+        return subprocess.run(  # noqa: S603 - built above
+            [str(program), name, "--config", str(self.config), *rest],
+            capture_output=True,
+            text=True,
+            timeout=150,
+        )
 
     def said(self) -> list[dict[str, Any]]:
         log = self.logs / "bridge.log"

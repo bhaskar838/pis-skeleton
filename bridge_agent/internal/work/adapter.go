@@ -24,6 +24,28 @@ type Adapter interface {
 	// besides is the message's outcome (SUCCEEDED, PARTIAL with a reason, or UNCHANGED) and result; the rest of the
 	// message is not the adapter's. A *Failure says why it could not.
 	Do(ctx context.Context, resource settings.Resource, job *bridgev1.Job, out Output) (*bridgev1.JobFinished, error)
+
+	// Form is what the owner fills in on the local page to let DCS read one more.
+	Form() Form
+	// Offer makes a resource of what they filled in: Reach, and a database's Engine. Its error is worded for them.
+	Offer(values map[string]string) (settings.Resource, error)
+	// Place is where a resource is, for its owner's eyes on the local page: never a password.
+	Place(resource settings.Resource) string
+}
+
+// Form is an adapter's part of the local page.
+type Form struct {
+	Title  string  `json:"title"`
+	Help   string  `json:"help"`
+	Fields []Field `json:"fields"`
+}
+
+// Field is one thing to fill in.
+type Field struct {
+	Name    string `json:"name"`
+	Title   string `json:"title"`
+	Default string `json:"default,omitempty"`
+	Secret  bool   `json:"secret,omitempty"`
 }
 
 // Output takes what a job reads.
@@ -31,6 +53,9 @@ type Output interface {
 	// Part keeps one document: what write gives, which is not all held in memory. part has its content set, by the time
 	// write returns at the latest; where its pieces are is Output's to fill in. When write fails there is no part.
 	Part(part *bridgev1.Part, write func(io.Writer) error) error
+	// Rest is for between two questions to the software. It waits while the job may not go on (the office has opened),
+	// and fails once the job is over.
+	Rest() error
 }
 
 // Failure is why a job was not done. DCS gets the reason; the error stays in this machine's log.

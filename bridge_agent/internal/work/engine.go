@@ -23,7 +23,7 @@ const maxJobs = 100
 // ErrTooMany is more jobs than an agent can hold: the relay does not do that.
 var ErrTooMany = errors.New("more jobs than an agent holds")
 
-// Gate says when a job may begin (the owner's working hours): it returns nil, or ctx's end.
+// Gate says when a job may begin, or go on (the office's hours): it returns nil, or ctx's end.
 type Gate func(ctx context.Context, job *bridgev1.Job) error
 
 // Offers finds a resource the owner offers now.
@@ -219,7 +219,7 @@ func (e *Engine) start(key spool.Key, spec *bridgev1.Job) {
 func (e *Engine) run(ctx context.Context, key spool.Key, spec *bridgev1.Job, place chan struct{}) {
 	log := e.log.With(slog.String("job_id", key.Job), slog.Uint64("attempt", uint64(key.Attempt)))
 	began := time.Now()
-	out := &output{ctx: ctx, engine: e, key: key}
+	out := &output{ctx: ctx, engine: e, key: key, spec: spec}
 	end, err := e.do(ctx, spec, place, out)
 	if errors.Is(context.Cause(ctx), errDropped) || errors.Is(context.Cause(ctx), errStopping) {
 		return // the spool no longer has it, or says at the next start that it ran
@@ -261,10 +261,8 @@ func (e *Engine) do(
 			end, err = nil, fmt.Errorf("an adapter panicked: %v\n%s", what, debug.Stack())
 		}
 	}()
-	if e.gate != nil {
-		if err := e.gate(ctx, spec); err != nil {
-			return nil, err
-		}
+	if err := e.mayGoOn(ctx, spec); err != nil {
+		return nil, err
 	}
 	select { // the last job about this resource may still be letting go of it
 	case place <- struct{}{}:
@@ -284,6 +282,13 @@ func (e *Engine) do(
 		err = errors.New("an adapter gave no answer")
 	}
 	return end, err
+}
+
+func (e *Engine) mayGoOn(ctx context.Context, spec *bridgev1.Job) error {
+	if e.gate == nil {
+		return nil
+	}
+	return e.gate(ctx, spec)
 }
 
 func (e *Engine) begin(ctx context.Context, key spool.Key) error {

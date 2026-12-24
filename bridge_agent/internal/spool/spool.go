@@ -49,6 +49,9 @@ var (
 	ErrGone = errors.New("the job is not here any more")
 	// ErrFull is a piece there is no room for now.
 	ErrFull = errors.New("the spool is full")
+
+	errHere  = errors.New("the job is here already")
+	errOrder = errors.New("a piece is out of order")
 )
 
 // Spool is where they are kept.
@@ -111,7 +114,7 @@ func (m *Memory) Add(key Key, spec []byte) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.jobs[key] != nil {
-		return errors.New("the job is here already")
+		return errHere
 	}
 	m.next++
 	m.jobs[key] = &kept{Job: Job{Key: key, State: Waiting, Spec: spec}, order: m.next, pieces: map[uint64]Piece{}}
@@ -139,7 +142,7 @@ func (m *Memory) Append(key Key, index uint64, piece Piece) error {
 		size := uint64(len(piece.Data))
 		switch {
 		case index != job.Produced:
-			return errors.New("a piece is out of order")
+			return errOrder
 		case m.bytes+size > m.limit:
 			return ErrFull
 		}

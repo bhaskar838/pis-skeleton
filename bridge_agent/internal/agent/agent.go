@@ -103,6 +103,13 @@ func (a *Agent) Status() Status {
 	return now
 }
 
+// Offered is what the owner offers, and how each stands.
+func (a *Agent) Offered() []*bridgev1.Resource {
+	values, _ := a.Settings.Now()
+	offered, _ := a.looks.inventory(values)
+	return offered.GetResources()
+}
+
 func (a *Agent) stands(state State, why Problem, next time.Time) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -239,7 +246,7 @@ func (a *Agent) last() Problem {
 // after says how long to wait before the next connection, and has a revoked machine forget who it was.
 func (a *Agent) after(ctx context.Context, who *identity.Identity, err error, welcomed bool, tries *int) time.Duration {
 	var end *disconnected
-	why := problem(err)
+	why := ProblemOf(err)
 	wait := time.Duration(0)
 	switch {
 	case errors.Is(err, errRenewed), errors.Is(err, errPairedAnew):

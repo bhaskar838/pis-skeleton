@@ -1,8 +1,10 @@
 """The Bridge Agent and the Bridge Relay, the programs themselves, on a real Control DB (P5-T4a, ADR-0161): a machine is
-paired with the code its installer left, is seen, is asked for something, and is revoked."""
+paired with the code its installer left, is seen, is asked for something, and is revoked; then its owner pairs it again
+from the machine itself."""
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from pathlib import Path
 from typing import Any
@@ -72,6 +74,16 @@ async def test_a_machine_from_its_code_to_its_end(
             await until("the machine has forgotten who it was", forgot)
             assert not (pc.data / "identity.sealed").exists()
             assert await agents() == []
+
+            told = await asyncio.to_thread(pc.tells, "status")
+            assert "not_paired" in told.stdout and "revoked" in told.stdout, told
+            told = await asyncio.to_thread(pc.tells, "pair", code)  # it was used
+            assert told.returncode == 1 and "code_not_valid" in told.stderr, told
+            made = await control.client.post("/v1/bridge/pairing-codes", headers=headers)
+            told = await asyncio.to_thread(pc.tells, "pair", made.json()["code"])
+            assert told.returncode == 0 and "paired with Bridge" in told.stdout, told
+            anew = await until("the machine is another agent", lambda: one(online=True))
+            assert anew["id"] != agent["id"]
 
     lines = pc.said()
     assert {line["service"] for line in lines} == {"bridge-agent"}

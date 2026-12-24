@@ -1067,8 +1067,8 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         "wheels.bridge_cpu_percent",
         "wheels",
         "Bridge processor limit (%)",
-        "The most of a paired computer's processor the Bridge uses. The owner can set less on the computer, never "
-        "more.",
+        "The most of a paired Windows computer's processor the Bridge uses. On Linux systemd holds it to 20%, which "
+        "the machine's administrator can change.",
         "int",
         20,
         min=5,
@@ -1079,8 +1079,8 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         "wheels.bridge_spool_max_mib",
         "wheels",
         "Bridge disk limit (MiB)",
-        "The most disk space the Bridge uses for data that waits to be sent, such as while the internet is down. The "
-        "owner can set less on the computer.",
+        "The most disk space the Bridge uses for data that waits to be sent, such as while the internet is down. It "
+        "never takes the last GiB of a disk.",
         "int",
         2048,
         min=256,

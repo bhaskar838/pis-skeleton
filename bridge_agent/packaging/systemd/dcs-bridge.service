@@ -1,0 +1,58 @@
+# The DCS Bridge Agent (ADR-0161 §7). Change it with `systemctl edit dcs-bridge`: an update replaces this file.
+[Unit]
+Description=DCS Bridge: lets DCS read what this machine's owner allows
+Documentation=https://dcs-pis.app/bridge
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/dcs-bridge run
+User=dcs-bridge
+Group=dcs-bridge
+StateDirectory=dcs-bridge
+StateDirectoryMode=0700
+LogsDirectory=dcs-bridge
+LogsDirectoryMode=0700
+ConfigurationDirectory=dcs-bridge
+UMask=0077
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+# Out of the way of whoever uses this machine
+CPUQuota=20%
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=512M
+
+# It opens connections, reads what its owner allows, and writes its own two folders: nothing else
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

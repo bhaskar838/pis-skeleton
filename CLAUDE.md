@@ -561,9 +561,11 @@ Commit format: conventional commits.
 - `bridge_agent` (ADR-0161) — the Bridge Agent, Go, `dcs-bridge`: runs on a client's machine, Windows or Linux, no cgo.
   `internal/vault` (files sealed under a key DPAPI or a 0600 file keeps), `config` (`agent.json`, the installer's),
   `settings` (the owner's: allowed resources, proxy, pause; never sent to DCS), `identity`, `link` (gRPC or the WebSocket,
-  proxies; TLS to the relay itself), `spool`, `work` (an `Adapter` per kind of software; what a job may touch is looked up
-  in `settings`, never read from the job; `Output.Part` cuts, compresses, hashes), `agent` (the loop, `session.go` one
-  connection, `status.go` the problems the local page words). Tests run on `synctest`'s fake clock and against
+  proxies; TLS to the relay itself), `spool` (`Disk`, SQLite, each row sealed; `Memory` for tests), `work` (an `Adapter` per
+  kind of software; what a job may touch is looked up in `settings`, never read from the job; `Output.Part` cuts,
+  compresses, hashes; `Output.Rest` between two questions), `policy` (DCS's last word: the office's hours), `throttle`,
+  `page` (the owner's page on 127.0.0.1, `web/`: plain files, text only, words for every state and problem, which a test
+  checks; its key), `agent` (the loop, `session.go` one connection, `status.go` the problems the local page words). Tests run on `synctest`'s fake clock and against
   `relaytest`. A `_windows.go` file is linted with `GOOS=windows` (`scripts/go.sh` does) and tested by CI's
   `agent-windows`. `tests/bridge/bridge_programs.py` builds and runs both programs for the integration tests
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config

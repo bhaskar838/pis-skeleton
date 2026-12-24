@@ -38,9 +38,17 @@ type Vault struct {
 	key []byte
 }
 
+// Folder makes dir, for this account and the machine's administrators alone.
+func Folder(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return lockFolder(dir)
+}
+
 // Open opens the vault in dir, and makes it the first time.
 func Open(dir string) (*Vault, error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := Folder(dir); err != nil {
 		return nil, err
 	}
 	path := filepath.Join(dir, keyFile)

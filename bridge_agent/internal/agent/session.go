@@ -338,8 +338,8 @@ func (s *session) next() (*bridgev1.ConnectRequest, func(), error) {
 				continue
 			}
 			msg, err := s.piece(job.Key, gone.next)
-			if err != nil {
-				return nil, nil, err
+			if err != nil { // it can never be sent: the next connection does not name the job, and DCS starts it over
+				return nil, nil, errors.Join(err, s.agent.Engine.Drop(job.Key))
 			}
 			return msg, func() { gone.next++; s.loaded = nil }, nil
 		case job.Finished != nil && !gone.finished && gone.answered == job.Finished.GetChunkCount():

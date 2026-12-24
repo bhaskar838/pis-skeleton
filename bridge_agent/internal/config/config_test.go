@@ -35,6 +35,7 @@ func TestAFileThatIsWrongIsRefused(t *testing.T) {
 	for _, text := range []string{
 		``, `{`, `{"relay": "bridge.example.com"}`, `{"relay": ":443"}`, `{"relay": "a:0"}`, `{"relay": "a:https"}`,
 		`{"relay": "a:70000"}`, `{"data_dir": "data"}`, `{"log_dir": "logs"}`, `{"rely": "a:443"}`, `{} {}`,
+		`{"page": "0.0.0.0:18473"}`, `{"page": "192.168.1.5:18473"}`, `{"page": "localhost:18473"}`, `{"page": "127.0.0.1:0"}`,
 	} {
 		if c, err := read(t, text); err == nil {
 			t.Errorf("%s: %+v", text, c)

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DCS Bridge</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="page.css">
+  <script src="page.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>DCS Bridge</h1>
+    <p id="machine" class="quiet"></p>
+  </header>
+  <main>
+    <p id="notice" class="notice" role="alert" hidden></p>
+    <noscript><p class="notice">This page needs JavaScript.</p></noscript>
+
+    <div id="all" hidden>
+      <section aria-labelledby="connection">
+        <h2 id="connection">Connection</h2>
+        <p class="state"><span id="dot" class="dot" aria-hidden="true"></span><strong id="state" role="status"></strong></p>
+        <p id="problem"></p>
+        <dl id="facts"></dl>
+        <button type="button" id="pause"></button>
+      </section>
+
+      <section aria-labelledby="pairing">
+        <h2 id="pairing">Pair this computer</h2>
+        <p id="pairing-help"></p>
+        <form id="pair">
+          <label for="code">Pairing code</label>
+          <div class="line">
+            <input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" required>
+            <button type="submit">Pair</button>
+          </div>
+        </form>
+      </section>
+
+      <section aria-labelledby="allowed">
+        <h2 id="allowed">What DCS may read</h2>
+        <p class="quiet">DCS reads only what is in this list. It sees the name you give, never an address or a password: they
+          stay on this computer.</p>
+        <ul id="resources"></ul>
+        <p id="none" class="quiet">Nothing yet.</p>
+        <div id="offers"></div>
+      </section>
+
+      <section aria-labelledby="internet">
+        <h2 id="internet">Internet connection</h2>
+        <form id="proxy">
+          <label for="way">How this computer reaches the internet</label>
+          <select id="way">
+            <option value="">As Windows or the system is set up</option>
+            <option value="direct">Directly, without a proxy</option>
+            <option value="proxy">Through this proxy</option>
+          </select>
+          <div id="proxy-address" hidden>
+            <label for="address">The proxy's address</label>
+            <input id="address" autocomplete="off" spellcheck="false" placeholder="proxy.office.example:8080">
+            <p id="proxy-help" class="quiet">If it asks for a sign-in: http://name:password@proxy.office.example:8080</p>
+          </div>
+          <button type="submit">Save</button>
+        </form>
+      </section>
+
+      <section aria-labelledby="logs">
+        <h2 id="logs">Log</h2>
+        <button type="button" id="show-log" aria-expanded="false" aria-controls="log">Show the log</button>
+        <pre id="log" tabindex="0" hidden></pre>
+      </section>
+    </div>
+  </main>
+  <footer class="quiet"><span id="version"></span></footer>
+</body>
+</html>

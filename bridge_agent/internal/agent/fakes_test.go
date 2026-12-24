@@ -305,6 +305,12 @@ func (c *clerk) Do(ctx context.Context, _ settings.Resource, job *bridgev1.Job, 
 	return c.do(ctx, job, out)
 }
 
+func (*clerk) Form() work.Form { return work.Form{} }
+
+func (*clerk) Offer(map[string]string) (settings.Resource, error) { return settings.Resource{}, nil }
+
+func (*clerk) Place(settings.Resource) string { return "" }
+
 func newOffice(t *testing.T) *office {
 	t.Helper()
 	return &office{t: t, ca: relaytest.NewCA(t), org: org, life: 30 * 24 * time.Hour, incoming: make(chan *line)}

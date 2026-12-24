@@ -144,6 +144,31 @@ func TestANewConnectionGoesOn(t *testing.T) {
 	})
 }
 
+// forgetful is a spool whose disk lost a piece.
+type forgetful struct{ spool.Spool }
+
+func (forgetful) Piece(spool.Key, uint64) (spool.Piece, error) {
+	return spool.Piece{}, spool.ErrDamaged
+}
+
+func TestAPieceThatIsLostHasTheJobDoneAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := newMachine(t, newOffice(t), t.TempDir(), forgetful{spool.NewMemory(1 << 30)})
+		t.Cleanup(m.stop)
+		if err := m.agent.Pair(t.Context(), code); err != nil {
+			t.Fatal(err)
+		}
+		books := m.allow("Books")
+		m.clerk.do = writes(1)
+		l, _ := m.welcomed()
+		l.give(companies(books))
+		l.but() // accepted
+		if _, hello := m.welcomed(); len(hello.GetHeldJobs()) != 0 {
+			t.Errorf("%v", hello) // DCS sends what is not named here again
+		}
+	})
+}
+
 func TestWhatTheRelayTakesBack(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m := paired(t)

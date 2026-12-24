@@ -49,6 +49,12 @@ func (c clerk) Do(ctx context.Context, _ settings.Resource, job *bridgev1.Job, o
 	return c.do(ctx, job, out)
 }
 
+func (clerk) Form() work.Form { return work.Form{} }
+
+func (clerk) Offer(map[string]string) (settings.Resource, error) { return settings.Resource{}, nil }
+
+func (clerk) Place(settings.Resource) string { return "" }
+
 func done() *bridgev1.JobFinished {
 	return &bridgev1.JobFinished{Outcome: bridgev1.JobOutcome_JOB_OUTCOME_SUCCEEDED}
 }
@@ -402,6 +408,35 @@ func TestAJobWaitsForItsHours(t *testing.T) {
 		}
 		if reason, took := finishedAt(companies(books)); reason != 0 || took != 30*time.Minute {
 			t.Errorf("in its hours: %s after %s", reason, took)
+		}
+	})
+}
+
+func TestAJobRestsWhenTheOfficeOpens(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var asked int
+		gate := func(ctx context.Context, _ *bridgev1.Job) error {
+			if asked++; asked == 3 { // before the job, between its first two questions, and now
+				<-ctx.Done()
+				return context.Cause(ctx)
+			}
+			return nil
+		}
+		var rested []error
+		e := engine(t, spool.NewMemory(1<<30), gate, func(_ context.Context, _ *bridgev1.Job, out work.Output) (*bridgev1.JobFinished, error) {
+			for range 3 {
+				if err := out.Rest(); err != nil {
+					return nil, err
+				}
+				rested = append(rested, nil)
+			}
+			return done(), nil
+		})
+		job := companies(books)
+		job.Deadline = timestamppb.New(time.Now().Add(5 * time.Second))
+		end := finished(t, e, give(t, e, job))
+		if len(rested) != 1 || end.GetReason() != bridgev1.JobReason_JOB_REASON_DEADLINE_PASSED {
+			t.Errorf("%d questions, %v", len(rested), end)
 		}
 	})
 }

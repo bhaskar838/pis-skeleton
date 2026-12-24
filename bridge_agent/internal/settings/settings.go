@@ -45,6 +45,14 @@ type Values struct {
 	Paused bool   `json:"paused"`
 }
 
+// Invalid is something the owner typed that cannot be, in words for them.
+type Invalid struct{ words string }
+
+func (e *Invalid) Error() string { return e.words }
+
+// Wrong is an *Invalid.
+func Wrong(format string, about ...any) error { return &Invalid{fmt.Sprintf(format, about...)} }
+
 // Files is the vault, for the settings.
 type Files interface {
 	Read(name string) ([]byte, error)
@@ -142,7 +150,7 @@ func (v Values) Find(id string) (Resource, bool) {
 
 func (v Values) check() error {
 	if len(v.Resources) > maxResources {
-		return fmt.Errorf("at most %d resources", maxResources)
+		return Wrong("DCS Bridge reads from at most %d places.", maxResources)
 	}
 	seen := map[string]bool{}
 	for _, r := range v.Resources {
@@ -152,7 +160,7 @@ func (v Values) check() error {
 		case seen[r.ID] || uuid.Validate(r.ID) != nil:
 			return errors.New("a resource has an ID of its own")
 		case label == "" || label != r.Label || utf8.RuneCountInString(label) > maxLabel || !utf8.ValidString(label):
-			return fmt.Errorf("a resource has a name of at most %d characters", maxLabel)
+			return Wrong("Give it a name of at most %d characters.", maxLabel)
 		case bridgev1.Adapter_name[int32(r.Adapter)] == "" || r.Adapter == bridgev1.Adapter_ADAPTER_UNSPECIFIED:
 			return errors.New("a resource has an adapter")
 		case database != (r.Engine != bridgev1.DatabaseEngine_DATABASE_ENGINE_UNSPECIFIED):
