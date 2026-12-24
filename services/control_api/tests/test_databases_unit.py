@@ -17,18 +17,21 @@ from temporalio.common import WorkflowIDConflictPolicy, WorkflowIDReusePolicy
 from control_api import databases
 from control_api import source_schedules as ss
 from control_api.catalog_admin import _spec_rate, connector_of
-from control_api.connectors import _misplaced, _wrong_channel, connector_out
+from control_api.certificates_testing import authority, issue
+from control_api.connectors import _misplaced, _wrong_channel, connector_out, sent_elsewhere
 from control_api.databases import Found, choice_problems, opened, settings_at
 from control_api.models import CatalogEntry, ConnectorVersion, Source
 from control_api.schemas import (
     ApiSourceIn,
     DatabaseSourceIn,
+    DatabaseTlsIn,
+    DatabaseTlsOut,
     NewSource,
     SourcePatch,
     TableChoiceIn,
     TableChoiceOut,
 )
-from control_api.sources import choices_of, database_view
+from control_api.sources import choices_of, database_view, tls_view
 from control_api.state import AppState, WorkflowStarter, WorkflowUnavailableError
 from dcs_common.problem import ProblemError
 from dcs_connector_sdk.sql.catalog import to_bytes
@@ -246,6 +249,7 @@ def test_a_database_sources_view_holds_no_credential() -> None:
             {"stream": "orders", "cursor": "updated_at", "key": []},
             {"stream": "ledger", "cursor": None, "key": []},
         ],
+        "tls": {"mode": "public", "check_name": True, "certificates": []},
         "credential": True,
         "credential_updated_at": at,
     }
@@ -253,14 +257,56 @@ def test_a_database_sources_view_holds_no_credential() -> None:
     assert database_view(source, {}).credential is False
 
 
+def test_a_view_shows_the_certificates_a_server_is_trusted_by() -> None:
+    ca, server = authority(), issue("stone-01")
+
+    def shown(tls: dict[str, Any]) -> DatabaseTlsOut:
+        return tls_view({"tls": tls})
+
+    own = shown({"mode": "ca", "certificate": ca.pem, "check_name": False})
+    assert (own.mode, own.check_name, [c.sha256 for c in own.certificates]) == ("ca", False, [ca.sha256])
+    pinned = shown({"mode": "pinned", "certificate": server.pem})
+    assert (pinned.mode, pinned.check_name) == ("pinned", False)
+    assert [(c.subject, c.self_signed) for c in pinned.certificates] == [("stone-01", True)]
+
+
+@pytest.mark.parametrize(
+    ("sent", "problem"),
+    [
+        ({"mode": "none"}, "public"),  # there is no way to ask for no TLS
+        ({"mode": "ca"}, "a certificate goes with ca and pinned"),
+        ({"mode": "public", "certificate": "x"}, "a certificate goes with ca and pinned"),
+        ({"mode": "pinned", "certificate": "x", "check_name": False}, "check_name goes with ca only"),
+        ({"mode": "ca", "certificate": "x" * 65_537}, "at most 65536"),
+        ({"mode": "ca", "certificate": "x", "insecure": True}, "Extra inputs"),
+    ],
+)
+def test_a_servers_trust_is_asked_for_in_three_ways_only(sent: dict[str, Any], problem: str) -> None:
+    with pytest.raises(ValidationError, match=problem):
+        DatabaseTlsIn.model_validate(sent)
+
+
+def test_the_credential_held_is_not_sent_to_another_host() -> None:
+    spec = cast(ConnectorSpec, {**SPEC, "hosts": ["host"]})
+    before = {"host": "db.example", "port": 5432, "database": "shop"}
+    for same in ({"port": 6432}, {"database": "shop_2027"}, {"host": "DB.example."}):
+        assert sent_elsewhere(spec, before, before | same) == []
+    for other in ({"host": "db.example.org"}, {"host": ""}):
+        assert sent_elsewhere(spec, before, before | other) == [
+            "/settings/host: type the credential again too: DCS would send it to another host"
+        ]
+    assert sent_elsewhere(cast(ConnectorSpec, SPEC | {"hosts": []}), before, {"host": "x"}) == []
+
+
 def test_s04_draws_its_form_from_the_connector() -> None:
-    out = connector_out(version(SPEC))
+    out = connector_out(version(SPEC), addresses=["13.232.10.20"])
     assert out.streams == [] and out.database is not None
     assert out.database.model_dump() == {
         "engine": "stonebase",
         "namespace": "schema",
         "transport": "tls",
         "networks": ["direct"],
+        "addresses": ["13.232.10.20"],
         "snippet": {"language": "sql", "text": "CREATE USER {{user}}", "help": None},
     }
 

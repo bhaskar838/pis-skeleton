@@ -20,6 +20,7 @@ from acquire_worker.contracts import (
     BROWSE_DRIVE_ACTIVITY,
     CHECK_SOURCE_ACTIVITY,
     DISCOVER_SOURCE_ACTIVITY,
+    SERVER_CERTIFICATE_ACTIVITY,
     STORE_CREDENTIAL_ACTIVITY,
     SYNC_REFUSED,
 )
@@ -30,6 +31,7 @@ from dcs_contracts.workflows import (
     CHECK_SOURCE_WORKFLOW,
     DISCOVER_SOURCE_WORKFLOW,
     LIST_COMPANIES_WORKFLOW,
+    SERVER_CERTIFICATE_WORKFLOW,
     STORE_CREDENTIAL_WORKFLOW,
     BrowseDriveInput,
     BrowseDriveResult,
@@ -39,6 +41,8 @@ from dcs_contracts.workflows import (
     DiscoverSourceResult,
     ListCompaniesInput,
     ListCompaniesResult,
+    ServerCertificateInput,
+    ServerCertificateResult,
     StoreCredentialInput,
     StoreCredentialResult,
 )
@@ -163,6 +167,29 @@ async def test_a_drive_folder_is_listed_once_and_answered_sealed(env: WorkflowEn
 
     with pytest.raises(WorkflowFailureError):
         await run(env, BROWSE_DRIVE_WORKFLOW, BROWSE, BrowseDriveResult, [broken])
+    assert attempts == [1]
+
+
+async def test_a_servers_certificate_is_looked_at_once_and_answered_sealed(env: WorkflowEnvironment) -> None:
+    """ADR-0166: the certificate names the owner's hosts, so it comes back as the activity sealed it."""
+    look = ServerCertificateInput(str(uuid.uuid4()), "t_abcdefghij", str(uuid.uuid4()), "req1")
+    attempts: list[int] = []
+    answer = ServerCertificateResult(True, None, "Y2lwaGVy", "bm9uY2U=", True)
+
+    @activity.defn(name=SERVER_CERTIFICATE_ACTIVITY)
+    async def seen(inp: ServerCertificateInput) -> ServerCertificateResult:
+        assert inp == look
+        return answer
+
+    assert await run(env, SERVER_CERTIFICATE_WORKFLOW, look, ServerCertificateResult, [seen]) == answer
+
+    @activity.defn(name=SERVER_CERTIFICATE_ACTIVITY)
+    async def broken(inp: ServerCertificateInput) -> ServerCertificateResult:
+        attempts.append(activity.info().attempt)
+        raise RuntimeError("the vault was unreachable")
+
+    with pytest.raises(WorkflowFailureError):
+        await run(env, SERVER_CERTIFICATE_WORKFLOW, look, ServerCertificateResult, [broken])
     assert attempts == [1]
 
 

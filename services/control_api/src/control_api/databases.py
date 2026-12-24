@@ -11,26 +11,32 @@
   the source already has is left alone, so a table that is out of reach for a day does not stop another from being
   added; its own syncs say so.
 
+- ``server_certificate`` asks the worker for the certificate the database's server shows (ADR-0166); nothing is kept.
+
 A table's name can say what a business does: the audit and this module's log lines hold counts, never a name.
 """
 
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import logging
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from control_api.certificates import CertificateError, from_der
 from control_api.deps import OrgContext
 from control_api.models import Source, SourceDiscovery, TenantKey
 from control_api.schemas import (
+    ServerCertificateOut,
     SourceColumnOut,
     SourceTableDetailOut,
     SourceTableOut,
@@ -38,7 +44,7 @@ from control_api.schemas import (
     TableChoiceIn,
     TableChoiceOut,
 )
-from control_api.sources import _source, choices_of
+from control_api.sources import _source, certificate_out, choices_of
 from control_api.state import AppState, WorkflowUnavailableError
 from dcs_common.ids import workflow_id
 from dcs_common.problem import ProblemError, not_found
@@ -48,9 +54,14 @@ from dcs_connector_sdk.types import StreamDescriptor
 from dcs_contracts.workflows import (
     ACQUIRE_TASK_QUEUE,
     DISCOVER_SOURCE_WORKFLOW,
+    SERVER_CERTIFICATE_PURPOSE,
+    SERVER_CERTIFICATE_WORKFLOW,
     SOURCE_DISCOVERY_PURPOSE,
     DiscoverSourceInput,
     DiscoverSourceResult,
+    ServerCertificateInput,
+    ServerCertificateResult,
+    server_certificate_record,
 )
 from dcs_vault import Sealed, VaultError, build_aad
 from dcs_vault import TenantKey as VaultTenantKey
@@ -58,6 +69,7 @@ from dcs_vault import TenantKey as VaultTenantKey
 log = logging.getLogger(__name__)
 
 LOOK_WAIT: Final = timedelta(seconds=45)
+CERTIFICATE_WAIT: Final = timedelta(seconds=30)
 LOOK_LIMIT: Final = timedelta(minutes=12)  # the workflow's one activity may take ten
 SETTINGS_AT: Final = (
     "settings_at"  # config: when the settings last changed (what was read before is another database's)
@@ -234,6 +246,63 @@ async def look(
             detail="DCS could not look into the database just now. Try again in a minute.",
         ) from None
     return result, await tables(state, ctx, source_id)
+
+
+# ------------------------------------------------------------------------------------------ the server's certificate
+async def server_certificate(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> ServerCertificateOut:
+    """The certificate the database's server shows now (``ServerCertificateWorkflow``, ADR-0166): the owner compares
+    its fingerprint with their server's before pinning it, and nothing is trusted by this."""
+    request = uuid.uuid4().hex
+    try:
+        result = await state.workflows.execute(
+            SERVER_CERTIFICATE_WORKFLOW,
+            ServerCertificateInput(str(ctx.org_id), ctx.tenant_id, str(source_id), request),
+            workflow_id=workflow_id("certificate", ctx.tenant_id, f"{source_id}.{request[:12]}"),
+            task_queue=ACQUIRE_TASK_QUEUE,
+            result_type=ServerCertificateResult,
+            execution_timeout=CERTIFICATE_WAIT,
+        )
+    except WorkflowUnavailableError:
+        raise ProblemError(
+            503,
+            slug="certificate-unavailable",
+            detail="DCS could not look at the server's certificate just now. Try again in a minute.",
+        ) from None
+    if not result.ok:
+        return ServerCertificateOut(ok=False, reason=result.reason or "vendor_error")
+    record = server_certificate_record(str(source_id), request)
+    aad = build_aad(ctx.tenant_id, SERVER_CERTIFICATE_PURPOSE, record)
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        key = (
+            await session.execute(select(TenantKey).where(TenantKey.org_id == ctx.org_id))
+        ).scalar_one_or_none()
+    if key is None or state.vault is None or result.ciphertext is None or result.nonce is None:
+        raise _uncertain()
+    try:
+        sealed = Sealed(
+            base64.b64decode(result.ciphertext, validate=True),
+            base64.b64decode(result.nonce, validate=True),
+            aad,
+        )
+        data = await state.vault.open(
+            VaultTenantKey(ctx.tenant_id, key.kms_key_arn, bytes(key.wrapped_dek)), sealed
+        )
+        found = from_der(data)
+    except (binascii.Error, VaultError, CertificateError):
+        raise _uncertain() from None
+    return ServerCertificateOut(
+        ok=True,
+        reason=None,
+        certificate=certificate_out(found),
+        pem=found.pem,
+        can_pin=not found.expired(datetime.now(UTC)) and (found.self_signed or result.pins_any),
+    )
+
+
+def _uncertain() -> ProblemError:
+    return ProblemError(
+        502, slug="certificate-unreadable", detail="The server's certificate could not be read just now."
+    )
 
 
 # ----------------------------------------------------------------------------------------------------- the choice

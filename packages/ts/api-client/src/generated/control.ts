@@ -1541,6 +1541,23 @@ export interface paths {
         patch: operations["update_source_v1_sources__source_id__patch"];
         trace?: never;
     };
+    "/v1/sources/{source_id}/certificate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The certificate a database's server shows now, to compare before pinning it (ADR-0166) */
+        post: operations["server_certificate_v1_sources__source_id__certificate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sources/{source_id}/check": {
         parameters: {
             query?: never;
@@ -2857,6 +2874,38 @@ export interface components {
             /** Count */
             count: number;
         };
+        /**
+         * CertificateOut
+         * @description What DCS shows of a certificate (ADR-0166).
+         */
+        CertificateOut: {
+            /** Issuer */
+            issuer: string;
+            /**
+             * Names
+             * @description The hosts it is for
+             */
+            names: string[];
+            /**
+             * Not After
+             * Format: date-time
+             */
+            not_after: string;
+            /**
+             * Not Before
+             * Format: date-time
+             */
+            not_before: string;
+            /** Self Signed */
+            self_signed: boolean;
+            /**
+             * Sha256
+             * @description Its fingerprint, in hexadecimal
+             */
+            sha256: string;
+            /** Subject */
+            subject: string;
+        };
         /** ConfigOut */
         ConfigOut: {
             /** Deployment */
@@ -2921,6 +2970,11 @@ export interface components {
          * @description What a database connector says beyond its form (Connector Spec v2, ADR-0152).
          */
         ConnectorDatabaseOut: {
+            /**
+             * Addresses
+             * @description The addresses DCS connects from in the organisation's region, for the owner's firewall; none: DCS has no fixed address there
+             */
+            addresses: string[];
             /** Engine */
             engine: string;
             /**
@@ -2987,6 +3041,11 @@ export interface components {
             connector: string;
             /** @description A database connector's own block (ADR-0152); null: an API's connector */
             database?: components["schemas"]["ConnectorDatabaseOut"] | null;
+            /**
+             * Hosts
+             * @description The settings that name a host DCS signs in to: one changes only with the credential typed again
+             */
+            hosts: string[];
             /** Streams */
             streams: components["schemas"]["ConnectorStreamOut"][];
             /** Version */
@@ -3242,6 +3301,8 @@ export interface components {
             settings?: {
                 [key: string]: unknown;
             };
+            /** @description None: the public CAs */
+            tls?: components["schemas"]["DatabaseTlsIn"] | null;
         };
         /**
          * DatabaseSourceOut
@@ -3280,6 +3341,51 @@ export interface components {
              * @description The tables chosen; none: the source does not sync
              */
             tables: components["schemas"]["TableChoiceOut"][];
+            tls: components["schemas"]["DatabaseTlsOut"];
+        };
+        /**
+         * DatabaseTlsIn
+         * @description What a database's server is trusted by (ADR-0166). There is no way to ask for no TLS, or for TLS unverified.
+         */
+        DatabaseTlsIn: {
+            /**
+             * Certificate
+             * @description PEM: the CA that signs the server's certificate (ca), or the server's own (pinned)
+             */
+            certificate?: string | null;
+            /**
+             * Check Name
+             * @description ca only. False: the certificate need not name the host, for a CA that signs this server alone
+             * @default true
+             */
+            check_name: boolean;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "public" | "ca" | "pinned";
+        };
+        /**
+         * DatabaseTlsOut
+         * @description What a database's server is trusted by (ADR-0166).
+         */
+        DatabaseTlsOut: {
+            /**
+             * Certificates
+             * @description The owner's; none for public
+             */
+            certificates: components["schemas"]["CertificateOut"][];
+            /**
+             * Check Name
+             * @description Whether the server's certificate must name the host
+             */
+            check_name: boolean;
+            /**
+             * Mode
+             * @description public: the public CAs; ca: the owner's CA; pinned: the server's one certificate
+             * @enum {string}
+             */
+            mode: "public" | "ca" | "pinned";
         };
         /** DecisionIn */
         DecisionIn: {
@@ -5079,6 +5185,31 @@ export interface components {
             /** Your Role Requires Mfa */
             your_role_requires_mfa: boolean;
         };
+        /**
+         * ServerCertificateOut
+         * @description The certificate a database's server showed just now, unverified: for the owner to compare with their own.
+         */
+        ServerCertificateOut: {
+            /**
+             * Can Pin
+             * @description Whether DCS can pin it: false for an expired one, and, for an engine whose driver cannot, for one another CA signed (its CA is sent instead)
+             * @default false
+             */
+            can_pin: boolean;
+            certificate?: components["schemas"]["CertificateOut"] | null;
+            /** Ok */
+            ok: boolean;
+            /**
+             * Pem
+             * @description What a pin sends back
+             */
+            pem?: string | null;
+            /**
+             * Reason
+             * @description Why it could not be looked at: a reason code
+             */
+            reason: string | null;
+        };
         /** SettingHistoryOut */
         SettingHistoryOut: {
             /**
@@ -5131,7 +5262,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "string" | "int" | "bool" | "enum" | "set" | "email" | "url" | "domain" | "money" | "rates" | "secret";
+            type: "string" | "int" | "bool" | "enum" | "set" | "email" | "url" | "domain" | "money" | "rates" | "networks" | "secret";
             /** Updated At */
             updated_at: string | null;
             /** Updated By */
@@ -5394,6 +5525,8 @@ export interface components {
              * @description Database sources only: every table to read, replaced
              */
             tables?: components["schemas"]["TableChoiceIn"][] | null;
+            /** @description Database sources only (ADR-0166) */
+            tls?: components["schemas"]["DatabaseTlsIn"] | null;
         };
         /**
          * SourceScheduleIn
@@ -14544,6 +14677,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SourceOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    server_certificate_v1_sources__source_id__certificate_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerCertificateOut"];
                 };
             };
             /** @description Bad request */

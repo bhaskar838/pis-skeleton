@@ -220,7 +220,7 @@ describe("API sources", () => {
 });
 
 describe("database sources (P5-T8a)", () => {
-  const database = { connector: "postgres", auth_type: "basic", settings: {}, tables: [], credential: true, credential_updated_at: null };
+  const database = { connector: "postgres", auth_type: "basic", settings: {}, tls: { mode: "public" as const, check_name: true, certificates: [] }, tables: [], credential: true, credential_updated_at: null };
 
   it("are synced like an app's, and named by their engine", () => {
     expect([isSynced("database"), isSynced("api"), isSynced("upload")]).toEqual([true, true, false]);

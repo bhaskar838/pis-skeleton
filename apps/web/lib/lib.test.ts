@@ -159,6 +159,11 @@ describe("problem mapping", () => {
   it("builds readable messages", () => {
     expect(problemMessage({ type: "x", title: "Bad", status: 422, errors: [{ loc: ["body", "email"], msg: "invalid", type: "v" }] }))
       .toBe("email: invalid");
+    const refused = (errors: string[]) => problemMessage({ type: "x", title: "Bad", status: 422, detail: "Refused", errors });
+    expect(refused(["/settings/host: type it again: another host", "/name: taken"])).toBe(
+      "settings.host: type it again: another host; name: taken",
+    );
+    expect(refused(["/: not an object", "as it is"])).toBe("not an object; as it is");
     expect(problemMessage({ type: "x", title: "Bad", status: 400, detail: "Nope" })).toBe("Nope");
     expect(problemMessage({ type: "x", title: "Bad", status: 400 })).toBe("Bad");
     expect(toProblem(502, "<html>").title).toBe("Server error");

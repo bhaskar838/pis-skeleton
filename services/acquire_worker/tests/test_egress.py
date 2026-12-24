@@ -9,6 +9,7 @@ import socket
 import threading
 from collections.abc import Iterator, Mapping, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any, ClassVar, cast
 
 import pytest
@@ -25,6 +26,8 @@ from acquire_worker.egress import (
     policy_for,
 )
 from acquire_worker.oauth import OAuthActivities
+from acquire_worker.sources import SourceTls
+from control_api.certificates_testing import authority, issue
 from control_api.settings import ControlSettings
 from dcs_connector_sdk import simulator
 from dcs_connector_sdk.oauth import load_providers
@@ -361,6 +364,25 @@ def test_a_database_is_reached_at_a_checked_address_under_its_own_name() -> None
         assert target == Target("DB.client.test", "93.184.216.34", 5432, Tls("verify"))
     with database_reach(DATABASE, ("pg",), resolver)(database(host="pg")) as target:
         assert target == Target("pg", "172.18.0.9", 5432, Tls("none"))  # one the deployment names: dev and CI
+
+
+def test_a_database_is_trusted_by_what_its_owner_chose() -> None:
+    """ADR-0166: the certificate waits in a file while the connection is made, and is gone after it."""
+    ca, server = authority(), issue("stone-01")
+    resolver = answers({"db.client.test": ["93.184.216.34"], "pg": ["172.18.0.9"]})
+    with database_reach(DATABASE, (), resolver, SourceTls("ca", ca.pem))(database()) as target:
+        kept = Path(str(target.tls.ca_file))
+        assert target.tls == Tls("verify", str(kept)) and kept.read_text("ascii") == ca.pem
+    assert not kept.exists()
+    with database_reach(DATABASE, (), resolver, SourceTls("ca", ca.pem, check_name=False))(
+        database()
+    ) as target:
+        assert not target.tls.check_name and target.tls.pinned_sha256 is None
+    pinned = SourceTls("pinned", server.pem, check_name=False)
+    for host in ("db.client.test", "pg"):  # a deployment's own host keeps to its owner's choice too
+        with database_reach(DATABASE, ("pg",), resolver, pinned)(database(host=host)) as target:
+            assert (target.tls.mode, target.tls.pinned_sha256) == ("verify", server.sha256)
+            assert not target.tls.check_name
 
 
 @pytest.mark.parametrize("address", REFUSED)

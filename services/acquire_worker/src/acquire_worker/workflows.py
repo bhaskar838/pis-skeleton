@@ -60,6 +60,7 @@ with workflow.unsafe.imports_passed_through():
         PROBE_TOKEN_ACTIVITY,
         REFRESH_TOKEN_ACTIVITY,
         REFUSED,
+        SERVER_CERTIFICATE_ACTIVITY,
         STORE_CREDENTIAL_ACTIVITY,
         SYNC_REFUSED,
         SYNC_TASK_QUEUE,
@@ -100,6 +101,7 @@ with workflow.unsafe.imports_passed_through():
         PROFILE_BATCH_ACTIVITY,
         REGISTER_BATCH_ACTIVITY,
         REGISTRY_TASK_QUEUE,
+        SERVER_CERTIFICATE_WORKFLOW,
         STORE_CREDENTIAL_WORKFLOW,
         SYNC_SOURCE_WORKFLOW,
         TOKEN_ANSWER_SIGNAL,
@@ -125,6 +127,8 @@ with workflow.unsafe.imports_passed_through():
         ProfileBatchResult,
         RegisterBatchInput,
         RegisterBatchResult,
+        ServerCertificateInput,
+        ServerCertificateResult,
         StoreCredentialInput,
         StoreCredentialResult,
         SyncSourceInput,
@@ -481,6 +485,23 @@ class DiscoverSourceWorkflow:
         return result
 
 
+@workflow.defn(name=SERVER_CERTIFICATE_WORKFLOW)
+class ServerCertificateWorkflow:
+    """The certificate a database's server shows, looked at once (P5-T2c, ADR-0166); control-api waits for it. Not
+    retried: the owner can ask again. Its result holds the certificate sealed."""
+
+    @workflow.run
+    async def run(self, inp: ServerCertificateInput) -> ServerCertificateResult:
+        result: ServerCertificateResult = await workflow.execute_activity(
+            SERVER_CERTIFICATE_ACTIVITY,
+            inp,
+            result_type=ServerCertificateResult,
+            start_to_close_timeout=timedelta(seconds=25),
+            retry_policy=RetryPolicy(maximum_attempts=1),
+        )
+        return result
+
+
 @workflow.defn(name=LIST_COMPANIES_WORKFLOW)
 class ListTallyCompaniesWorkflow:
     """The companies open in Tally on a paired machine, asked once for S-07 (P5-T8b, ADR-0164); control-api waits for it
@@ -778,6 +799,7 @@ WORKFLOWS = [
     StoreCredentialWorkflow,
     CheckSourceWorkflow,
     DiscoverSourceWorkflow,
+    ServerCertificateWorkflow,
     ListTallyCompaniesWorkflow,
     BrowseDriveWorkflow,
     ExchangeCodeWorkflow,

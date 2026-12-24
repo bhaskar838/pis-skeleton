@@ -18,14 +18,18 @@ the environment are ignored and a proxy is refused, so nothing routes around the
 
 A database (``database_reach``, P5-T2a, ADR-0154) goes through the same check: the host the owner typed, resolved
 once, every address public, and the driver told to connect to a checked address while it verifies TLS for the name.
-Unverified or no TLS only for a host the deployment names, as for http.
+No TLS only for a host the deployment names, as for http. What the driver trusts is the public CAs, or the CA or the one
+certificate the owner chose (P5-T2c, ADR-0166).
 """
 
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import ipaddress
 import socket
+import ssl
+import tempfile
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar
@@ -37,6 +41,7 @@ from urllib3.connection import HTTPConnection, HTTPSConnection
 from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
 from urllib3.exceptions import ConnectTimeoutError, NameResolutionError
 
+from acquire_worker.sources import SourceTls
 from dcs_connector_sdk.rest import ConnectorError, RestConnector, default_session
 from dcs_connector_sdk.sql.connector import Reach, Target, Tls
 from dcs_connector_sdk.types import ResolvedConfig
@@ -130,10 +135,30 @@ def policy_for(
     return EgressPolicy(frozenset(hosts), frozenset(private & hosts), resolver, domains)
 
 
+@contextlib.contextmanager
+def _trusting(tls: SourceTls | None, plain: bool) -> Iterator[Tls]:
+    """The source's TLS as its driver takes it: the owner's certificate in a file while the connection is made.
+    ``plain``: a host this deployment names as its own (dev and CI), the only one ever reached without TLS."""
+    if tls is None:
+        yield Tls("none") if plain else Tls()
+        return
+    pin = None
+    if tls.mode == "pinned":
+        pin = hashlib.sha256(ssl.PEM_cert_to_DER_cert(tls.certificate)).hexdigest()
+    with tempfile.NamedTemporaryFile("w", suffix=".pem", encoding="ascii", delete_on_close=False) as file:
+        file.write(tls.certificate)
+        file.close()
+        yield Tls("verify", file.name, pin, tls.check_name)
+
+
 def database_reach(
-    spec: ConnectorSpec, private_hosts: Iterable[str] = (), resolver: Resolver = resolve
+    spec: ConnectorSpec,
+    private_hosts: Iterable[str] = (),
+    resolver: Resolver = resolve,
+    tls: SourceTls | None = None,
 ) -> Reach:
-    """How a database connector reaches its server: directly, at an address the guard checked."""
+    """How a database connector reaches its server: directly, at an address the guard checked, over TLS that trusts the
+    public CAs or what the owner chose (``tls``, ADR-0166)."""
     private = frozenset(h.rstrip(".").lower() for h in private_hosts)
 
     @contextlib.contextmanager
@@ -149,7 +174,8 @@ def database_reach(
         except OSError:
             raise ConnectorError("unreachable") from None
         # The first, as the resolver orders them (RFC 6724: one this machine can reach comes first).
-        yield Target(host, addresses[0], port, Tls("none") if name in private else Tls())
+        with _trusting(tls, name in private) as trusted:
+            yield Target(host, addresses[0], port, trusted)
 
     return reach
 

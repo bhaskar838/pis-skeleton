@@ -2,8 +2,11 @@
 
 **Connecting.** libpq connects to the address the acquire worker's guard checked (``hostaddr``) and verifies TLS
 against the name the owner typed (``host``): ``verify-full`` with the CA the owner uploaded, or Mozilla's roots
-(``certifi``), never the machine's. Inside an SSH tunnel the worker may say ``none`` (P5-Q8): TLS when the server
-offers it, unverified. No client certificate, no Kerberos, no service file is ever read from the worker's machine.
+(``certifi``), never the machine's. ``verify-ca`` (the name is not checked) only against the owner's own certificate
+(ADR-0166): a CA that signs this server alone, or the server's own, pinned. libpq has no pinning of its own: a
+certificate that signed itself, as the only one trusted, is one, and a pinned one another CA signed fails
+``tls_failed``. Inside an SSH tunnel the worker may say ``none`` (P5-Q8): TLS when the server offers it, unverified.
+No client certificate, no Kerberos, no service file is ever read from the worker's machine.
 
 **Each transaction** starts ``READ ONLY`` with the panel's statement and lock timeouts, an idle limit after which the
 server ends the session itself, and fixed formats (UTC, ISO dates, ISO 8601 intervals): ``SET LOCAL``, so it holds
@@ -22,6 +25,8 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import socket
+import struct
 from collections.abc import Mapping
 from decimal import Decimal
 from typing import Any
@@ -76,10 +81,14 @@ CONNECT_WORDS: tuple[tuple[str, CheckReason], ...] = (
     ("no password supplied", "unauthorized"),
     ("no pg_hba.conf entry", "forbidden"),
     ("certificate", "tls_failed"),
+    ("unexpected eof", "unreachable"),  # an "SSL error" too, but of a connection that was dropped
     ("ssl error", "tls_failed"),
     ("server does not support ssl", "tls_failed"),
     ("timeout expired", "timed_out"),
 )
+
+
+SSL_REQUEST = struct.pack("!ii", 8, 80877103)  # its length, and the protocol's number for it
 
 
 class _KeepsEdges:
@@ -139,14 +148,10 @@ class Postgres(DatabaseConnector):
         if _is_ip(target.address):
             params["hostaddr"] = target.address  # where the guard said; ``host`` is what TLS verifies
         tls = target.tls
-        if tls.pinned_sha256 is not None:
-            raise ConnectorError(
-                "tls_failed"
-            )  # libpq cannot pin a certificate: the owner uploads its CA instead
         if tls.mode == "none":
             params["sslmode"] = "prefer"
         else:
-            params["sslmode"] = "verify-full"
+            params["sslmode"] = "verify-full" if tls.check_name else "verify-ca"
             params["sslrootcert"] = tls.ca_file or certifi.where()
         return params
 
@@ -160,6 +165,12 @@ class Postgres(DatabaseConnector):
             adapters.register_loader(name, TextLoader)
         set_json_loads(_json, conn)
         return conn
+
+    def before_tls(self, sock: socket.socket) -> None:
+        """The protocol's ``SSLRequest``; the server answers one byte: ``S``, it will; ``N``, it has no TLS."""
+        sock.sendall(SSL_REQUEST)
+        if sock.recv(1) != b"S":
+            raise ConnectorError("tls_failed")
 
     def begin(self, conn: Connection) -> None:
         limits = self.limits

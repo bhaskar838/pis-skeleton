@@ -111,7 +111,9 @@ Commit format: conventional commits.
   stream names its dataset); tables are read in keyset snapshots resumable across syncs, then cursor increments with
   a lookback and a whole re-read every `Limits.reread` (state version 2: `mode`, `position`, `high_water`,
   `whole_at`, and the `key` and `cursor_field` its values are of), pages sized by bytes too; `values.encode` writes
-  every value as text, a whole number, a boolean or null; `catalog` is a discovery as (compressed) bytes. Its tests
+  every value as text, a whole number, a boolean or null; `catalog` is a discovery as (compressed) bytes. `Tls`
+  (ADR-0166): the public CAs, the owner's `ca_file`, its name checked or not, or a pin; `server_certificate` looks at a
+  server's after the engine's `before_tls`, and `PINS_ANY` says whether its driver can pin one a CA signed. Its tests
   run on SQLite (`sql/testing.py`'s `Lite`). `sql/contract_test.py` (ADR-0153) is the database contract suite, which each engine's
   integration tests call once with a `Fixture` on the real engine. import-linter: the contracts, dlt, requests,
   jsonschema, pyarrow, Authlib and PyYAML only, and SQLAlchemy in `sql/` alone
@@ -163,7 +165,8 @@ Commit format: conventional commits.
   the tenant's key and opened by control-api (`drive_picker.py`); only S-08 gets Google's picker hosts
   (`DRIVE_PICKER_PAGE` in `lib/security-headers.ts`). The Makefile, CI and `gate.sh` (which loops over
   `connectors/*`) run each connector's tests at a 95% floor. Databases (entry points `dcs.database_connectors`):
-  `postgres` (ADR-0153): psycopg to the checked address, `verify-full` against the owner's CA or certifi, every
+  `postgres` (ADR-0153): psycopg to the checked address, `verify-full` against the owner's CA or certifi (`verify-ca`
+  for a pin or a CA of that server alone, ADR-0166), every
   session `READ ONLY` with `SET LOCAL` timeouts, reasons from SQLSTATEs, awkward types as the server's text; its
   database tests are `-m integration`
 - `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
@@ -199,6 +202,8 @@ Commit format: conventional commits.
     a tenant's datasets
   - `config/` — control panel (ADR-0011): settings catalog + `ConfigRegistry` (panel > env > default, sealed
     secrets, history, audit). **Every new operator-owned value goes into `config/catalog.py`**, not env/constants.
+    Type `networks` (ADR-0166): public addresses or small ranges; `wheels.egress_addresses_<region>` are those S-04 asks
+    owners to let in
   - `world.py` + `regions.py` — four-region world map and sign-up country rules (ADR-0012)
   - `mappings.py` — a person's mapping decision (ADR-0063) and edit (ADR-0072): the API never opens a tenant DB,
     so it runs `MappingDecisionWorkflow` or `MappingEditWorkflow` on queue `mapping` and waits
@@ -285,7 +290,13 @@ Commit format: conventional commits.
     same way with chosen `tables` for streams; routes for both check `SYNCED_CHANNELS`. `databases.py`: `look`
     (`DiscoverSourceWorkflow` through `WorkflowStarter.join`: 45 seconds at most, `looking` when it still runs), the
     sealed discovery opened in one thread, `choice_problems` (pointers, never a table's name). Changed settings set
-    `config.settings_at` and delete the discovery: the worker ignores states kept before it
+    `config.settings_at` and delete the discovery: the worker ignores states kept before it. `certificates.py` (ADR-0166):
+    what a database's server is trusted by (`config.tls`: a CA or a pin, parsed and written again; none: the public CAs;
+    never unchecked), and `POST .../certificate`, the one it shows (`ServerCertificateWorkflow`, sealed). A setting the
+    spec's `hosts` names changes only with the credential typed again (`sent_elsewhere`), and the hosts are sealed with it
+    (`connector_spec.credential_hosts`): the worker's `given_for` refuses it for any other, so a test that seals a
+    credential for Postgres, Odoo or WooCommerce adds `CREDENTIAL_HOSTS`. `certificates_testing` issues certificates and
+    serves TLS
   - `oauth.py` + `routers/oauth.py` — the OAuth broker (ADR-0122): an `oauth2` source is created without fields,
     `needs_reauth`; `GET /v1/oauth/{provider}/start` keeps an `oauth_state` (migration 0020: ten minutes, single use,
     bound to org, person, source and provider), signs it (HMAC under `oauth_state_secret`) and seals the PKCE verifier
@@ -437,7 +448,8 @@ Commit format: conventional commits.
   so the loader never lets a late or replayed event overwrite a newer read; `acquire.drop_inbox` deletes every version
   of the source's own inbox keys
   Database sources (ADR-0154, channel `database`, connectors from `dcs.database_connectors`;
-  `ConnectorRegistry.of(channel, id)`): `egress.database_reach` gives the driver a checked address; `databases.py` the
+  `ConnectorRegistry.of(channel, id)`): `egress.database_reach` gives the driver a checked address, and the source's `tls`
+  as a certificate file while it connects (ADR-0166); `databases.py` the
   panel's limits (`wheels.db_*`); `discovery.py`'s `acquire.discover_source` keeps what a database holds sealed in
   `source_discovery` (migration 0027; a table's name never crosses Temporal); an extract reads the source's chosen
   `tables`, and keeps a table's changed state itself when it landed nothing. Extracts run on queue `acquire-syncs`

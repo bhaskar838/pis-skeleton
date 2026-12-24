@@ -4,6 +4,10 @@ the values it keeps as text and the reasons it gives. ``test_postgres_db.py`` ru
 from __future__ import annotations
 
 import json
+import socket
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -19,6 +23,9 @@ from sqlalchemy import Column
 from sqlalchemy.dialects.postgresql import ARRAY, INT4RANGE, TEXT, TIMESTAMP, TSTZMULTIRANGE
 from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
 
+from acquire_worker.egress import database_reach
+from acquire_worker.sources import SourceTls
+from control_api.certificates_testing import Issued, authority, issue, tls_server
 from dcs_connector_postgres import Postgres
 from dcs_connector_postgres import connector as module
 from dcs_connector_sdk.rest import ConnectorError
@@ -97,12 +104,88 @@ def test_a_name_is_not_an_address() -> None:
     assert "hostaddr" not in postgres().connect_params(CFG, Target("db.example.com", "db.example.com", 5432))
 
 
-def test_a_pinned_certificate_is_refused() -> None:
-    with pytest.raises(ConnectorError) as raised:
-        postgres().connect_params(
-            CFG, Target("db.example.com", "203.0.113.9", 5432, Tls(pinned_sha256="ab" * 32))
-        )
-    assert raised.value.reason == "tls_failed"
+@pytest.mark.parametrize(
+    "tls",
+    [
+        Tls(ca_file="/run/own.pem", check_name=False),  # a CA that signs this server alone
+        Tls(
+            ca_file="/run/own.pem", pinned_sha256="ab" * 32, check_name=False
+        ),  # the server's own, the only root
+    ],
+)
+def test_a_name_goes_unchecked_only_against_the_owners_certificate(tls: Tls) -> None:
+    params = postgres().connect_params(CFG, Target("203.0.113.9", "203.0.113.9", 5432, tls))
+    assert (params["sslmode"], params["sslrootcert"]) == ("verify-ca", "/run/own.pem")
+
+
+def answering(answer: bytes, tls: bool) -> Callable[[socket.socket], bool]:
+    def greet(sock: socket.socket) -> bool:
+        assert sock.recv(8) == bytes.fromhex(
+            "0000000804d2162f"
+        )  # the protocol's SSLRequest, and nothing else
+        if answer:
+            sock.sendall(answer)
+        return tls
+
+    return greet
+
+
+def certificate_at(port: int) -> bytes:
+    @contextmanager
+    def there(cfg: ResolvedConfig) -> Iterator[Target]:
+        yield Target("db.example.com", "127.0.0.1", port)
+
+    return Postgres(there, limits=Limits(connect_timeout_s=5)).server_certificate(CFG)
+
+
+def test_the_servers_certificate_is_asked_for_as_the_protocol_does() -> None:
+    signed = authority().server("db.example.com")
+    with tls_server(signed, answering(b"S", True)) as port:
+        assert certificate_at(port) == signed.der
+
+
+def met(issued: Issued, tls: SourceTls | None, host: str = "db.shop.example") -> str:
+    """What libpq makes of a server that shows ``issued``, when the worker reaches it trusting ``tls``: the server
+    closes the connection once TLS is made (``unreachable``)."""
+    with tls_server(issued, answering(b"S", True)) as port:
+
+        @contextmanager
+        def there(cfg: ResolvedConfig) -> Iterator[Target]:
+            with database_reach(
+                {"hosts": ["host"]}, (), lambda h, p: [(0, 0, 0, "", ("93.184.216.34", p))], tls
+            )(ResolvedConfig({**cfg.settings, "host": host, "port": port}, "basic", {})) as target:
+                yield replace(target, address="127.0.0.1")
+
+        return str(Postgres(there, limits=Limits(connect_timeout_s=5)).check(CFG).reason)
+
+
+def test_libpq_trusts_what_the_owner_chose_and_nothing_else() -> None:
+    ca, alone = (
+        authority(),
+        issue("stone-01"),
+    )  # signed itself, naming no host, as `openssl req -x509` leaves one
+    signed, trusted = ca.server("db.shop.example"), "unreachable"
+    own, its_alone = SourceTls("ca", ca.pem), SourceTls("ca", ca.pem, check_name=False)
+    assert met(signed, own) == trusted
+    assert met(signed, None) == "tls_failed"  # no public CA signed it
+    assert met(signed, SourceTls("ca", authority().pem)) == "tls_failed"  # another CA of the same name
+    assert met(signed, own, host="other.example") == "tls_failed"
+    assert met(signed, its_alone, host="other.example") == trusted  # a CA that signs this server alone
+    assert met(ca.server("db.shop.example", days=-1), own) == "tls_failed"
+    assert met(alone, SourceTls("pinned", alone.pem, check_name=False)) == trusted
+    assert met(alone, SourceTls("ca", alone.pem)) == "tls_failed"  # it names no host
+    assert (
+        met(issue("stone-01"), SourceTls("pinned", alone.pem, check_name=False)) == "tls_failed"
+    )  # another's key
+    # libpq holds a server to one certificate only when that one signed itself (``PINS_ANY``)
+    assert met(signed, SourceTls("pinned", signed.pem, check_name=False)) == "tls_failed"
+
+
+@pytest.mark.parametrize("answer", [b"N", b"E", b""])  # no TLS; an error; the connection closed
+def test_a_server_that_offers_no_tls_shows_none(answer: bytes) -> None:
+    with tls_server(authority(), answering(answer, False)) as port, pytest.raises(ConnectorError) as refused:
+        certificate_at(port)
+    assert refused.value.reason == "tls_failed"
 
 
 class FakeConnection:

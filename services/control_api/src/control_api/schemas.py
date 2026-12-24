@@ -369,7 +369,18 @@ class SettingOut(BaseModel):
     label: str
     help: str
     type: Literal[
-        "string", "int", "bool", "enum", "set", "email", "url", "domain", "money", "rates", "secret"
+        "string",
+        "int",
+        "bool",
+        "enum",
+        "set",
+        "email",
+        "url",
+        "domain",
+        "money",
+        "rates",
+        "networks",
+        "secret",
     ]
     value: Any = Field(description="Effective value; always null for secrets")
     default: Any
@@ -1023,6 +1034,42 @@ class TableChoiceOut(BaseModel):
     key: list[str] = Field(description="Key columns the owner named, for a table that has no key of its own")
 
 
+class CertificateOut(BaseModel):
+    """What DCS shows of a certificate (ADR-0166)."""
+
+    subject: str
+    issuer: str
+    names: list[str] = Field(description="The hosts it is for")
+    sha256: str = Field(description="Its fingerprint, in hexadecimal")
+    not_before: datetime
+    not_after: datetime
+    self_signed: bool
+
+
+class DatabaseTlsOut(BaseModel):
+    """What a database's server is trusted by (ADR-0166)."""
+
+    mode: Literal["public", "ca", "pinned"] = Field(
+        description="public: the public CAs; ca: the owner's CA; pinned: the server's one certificate"
+    )
+    check_name: bool = Field(description="Whether the server's certificate must name the host")
+    certificates: list[CertificateOut] = Field(description="The owner's; none for public")
+
+
+class ServerCertificateOut(BaseModel):
+    """The certificate a database's server showed just now, unverified: for the owner to compare with their own."""
+
+    ok: bool
+    reason: str | None = Field(description="Why it could not be looked at: a reason code")
+    certificate: CertificateOut | None = None
+    pem: str | None = Field(default=None, description="What a pin sends back")
+    can_pin: bool = Field(
+        default=False,
+        description="Whether DCS can pin it: false for an expired one, and, for an engine whose driver cannot, for one "
+        "another CA signed (its CA is sent instead)",
+    )
+
+
 class DatabaseSourceOut(BaseModel):
     """What a database source reads and how it signs in (ADR-0154); never a secret, only whether DCS holds one."""
 
@@ -1030,6 +1077,7 @@ class DatabaseSourceOut(BaseModel):
     auth_type: str = Field(description="One of the connector's auth types")
     settings: dict[str, Any] = Field(description="Values of the connector's config_schema (never secrets)")
     tables: list[TableChoiceOut] = Field(description="The tables chosen; none: the source does not sync")
+    tls: DatabaseTlsOut
     credential: bool = Field(description="Whether DCS holds the source's credential")
     credential_updated_at: datetime | None = Field(
         description="When the credential was stored or last replaced"
@@ -1188,6 +1236,29 @@ class ApiSourceIn(Strict):
         return _source_name(v) or ""
 
 
+class DatabaseTlsIn(Strict):
+    """What a database's server is trusted by (ADR-0166). There is no way to ask for no TLS, or for TLS unverified."""
+
+    mode: Literal["public", "ca", "pinned"]
+    certificate: str | None = Field(
+        default=None,
+        max_length=65_536,
+        description="PEM: the CA that signs the server's certificate (ca), or the server's own (pinned)",
+    )
+    check_name: bool = Field(
+        default=True,
+        description="ca only. False: the certificate need not name the host, for a CA that signs this server alone",
+    )
+
+    @model_validator(mode="after")
+    def _fits(self) -> DatabaseTlsIn:
+        if (self.certificate is None) != (self.mode == "public"):
+            raise ValueError("a certificate goes with ca and pinned, and with them only")
+        if not self.check_name and self.mode != "ca":
+            raise ValueError("check_name goes with ca only")
+        return self
+
+
 class DatabaseSourceIn(Strict):
     """A new database source (P5-T2a, ADR-0154): a database connector this release ships, signed in as the read-only
     user its snippet makes. Its tables are chosen afterwards, from what DCS finds in it."""
@@ -1197,6 +1268,7 @@ class DatabaseSourceIn(Strict):
     name: str = Field(min_length=1, max_length=120)
     auth_type: str = Field(min_length=1, max_length=64)
     settings: dict[str, Any] = Field(default_factory=dict)
+    tls: DatabaseTlsIn | None = Field(default=None, description="None: the public CAs")
     credentials: Credentials = Field(default_factory=dict)
 
     @field_validator("name")
@@ -1646,6 +1718,10 @@ class ConnectorDatabaseOut(BaseModel):
     networks: list[Literal["direct", "ssh", "bridge"]] = Field(
         description="The ways the engine can be reached"
     )
+    addresses: list[str] = Field(
+        description="The addresses DCS connects from in the organisation's region, for the owner's firewall; none: "
+        "DCS has no fixed address there"
+    )
     snippet: ConnectorSnippetOut
 
 
@@ -1656,6 +1732,9 @@ class ConnectorOut(BaseModel):
     version: str
     auth: list[ConnectorAuthOut]
     config_schema: dict[str, Any] = Field(description="JSON Schema of the source's settings")
+    hosts: list[str] = Field(
+        description="The settings that name a host DCS signs in to: one changes only with the credential typed again"
+    )
     streams: list[ConnectorStreamOut]
     webhooks: ConnectorWebhooksOut | None = Field(
         default=None, description="The connector's webhooks (ADR-0127); null: it takes none"
@@ -1665,9 +1744,9 @@ class ConnectorOut(BaseModel):
     )
 
 
-# What a patch changes of a synced source's configuration: ``streams`` an API's only, ``tables`` a database's,
-# ``bridge`` a paired machine's.
-CONFIGURATION: Final = ("settings", "streams", "tables", "bridge", "credentials", "schedule")
+# What a patch changes of a synced source's configuration: ``streams`` an API's only, ``tables`` and ``tls`` a
+# database's, ``bridge`` a paired machine's.
+CONFIGURATION: Final = ("settings", "streams", "tables", "tls", "bridge", "credentials", "schedule")
 
 
 class SourcePatch(Strict):
@@ -1680,6 +1759,7 @@ class SourcePatch(Strict):
     tables: list[TableChoiceIn] | None = Field(
         default=None, max_length=200, description="Database sources only: every table to read, replaced"
     )
+    tls: DatabaseTlsIn | None = Field(default=None, description="Database sources only (ADR-0166)")
     bridge: BridgeSettingsIn | None = Field(
         default=None, description="Sources on a paired machine only (ADR-0164)"
     )
@@ -1695,7 +1775,7 @@ class SourcePatch(Strict):
     def _something(self) -> SourcePatch:
         if self.name is None and self.status is None and not self.configures:
             raise ValueError(
-                "send a name, a status, settings, streams, tables, bridge, credentials or a schedule"
+                "send a name, a status, settings, streams, tables, tls, bridge, credentials or a schedule"
             )
         return self
 

@@ -306,7 +306,9 @@ async def test_a_values_only_registry_opens_the_secrets_under_its_prefix_only(
     assert await scoped.get_str("body.product_name") == "DCS-PIS"
     with pytest.raises(SecretsUnavailableError):
         await scoped.secret("electricals.smtp_password")
-    assert set((await scoped._snapshot()).secrets) == {"electricals.oauth_hubspot_client_secret"}
+    opened = set((await scoped._snapshot()).secrets)  # other tests may have left more under the same prefix
+    assert "electricals.oauth_hubspot_client_secret" in opened
+    assert all(key.startswith("electricals.oauth_") for key in opened)
     loose = ConfigRegistry(
         control.state.db, control.settings, lambda: vault, values_only=True, secret_prefix="electricals_oauth"
     )

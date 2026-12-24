@@ -24,7 +24,14 @@ export function toProblem(status: number, body: unknown): Problem {
 /** First human-readable message of a problem, including field validation errors. */
 export function problemMessage(problem: Problem): string {
   if (problem.errors?.length) {
-    return problem.errors.map((e) => `${e.loc.filter((l) => l !== "body").join(".")}: ${e.msg}`).join("; ");
+    return problem.errors.map(errorText).join("; ");
   }
   return problem.detail ?? problem.title;
+}
+
+function errorText(e: NonNullable<Problem["errors"]>[number]): string {
+  if (typeof e !== "string") return `${e.loc.filter((l) => l !== "body").join(".")}: ${e.msg}`;
+  const [, pointer, words] = /^\/(\S*): (.*)$/s.exec(e) ?? []; // "/settings/host: ..." reads "settings.host: ..."
+  if (words === undefined) return e;
+  return pointer ? `${pointer.replaceAll("/", ".")}: ${words}` : words;
 }

@@ -13,6 +13,7 @@ from control_api.config.catalog import (
     SECTIONS,
     SETTINGS_BY_KEY,
     SettingValueError,
+    egress_addresses_key,
     validate,
 )
 from control_api.config.llm_models import DEFAULT_PRICES, MAPPING_MODELS, MODELS_BY_ID, PRICE_KEYS
@@ -81,8 +82,8 @@ def test_catalog_is_well_formed() -> None:
         assert d.key.startswith(f"{d.section}.")
         assert d.env_attr is None or d.env_attr in fields, d.key
         if not d.is_secret:
-            # defaults satisfy their own rules (a set's default is a tuple; it is stored as a list)
-            default = list(d.default) if d.type == "set" else d.default
+            # defaults satisfy their own rules (a list's default is a tuple; it is stored as a list)
+            default = list(d.default) if d.type in ("set", "networks") else d.default
             assert validate(d.key, d.default) == default, d.key
         if d.type in ("enum", "set"):
             assert d.choices and len(set(d.choices)) == len(d.choices), d.key
@@ -90,12 +91,16 @@ def test_catalog_is_well_formed() -> None:
         assert d.write_permission == ("platform:secrets:write" if guarded else "platform:config:write")
     oauth_apps = [d.key for d in CATALOG if d.key.startswith("electricals.oauth_")]
     assert "electricals.oauth_hubspot_client_id" in oauth_apps  # each provider's app (ADR-0122)
-    assert [d.key for d in CATALOG if d.guarded] == [
+    guarded_keys = [d.key for d in CATALOG if d.guarded and d.section != "wheels"]
+    assert guarded_keys == [
         "electricals.tool_signing_key",
         *(k for k in oauth_apps if k.endswith(("_client_id", "_app_id"))),
         "electricals.google_picker_api_key",  # which app owners pick Google files through (ADR-0148)
         "electricals.google_picker_app_id",
     ]
+    # what owners let in to their databases (ADR-0166)
+    addresses = [d.key for d in CATALOG if d.guarded and d.section == "wheels"]
+    assert addresses == [egress_addresses_key(code) for code, *_ in REGIONS]
     assert "electricals.oauth_amazon_app_id" in oauth_apps  # a page that takes the vendor's app ID (ADR-0137)
     assert all(SETTINGS_BY_KEY[k].is_secret for k in oauth_apps if k.endswith("_client_secret"))
 

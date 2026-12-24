@@ -6,9 +6,11 @@ through the egress guard, its host one the deployment names."""
 
 from __future__ import annotations
 
+import base64
 import dataclasses
 import json
 import secrets
+import socket
 import uuid
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
@@ -37,6 +39,7 @@ from acquire_worker.contracts import (
 from acquire_worker.databases import for_check, for_discovery, panel_limits, read_whole
 from acquire_worker.discovery import DiscoveryActivities
 from control_api.audit import Actor
+from control_api.certificates_testing import issue, tls_server
 from control_api.config import ConfigRegistry
 from control_api.db import Database
 from control_api.keys import build_key_service
@@ -50,14 +53,19 @@ from dcs_connector_sdk.sql.connector import Limits, Target
 from dcs_connector_sdk.sql.testing import ORDERS, T0, Lite, build, change, nearby
 from dcs_connector_sdk.state import StreamState
 from dcs_connector_sdk.types import ResolvedConfig
+from dcs_contracts.connector_spec import CREDENTIAL_HOSTS, credential_hosts
 from dcs_contracts.workflows import (
+    SERVER_CERTIFICATE_PURPOSE,
     SOURCE_DISCOVERY_PURPOSE,
     CheckSourceInput,
     CheckSourceResult,
     DiscoverSourceInput,
     DiscoverSourceResult,
     RegisterBatchInput,
+    ServerCertificateInput,
+    ServerCertificateResult,
     SyncSourceInput,
+    server_certificate_record,
     sync_workflow_id,
 )
 from dcs_vault import Sealed, Vault, build_aad
@@ -185,7 +193,11 @@ async def database_source(
         key = await s.get(TenantKey, org_id)
     tkey = VaultTenantKey(org["tenant_id"], key.kms_key_arn, bytes(key.wrapped_dek))
     aad = build_aad(org["tenant_id"], "source_auth", str(source_id))
-    plaintext = json.dumps(fields or {"key": KEY}).encode()
+    sealed_for = (
+        credential_hosts(Postgres(nearby).spec(), config["settings"]) if catalog == "postgres" else None
+    )
+    held = (fields or {"key": KEY}) | ({CREDENTIAL_HOSTS: sealed_for} if sealed_for else {})
+    plaintext = json.dumps(held).encode()
     sealed = await Vault(build_key_service(control.settings)).seal(tkey, plaintext, aad)
     async with control.state.db.platform_tx() as s:
         await s.execute(
@@ -413,7 +425,7 @@ async def test_what_a_database_holds_is_kept_sealed_for_its_tenant(
         return await opening(*args)
 
     monkeypatch.setattr(acts, "open_source", noted)
-    assert [a.__name__ for a in looks.all()] == ["discover_source"]
+    assert [a.__name__ for a in looks.all()] == ["discover_source", "server_certificate"]
     found = await env(src).run(looks.discover_source, src.look)
     assert found == DiscoverSourceResult(True, None, 6, 0)
 
@@ -443,6 +455,55 @@ async def test_what_a_database_holds_is_kept_sealed_for_its_tenant(
         broken = {"auth_type": "api_key", "settings": {}}
         await s.execute(update(Source).where(Source.id == uuid.UUID(src.id)).values(config=broken))
     assert (await env(src).run(looks.discover_source, src.look)).reason == "invalid_settings"
+
+
+@pytest.mark.integration
+async def test_a_servers_certificate_is_shown_sealed_and_then_trusted(rig: Rig, control: Any) -> None:
+    """ADR-0166, the whole way: looked at, pinned, and from then on the only one the driver accepts."""
+    _, org = await control.signup("Pinned Co", "IN")
+    acts = rig.acts(guarded=True, acquire_private_hosts=["127.0.0.1"])
+    server, another = issue("stone-01"), issue("stone-01")
+    login = {"user": "dcs_reader", "password": "pw-ReadOnly-90210"}
+
+    def greet(sock: socket.socket) -> bool:
+        sock.recv(8)
+        sock.sendall(b"S")
+        return True
+
+    async def at(port: int, tls: dict[str, Any] | None = None) -> Any:
+        config: dict[str, Any] = {
+            "auth_type": "basic",
+            "settings": {"host": "127.0.0.1", "port": port, "database": "shop"},
+        }
+        config |= {"tls": tls} if tls else {}
+        return await database_source(control, org, config, catalog="postgres", fields=login)
+
+    async def checked(src: Any) -> str | None:
+        inp = CheckSourceInput(org["id"], src.tenant, src.id)
+        result: CheckSourceResult = await env(src).run(acts.check_source, inp)
+        return result.reason
+
+    looks = DiscoveryActivities(acts)
+    with tls_server(server, greet) as port:
+        # looked at whatever the source trusts now: a certificate that was replaced is why its owner asks
+        src = await at(port, {"mode": "pinned", "certificate": another.pem})
+        inp = ServerCertificateInput(org["id"], src.tenant, src.id, "req1")
+        shown = await env(src).run(looks.server_certificate, inp)
+        assert (shown.ok, shown.reason, shown.pins_any) == (True, None, False)
+        async with control.state.db.platform_tx() as s:
+            key = await s.get(TenantKey, uuid.UUID(org["id"]))
+        aad = build_aad(src.tenant, SERVER_CERTIFICATE_PURPOSE, server_certificate_record(src.id, "req1"))
+        sealed = Sealed(base64.b64decode(shown.ciphertext), base64.b64decode(shown.nonce), aad)
+        tkey = VaultTenantKey(src.tenant, key.kms_key_arn, bytes(key.wrapped_dek))
+        assert await Vault(build_key_service(control.settings)).open(tkey, sealed) == server.der
+
+        assert await checked(src) == "tls_failed"
+        pinned = await at(port, {"mode": "pinned", "certificate": server.pem})
+        assert await checked(pinned) == "unreachable"  # TLS was made; the stand-in says no more
+    gone = await env(src).run(looks.server_certificate, inp)
+    assert gone == ServerCertificateResult(False, "unreachable")
+    refused = DiscoveryActivities(rig.acts(guarded=True))
+    assert (await env(src).run(refused.server_certificate, inp)).reason == "blocked_address"
 
 
 @pytest.mark.integration
@@ -560,3 +621,11 @@ async def test_a_postgres_database_is_checked_looked_into_and_synced_behind_the_
     )
     checked = await env(wrong).run(acts.check_source, CheckSourceInput(org["id"], wrong.tenant, wrong.id))
     assert checked == CheckSourceResult(False, "unauthorized")
+
+    # the source names another host and nobody typed the password again: it goes nowhere (ADR-0166)
+    elsewhere = config | {"settings": config["settings"] | {"host": "127.0.0.2"}}
+    async with control.state.db.platform_tx() as s:
+        await s.execute(update(Source).where(Source.id == uuid.UUID(src.id)).values(config=elsewhere))
+    away = rig.acts(guarded=True, acquire_private_hosts=[postgres["host"], "127.0.0.2"])
+    await refused_with(env(src).run(away.check_source, inp), "given for another host")
+    await refused_with(synced(rig, control, src, away), "given for another host")

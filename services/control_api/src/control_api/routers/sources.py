@@ -11,6 +11,7 @@
 - ``POST .../check``: a synced source's sign-in tried now; ``POST .../sync``: a sync now (``sources:write``);
   ``POST .../discover``: the streams its connector offers and which it reads (``sources:read``), or a database looked
   into (``sources:write``). ADR-0118, ADR-0154.
+- ``POST .../certificate``: the certificate a database's server shows now (``sources:write``, ADR-0166).
 - ``GET .../tables``, ``GET .../tables/{stream}``: what a database held when DCS last looked, and one table's columns
   (``sources:read``).
 """
@@ -32,6 +33,7 @@ from control_api.schemas import (
     PickerOut,
     RunDetailOut,
     RunOut,
+    ServerCertificateOut,
     SourceCheckOut,
     SourceDiscoverOut,
     SourceOut,
@@ -123,6 +125,15 @@ async def check_source(source_id: uuid.UUID, state: StateDep, ctx: Writer) -> So
 )
 async def discover_source(source_id: uuid.UUID, state: StateDep, ctx: Reader) -> SourceDiscoverOut:
     return await connectors.discover(state, ctx, source_id)
+
+
+@router.post(
+    "/{source_id}/certificate",
+    response_model=ServerCertificateOut,
+    summary="The certificate a database's server shows now, to compare before pinning it (ADR-0166)",
+)
+async def server_certificate(source_id: uuid.UUID, state: StateDep, ctx: Writer) -> ServerCertificateOut:
+    return await connectors.server_certificate(state, ctx, source_id)
 
 
 @router.get(

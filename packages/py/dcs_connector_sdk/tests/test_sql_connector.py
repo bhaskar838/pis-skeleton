@@ -8,6 +8,7 @@ engines' own guard tests (a real Postgres refusing a write, the statement timeou
 from __future__ import annotations
 
 import json
+import socket
 import sqlite3
 import textwrap
 from collections.abc import Iterator, Mapping, Sequence
@@ -25,10 +26,11 @@ from sqlalchemy import (
 )
 from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
 
+from control_api.certificates_testing import authority, tls_server
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.sql import connector as connector_module
 from dcs_connector_sdk.sql import discovery as discovery_module
-from dcs_connector_sdk.sql.connector import DatabaseConnector, Limits, Target
+from dcs_connector_sdk.sql.connector import DatabaseConnector, Limits, Target, Tls
 from dcs_connector_sdk.sql.discovery import Hints
 from dcs_connector_sdk.sql.testing import (
     AUDIT,
@@ -142,6 +144,60 @@ def test_a_check_refused_on_the_way_says_why(db: Path) -> None:
 
     result = Lite(refused).check(config(db))
     assert (result.ok, result.reason) == (False, "blocked_address")
+
+
+class Greeted(Lite):
+    """An engine whose server speaks TLS from the first byte."""
+
+    def before_tls(self, sock: socket.socket) -> None:
+        assert sock.getpeername()[0] == "127.0.0.1"  # the address the guard gave, whatever the host is called
+
+
+def shown(port: int, engine: type[Lite] = Greeted) -> bytes:
+    @contextmanager
+    def there(cfg: ResolvedConfig) -> Iterator[Target]:
+        yield Target("db.shop.example", "127.0.0.1", port)
+
+    return engine(there, limits=Limits(connect_timeout_s=5)).server_certificate(config(Path("x")))
+
+
+def test_a_servers_certificate_is_looked_at_without_being_trusted() -> None:
+    signed = authority().server("another.example")
+    with tls_server(signed) as port:
+        assert shown(port) == signed.der
+
+
+def test_a_server_that_shows_no_certificate_says_why() -> None:
+    def babble(sock: socket.socket) -> bool:
+        sock.sendall(b"220 welcome\r\n" * 40)
+        sock.recv(4096)  # the client leaves first
+        return False
+
+    with tls_server(authority()) as port:
+        pass
+    with pytest.raises(ConnectorError) as gone:  # nobody listens there any more
+        shown(port)
+    with tls_server(authority(), babble) as port, pytest.raises(ConnectorError) as plain:
+        shown(port)
+    assert (gone.value.reason, plain.value.reason) == ("unreachable", "tls_failed")
+    with (
+        tls_server(authority()) as port,
+        pytest.raises(NotImplementedError),
+    ):  # an engine says how TLS begins on it
+        shown(port, Lite)
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        {"check_name": False},  # anybody's server would pass
+        {"pinned_sha256": "ab" * 32},
+        {"mode": "none", "ca_file": "/run/ca.pem"},
+    ],
+)
+def test_tls_that_would_trust_too_much_cannot_be_asked_for(asked: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match="certificate"):
+        Tls(**asked)
 
 
 def test_a_session_cannot_write(db: Path) -> None:

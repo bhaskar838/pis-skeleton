@@ -240,6 +240,19 @@ def test_a_sources_settings_are_checked_against_its_config_schema() -> None:
         assert cs.settings_errors(spec, {**good, dated[0]: "tomorrow"}) == [f"/{dated[0]}: format"]
 
 
+def test_a_credential_is_for_the_hosts_its_owner_typed() -> None:
+    """The same text for the same host however it was typed, another for another; none when only the vendor's own
+    addresses are called (ADR-0166)."""
+    spec = cs.validate_spec(example())
+    assert cs.credential_hosts(spec, {"host": "db.shop.example"}) is None
+    typed = cs.ConnectorSpec(**(spec | {"hosts": ["url", "host"]}))  # type: ignore[typeddict-item]
+    given = cs.credential_hosts(typed, {"host": "db.shop.example", "port": 5432})
+    assert given == '{"host": "db.shop.example", "url": ""}'
+    assert cs.credential_hosts(typed, {"host": " DB.shop.example. ", "port": 6432}) == given
+    assert cs.credential_hosts(typed, {"host": "db.shop.example.org"}) != given
+    assert cs.credential_hosts(typed, {"host": "db.shop.example", "url": "https://x.example"}) != given
+
+
 def test_a_key_auths_fields_are_checked_without_their_values() -> None:
     spec = cs.validate_spec(example())
     auth = cs.key_auth(spec, "api_key_pair")

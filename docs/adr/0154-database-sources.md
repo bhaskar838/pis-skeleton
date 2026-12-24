@@ -33,7 +33,8 @@ both groups, stop the worker at start.
 (`blocked_address`) when any answer is private, link-local, the metadata address or otherwise special; the driver
 connects to the checked address and verifies TLS for the name. TLS may be unverified only for a host the deployment
 names in `acquire_private_hosts`, which staging and production refuse. SSH tunnels (P5-T2b) and uploaded CAs
-(P5-T2c) become other ways to give the driver its `Target`.
+(P5-T2c, ADR-0166: a CA, a pinned certificate, and a credential held to the host it was typed for) become other ways to
+give the driver its `Target`.
 
 ### 4. Looking into a database
 `DiscoverSourceWorkflow` (queue `acquire`) connects, reads schemas, tables, views, columns and keys (never a row, and

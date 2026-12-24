@@ -131,6 +131,24 @@ describe("SettingsSection", () => {
     expect(screen.getByRole("group", { name: "Parser families switched off value" })).toBeDisabled();
   });
 
+  it("edits addresses one per line", () => {
+    const addresses = setting({
+      key: "wheels.egress_addresses_ap_south_1",
+      label: "DCS's addresses: Mumbai",
+      type: "networks",
+      value: ["13.232.10.20", "13.232.10.32/28"],
+      default: [],
+      public: false,
+      write_permission: "platform:secrets:write",
+    });
+    const { unmount } = render(<SettingsSection section={{ ...SECTION, settings: [addresses] }} path="/wheels" permissions={ALL} />);
+    expect(screen.getByLabelText("DCS's addresses: Mumbai value")).toHaveValue("13.232.10.20\n13.232.10.32/28");
+    unmount();
+    const staff = new Set(["platform:config:write"]); // which addresses owners let in is a staff admin's to say
+    render(<SettingsSection section={{ ...SECTION, settings: [addresses] }} path="/wheels" permissions={staff} />);
+    expect(screen.getByLabelText("DCS's addresses: Mumbai value")).toBeDisabled();
+  });
+
   it("edits a rates table as a number per entry, one row per model", () => {
     const prices = setting({
       key: "fuel_lines.llm_prices",

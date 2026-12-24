@@ -48,7 +48,8 @@ DCS). S-09 has a line per table, with rows. Schedule, history, pause and the cre
 
 ## Consequences
 - The page says what this release cannot do yet: SSH tunnels, a certificate of the owner's own and the Bridge come in
-  Milestones B and C (P5-T2b, P5-T2c, P5-T8b), and DCS's addresses for a firewall with P5-T2c.
+  Milestones B and C (P5-T2b, P5-T2c, P5-T8b), and DCS's addresses for a firewall with P5-T2c. (P5-T2c, ADR-0166: the
+  addresses are on the page, and another host asks for the user and password again; the certificate's form is P5-T8c's.)
 - The password is on the owner's clipboard after a copy, and may stay in their database client's history. A snippet has
   to hold it; the user it makes can only read.
 - O-03 and the catalog do not offer the database yet: routing is P5-T9.

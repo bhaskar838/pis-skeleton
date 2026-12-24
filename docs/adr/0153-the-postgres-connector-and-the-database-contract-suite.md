@@ -18,7 +18,9 @@ other engines (P5-T3 on) must prove the same, so what is proved becomes a suite.
   the owner typed (`host`), so a name that resolves differently later changes nothing.
 - **TLS:** `verify-full`, with the CA the owner uploaded, else Mozilla's roots from `certifi`, never the machine's.
   Unverified TLS (`prefer`) only where the worker's target says so, inside an SSH tunnel (P5-Q8). A pinned
-  certificate is refused (`tls_failed`): libpq cannot pin one, and quietly checking less is worse than failing.
+  certificate is refused (`tls_failed`): libpq cannot pin one, and quietly checking less is worse than failing. (Since
+  ADR-0166 one that signed itself is taken, as the only root trusted, and a CA that signs one server alone may go without
+  the name.)
 - **Nothing ambient:** client certificates and Kerberos are off, and host, port, database, user, password, timeouts
   and TLS are always given.
 

@@ -134,6 +134,7 @@ CONTROL_ROUTES: dict[str, str] = {
     "POST /v1/sources/{source_id}/sync": "tenant",
     # what a database source holds (P5-T2a2, ADR-0154); with a real discovery: services/control_api/tests/
     # test_database_sources.py::test_another_organisation_sees_nothing_of_a_database
+    "POST /v1/sources/{source_id}/certificate": "tenant",
     "GET /v1/sources/{source_id}/tables": "tenant",
     "GET /v1/sources/{source_id}/tables/{stream}": "tenant",
     # webhooks (P4-T6c, ADR-0127): a source's signing secret, and the vendors' intake, which reads only the

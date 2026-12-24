@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import json
 import secrets
-from collections.abc import Iterator
+import socket
+import time
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -22,6 +24,9 @@ import pytest
 from psycopg import sql
 from sqlalchemy.exc import DBAPIError
 
+from acquire_worker.egress import database_reach
+from acquire_worker.sources import SourceTls
+from control_api.certificates_testing import Issued, authority, issue
 from dcs_connector_postgres import Postgres
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.sql import contract_test
@@ -316,6 +321,99 @@ def test_a_server_without_tls_is_refused_unless_tunnelled(shop: Shop) -> None:
 
     result = Postgres(direct).check(shop.reader)
     assert (result.ok, result.reason) == (False, "tls_failed")
+
+
+@contextmanager
+def showing(shop: Shop, container: Any, issued: Issued) -> Iterator[None]:
+    """The server speaking TLS with ``issued``, until it is as it was before."""
+    folder = f"/tmp/dcs-tls-{secrets.token_hex(4)}"  # noqa: S108 - in the test's own container
+    lines = [
+        f"mkdir -p {folder}",
+        f"printf %s '{issued.pem}' > {folder}/s.crt",
+        f"printf %s '{issued.key_pem}' > {folder}/s.key",
+        f"chown -R postgres {folder}",
+        f"chmod 600 {folder}/s.key",
+    ]
+    done = container.exec(["sh", "-c", " && ".join(lines)])
+    assert done.exit_code == 0, done.output
+    before = _tls_epoch(shop)
+    with shop.server.admin() as conn:
+        for name, value in (("ssl_cert_file", "s.crt"), ("ssl_key_file", "s.key")):
+            conn.execute(
+                sql.SQL("ALTER SYSTEM SET {} = {}").format(sql.Identifier(name), f"{folder}/{value}")
+            )
+        conn.execute("ALTER SYSTEM SET ssl = on")
+        conn.execute("SELECT pg_reload_conf()")
+    try:
+        _until(lambda: _shown(shop) == issued.der)
+        yield
+    finally:
+        with shop.server.admin() as conn:
+            for name in ("ssl", "ssl_cert_file", "ssl_key_file"):
+                conn.execute(sql.SQL("ALTER SYSTEM RESET {}").format(sql.Identifier(name)))
+            conn.execute("SELECT pg_reload_conf()")
+        _until(lambda: _tls_epoch(shop) == before)
+
+
+def _tls_epoch(shop: Shop) -> str:
+    with shop.server.admin() as conn:
+        row = conn.execute("SELECT current_setting('ssl') || current_setting('ssl_cert_file')").fetchone()
+    assert row is not None
+    return str(row[0])
+
+
+def _shown(shop: Shop) -> bytes | None:
+    try:
+        return trusting(shop, None).server_certificate(shop.reader)
+    except ConnectorError:
+        return None
+
+
+def _until(true: Callable[[], bool]) -> None:
+    for _ in range(100):
+        if true():
+            return
+        time.sleep(0.1)
+    raise AssertionError("the server did not take its new settings")
+
+
+def trusting(shop: Shop, tls: SourceTls | None, host: str = "db.shop.example") -> Postgres:
+    """The connector behind the worker's own way to a database: ``host`` resolves to the server, which the guard takes
+    for a public one."""
+
+    @contextmanager
+    def reach(cfg: ResolvedConfig) -> Iterator[Target]:
+        with database_reach({"hosts": ["host"]}, (), lambda h, p: [(0, 0, 0, "", ("93.184.216.34", p))], tls)(
+            ResolvedConfig({**cfg.settings, "host": host}, "basic", {})
+        ) as target:
+            yield replace(target, address=socket.gethostbyname(shop.server.host))
+
+    return Postgres(reach, clock=lambda: NOW, limits=Limits(connect_timeout_s=10))
+
+
+def test_a_server_is_trusted_by_what_its_owner_chose(shop: Shop, pg_container: Any) -> None:
+    ca, alone = authority(), issue("stone-01")  # as `openssl req -x509` leaves one: its name is no host's
+    signed = ca.server("db.shop.example")
+
+    def outcome(tls: SourceTls | None, host: str = "db.shop.example") -> str:
+        result = trusting(shop, tls, host).check(shop.reader)
+        return "ok" if result.ok else str(result.reason)
+
+    own, named_not = SourceTls("ca", ca.pem), SourceTls("ca", ca.pem, check_name=False)
+    with showing(shop, pg_container, signed):
+        assert outcome(own) == "ok"
+        assert outcome(None) == "tls_failed"  # no public CA signed it
+        assert outcome(SourceTls("ca", authority().pem)) == "tls_failed"  # another CA of the same name
+        assert outcome(own, host="other.example") == "tls_failed"
+        assert outcome(named_not, host="other.example") == "ok"  # a CA that signs this server alone
+        # libpq holds a server to one certificate only when that one signed itself
+        assert outcome(SourceTls("pinned", signed.pem, check_name=False)) == "tls_failed"
+    with showing(shop, pg_container, alone):
+        assert outcome(SourceTls("pinned", alone.pem, check_name=False)) == "ok"
+        assert outcome(SourceTls("ca", alone.pem)) == "tls_failed"  # it names no host
+        assert outcome(own) == "tls_failed"
+    with showing(shop, pg_container, issue("stone-01")):  # the same name, another key: not the one pinned
+        assert outcome(SourceTls("pinned", alone.pem, check_name=False)) == "tls_failed"
 
 
 def test_a_database_that_is_not_there_says_so(shop: Shop) -> None:

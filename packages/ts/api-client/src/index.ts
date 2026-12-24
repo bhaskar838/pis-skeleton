@@ -204,7 +204,8 @@ export interface Problem {
   instance?: string;
   permission?: string;
   step_up_acr?: string;
-  errors?: { loc: (string | number)[]; msg: string; type: string }[];
+  /** Where the request is wrong: FastAPI's objects, or a route's own sentences ("/settings/host: what is wrong"). */
+  errors?: ({ loc: (string | number)[]; msg: string; type: string } | string)[];
 }
 
 export interface ClientOptions {

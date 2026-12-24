@@ -1057,3 +1057,34 @@ class BrowseDriveResult:
 
 def drive_listing_record(source_id: str, request_id: str) -> str:
     return f"{source_id}.{request_id}"
+
+
+# The certificate a database's server shows (P5-T2c, ADR-0166): control-api runs ``ServerCertificateWorkflow`` on queue
+# ``acquire`` when the owner asks, to compare it with their server's own before pinning it. It names the owner's hosts,
+# so it crosses Temporal sealed, as a drive's listing does.
+SERVER_CERTIFICATE_WORKFLOW = "ServerCertificateWorkflow"
+SERVER_CERTIFICATE_PURPOSE = "server_certificate"
+
+
+@dataclass(frozen=True)
+class ServerCertificateInput:
+    org_id: str
+    tenant_id: str
+    source_id: str
+    request_id: str
+
+
+@dataclass(frozen=True)
+class ServerCertificateResult:
+    """``ok``: ``ciphertext`` and ``nonce`` (base64) hold the sealed certificate, in DER; ``pins_any`` whether the
+    engine's driver can be held to one another CA signed. Otherwise ``reason``, a connector's reason code."""
+
+    ok: bool
+    reason: str | None = None
+    ciphertext: str | None = None
+    nonce: str | None = None
+    pins_any: bool = False
+
+
+def server_certificate_record(source_id: str, request_id: str) -> str:
+    return f"{source_id}.{request_id}"

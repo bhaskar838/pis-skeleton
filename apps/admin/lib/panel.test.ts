@@ -69,6 +69,14 @@ describe("formToValue", () => {
     ]);
   });
 
+  it("reads one address per line, however they were pasted", () => {
+    expect(formToValue("networks", form({ value: " 13.232.10.20\r\n13.232.10.32/28, 13.232.10.21\n\n" }))).toEqual({
+      ok: true,
+      value: ["13.232.10.20", "13.232.10.32/28", "13.232.10.21"],
+    });
+    expect(formToValue("networks", form({ value: "" }))).toEqual({ ok: true, value: [] });
+  });
+
   it("takes the ticked choices of a set, none included", () => {
     const ticked = new FormData();
     ticked.append("value", "email");

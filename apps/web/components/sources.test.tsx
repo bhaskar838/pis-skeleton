@@ -115,6 +115,7 @@ const CONNECTOR: Connector = {
     },
   ],
   config_schema: { type: "object", properties: { start_date: { type: "string", title: "Read data from", format: "date" } } },
+  hosts: [],
   streams: [
     { name: "payments", title: "Payments", description: "Every payment attempt.", primary_key: ["id"], cursor_field: "created_at", default: true },
     { name: "settlements", title: "Settlements", primary_key: ["id"], cursor_field: null, default: false },

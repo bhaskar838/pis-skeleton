@@ -19,6 +19,7 @@ FINISH_ACTIVITY = "acquire.finish"
 STORE_CREDENTIAL_ACTIVITY = "acquire.store_credential"
 CHECK_SOURCE_ACTIVITY = "acquire.check_source"
 DISCOVER_SOURCE_ACTIVITY = "acquire.discover_source"  # what a database holds (ADR-0154)
+SERVER_CERTIFICATE_ACTIVITY = "acquire.server_certificate"  # what its server shows (ADR-0166)
 BROWSE_DRIVE_ACTIVITY = "acquire.browse_drive"  # DCS's picker lists a drive's folder (ADR-0148)
 EXCHANGE_CODE_ACTIVITY = "acquire.exchange_code"
 REFRESH_TOKEN_ACTIVITY = "acquire.refresh_token"  # noqa: S105 - names, not secrets

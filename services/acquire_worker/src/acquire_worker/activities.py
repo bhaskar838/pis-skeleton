@@ -79,6 +79,7 @@ from acquire_worker.sources import (
     WEBHOOK_CREDENTIAL,
     SourceConfig,
     SourceConfigError,
+    SourceTls,
     credential_aad,
     credential_fields,
     credential_kind,
@@ -122,7 +123,7 @@ from dcs_connector_sdk.sql.connector import DatabaseConnector, Limits, Reach
 from dcs_connector_sdk.state import StateError, StreamState
 from dcs_connector_sdk.types import ResolvedConfig
 from dcs_connector_sdk.webhooks import parse_event, verify
-from dcs_contracts.connector_spec import Signature
+from dcs_contracts.connector_spec import CREDENTIAL_HOSTS, ConnectorSpec, Signature, credential_hosts
 from dcs_contracts.manifest import ManifestError, manifest_bytes, validate_manifest
 from dcs_contracts.workflows import (
     BRIDGE_CHANNEL,
@@ -184,6 +185,7 @@ class Opened:
     cfg: ResolvedConfig = field(repr=False)
     key: Any = field(repr=False)  # the tenant's key row
     per_second: float | None = None
+    tls: SourceTls | None = None  # what a database's owner trusts its server by
 
 
 @dataclass
@@ -219,10 +221,10 @@ class SyncActivities:
     def _base_url(self, connector_id: str | None, cls: type[RestConnector]) -> str | None:
         return vendor_base_url(self.settings, connector_id, cls)
 
-    def reach_for(self, shipped: ShippedDatabase) -> Reach:
+    def reach_for(self, shipped: ShippedDatabase, tls: SourceTls | None) -> Reach:
         if self.reach is not None:
             return self.reach(shipped)
-        return database_reach(shipped.spec, self.settings.acquire_private_hosts)
+        return database_reach(shipped.spec, self.settings.acquire_private_hosts, tls=tls)
 
     async def open_source(
         self, org_id: str, tenant_id: str, source_id: str, channels: Collection[str]
@@ -242,10 +244,12 @@ class SyncActivities:
             cred = await credential_row(s, org, source_uuid, kind)
             key = await s.get(TenantKey, org)
             per_second = await rate_override(s, source.catalog_id)
-        fields = await open_fields(self.vault, tenant_id, source_id, kind, key, cred)
+        fields = given_for(
+            shipped.spec, config, await open_fields(self.vault, tenant_id, source_id, kind, key, cred)
+        )
         base_url = None if isinstance(shipped, ShippedDatabase) else self._base_url(shipped.id, shipped.cls)
         cfg = ResolvedConfig(config.settings, config.auth_type, fields, base_url)
-        return Opened(shipped, cfg, key, per_second)
+        return Opened(shipped, cfg, key, per_second, config.tls)
 
     def _limited(
         self,
@@ -274,7 +278,7 @@ class SyncActivities:
         moment, the manifest's window."""
         shipped = opened.shipped
         if isinstance(shipped, ShippedDatabase):  # it connects a table at a time, on its own
-            yield shipped.cls(self.reach_for(shipped), clock=lambda: started, limits=limits)
+            yield shipped.cls(self.reach_for(shipped, opened.tls), clock=lambda: started, limits=limits)
             return
         # A long wait for a token ends when the activity is cancelled (the stop event's ``wait``).
         session = self._limited(opened, shipped, sync.tenant_id, sync.source_id, progress.stop.wait)
@@ -348,7 +352,7 @@ class SyncActivities:
         shipped = opened.shipped
         if isinstance(shipped, ShippedDatabase):
             limits = for_check(await panel_limits(self.config))
-            database = shipped.cls(self.reach_for(shipped), limits=limits)
+            database = shipped.cls(self.reach_for(shipped, opened.tls), limits=limits)
             result = await asyncio.to_thread(database.check, opened.cfg)
             return CheckSourceResult(result.ok, result.reason)
         session = self._limited(opened, shipped, inp.tenant_id, inp.source_id)
@@ -428,6 +432,8 @@ class SyncActivities:
         if sync.inbox and not hooks:
             raise refused("the source's connector takes no webhooks")
         secret = fields.pop(WEBHOOK_SECRET_FIELD, "") if sync.inbox else ""
+        if not sync.inbox:
+            fields = given_for(shipped.spec, config, fields)
         settings = {**config.settings, FILES_SETTING: picks} if drive else config.settings
         database = isinstance(shipped, ShippedDatabase)
         base_url = None if isinstance(shipped, ShippedDatabase) else self._base_url(shipped.id, shipped.cls)
@@ -493,7 +499,7 @@ class SyncActivities:
             started  # when what the batch read was true: the run's start, or a webhook batch's oldest event
         )
         with tempfile.TemporaryDirectory(prefix="sync-", dir=self.workdir) as tmp:
-            opened = Opened(shipped, cfg, key, per_second)
+            opened = Opened(shipped, cfg, key, per_second, config.tls)
             with self._connector(opened, sync, limits, started, progress) as connector:
                 todo = [c for c in chosen if c.name not in kept]
                 work = Path(tmp)
@@ -935,6 +941,17 @@ async def open_fields(
         )
     except SourceConfigError as exc:
         raise refused(str(exc)) from None
+
+
+def given_for(spec: ConnectorSpec, config: SourceConfig, fields: dict[str, str]) -> dict[str, str]:
+    """A sign-in's fields, without the hosts they were sealed for; refused when the source now names another host than
+    its holder gave them for (ADR-0166), whoever changed it and however. An OAuth token goes where its provider's file
+    says, never to a host an owner typed."""
+    if config.auth_type == "oauth2":
+        return fields
+    if fields.pop(CREDENTIAL_HOSTS, None) != credential_hosts(spec, config.settings):
+        raise refused("the credential was given for another host")
+    return fields
 
 
 async def check_org(s: Any, org_id: str, tenant_id: str) -> None:

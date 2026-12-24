@@ -100,7 +100,7 @@ each milestone end. Tasks may split while building, never merge silently.
 | P5-T1e | `mongodb` (`_id` keyset, schema from a sample, nested documents) | `connectors/mongodb/` | |
 | P5-T1f | `bigquery` and `snowflake` (D3): cassettes, the bytes-billed cap, the generated key pair | `connectors/` | |
 | P5-T2b | SSH tunnels (D4): generated keys, the restricted `authorized_keys` line, host-key pinning, the guard on bastions | `dcs_connector_sdk/tunnel.py`, `acquire_worker/` | |
-| P5-T2c | Static egress addresses (panel, S-04); TLS choices (verified, an uploaded CA, a pinned certificate); plaintext refused outside a tunnel | `control_api/config/catalog.py`, `acquire_worker/egress.py` | |
+| P5-T2c | Static egress addresses (panel, S-04); TLS choices (verified, an uploaded CA, a pinned certificate); plaintext refused outside a tunnel. While building: a credential is held to the host it was typed for (ADR-0166 §4) | `control_api/certificates.py`, `control_api/config/catalog.py`, `acquire_worker/egress.py` | |
 | P5-T5b | `sql` adapter with the shared read-plan fixtures, checked by Python and Go | `bridge_agent/adapters/sql/`, `contracts/bridge/v1/fixtures/` | |
 | P5-T5c | `odbc` adapter (Windows without cgo, the 32-bit helper, unixODBC); the corpus' Access database read on the Windows runner | `bridge_agent/adapters/odbc/` | |
 | P5-T5d | `files` and `report_spool` adapters into the file pipeline (upload channel `bridge`) | `bridge_agent/adapters/files/`, `control_api/`, `parse_worker/` | |

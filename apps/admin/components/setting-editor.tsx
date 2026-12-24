@@ -50,6 +50,22 @@ function ValueInput({ id, setting, disabled }: { id: string; setting: Setting; d
         </fieldset>
       );
     }
+    case "networks": {
+      const addresses = Array.isArray(setting.value) ? setting.value.map(String) : [];
+      return (
+        <textarea
+          id={id}
+          name="value"
+          rows={Math.max(3, addresses.length + 1)}
+          defaultValue={addresses.join("\n")}
+          placeholder="One address per line"
+          spellCheck={false}
+          disabled={disabled}
+          aria-label={label}
+          className="min-w-64 flex-1 rounded-md border border-border bg-background p-2 font-mono text-xs disabled:opacity-50"
+        />
+      );
+    }
     case "enum":
       return (
         <Select id={id} name="value" defaultValue={String(setting.value ?? "")} disabled={disabled} aria-label={label} className="w-48">

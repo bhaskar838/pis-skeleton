@@ -29,6 +29,8 @@ from __future__ import annotations
 
 import importlib.resources
 import json
+import socket
+import ssl
 import warnings
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
@@ -86,12 +88,24 @@ class Limits:
 
 @dataclass(frozen=True)
 class Tls:
-    """How a connection is protected: ``verify`` (the system's CAs, or ``ca_file``, the CA the owner uploaded; or the
-    certificate the owner pinned by its SHA-256), or ``none``, which the worker allows only inside an SSH tunnel."""
+    """How a connection is protected (ADR-0166): ``verify`` against public CAs, or against ``ca_file``: the CA the owner
+    uploaded, or, with ``pinned_sha256``, the one certificate they pinned. ``none`` only inside an SSH tunnel.
+
+    ``check_name`` False (a pinned certificate, a CA that signs this server alone) goes with the owner's file only:
+    against public CAs it would accept anybody's server."""
 
     mode: Literal["verify", "none"] = "verify"
     ca_file: str | None = None
     pinned_sha256: str | None = None
+    check_name: bool = True
+
+    def __post_init__(self) -> None:
+        if self.ca_file is None and (self.pinned_sha256 is not None or not self.check_name):
+            raise ValueError(
+                "a pinned certificate, or a name left unchecked, needs the owner's own certificate"
+            )
+        if self.mode == "none" and self.ca_file is not None:
+            raise ValueError("a connection without TLS verifies no certificate")
 
 
 @dataclass(frozen=True)
@@ -157,6 +171,8 @@ class DatabaseConnector:
     DIALECT: ClassVar[str]  # SQLAlchemy's dialect and driver: postgresql+psycopg
     SPEC_DOC: ClassVar[Mapping[str, Any] | None] = None  # else spec.json beside the subclass's module
     SYSTEM_NAMESPACES: ClassVar[frozenset[str]] = frozenset({"information_schema"})
+    # Whether the driver can be held to a certificate another CA signed; else only to one that signed itself
+    PINS_ANY: ClassVar[bool] = False
 
     def __init__(
         self, reach: Reach, *, clock: Callable[[], datetime] = _now, limits: Limits = DEFAULT_LIMITS
@@ -207,6 +223,11 @@ class DatabaseConnector:
     def untouched(self, column: Column[Any]) -> bool:
         """A column whose values are read as the driver gives them, past the conversion SQLAlchemy has for its type."""
         return False
+
+    def before_tls(self, sock: socket.socket) -> None:
+        """What the engine's protocol says on a new connection before TLS begins on it, when ``server_certificate``
+        looks at the server's certificate; ``ConnectorError("tls_failed")`` when the server offers none."""
+        raise NotImplementedError
 
     # -- the interface -------------------------------------------------------------------------------------------
 
@@ -264,6 +285,27 @@ class DatabaseConnector:
         except SQLAlchemyError as exc:
             return CheckResult(False, self.reason_for(exc))
         return CheckResult(True)
+
+    def server_certificate(self, cfg: ResolvedConfig) -> bytes:
+        """The certificate the server shows now, unverified, in DER: what its owner compares with their server's own
+        before pinning it. Nothing is sent but the protocol's greeting: no user, no password (ADR-0166)."""
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE  # looked at, never trusted: this connection carries nothing
+        with self.reach(cfg) as target:
+            place = (target.address, target.port)
+            try:
+                with socket.create_connection(place, timeout=self.limits.connect_timeout_s) as sock:
+                    self.before_tls(sock)
+                    with context.wrap_socket(sock, server_hostname=target.host) as secured:
+                        found = secured.getpeercert(binary_form=True)
+            except ssl.SSLError:
+                raise ConnectorError("tls_failed") from None
+            except OSError:  # a timeout too
+                raise ConnectorError("unreachable") from None
+        if not found:
+            raise ConnectorError("tls_failed")
+        return found
 
     def tables(self, cfg: ResolvedConfig) -> Discovery:
         database = self.spec()["database"]

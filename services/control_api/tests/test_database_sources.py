@@ -5,6 +5,7 @@ response, log line or audit detail holds the password, and no audit detail a tab
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import re
@@ -20,6 +21,9 @@ from sqlalchemy.dialects.postgresql import insert as upsert
 from temporalio.testing import ActivityEnvironment
 
 from control_api import source_schedules as ss
+from control_api.audit import Actor
+from control_api.certificates_testing import Issued, authority, issue
+from control_api.config.catalog import egress_addresses_key
 from control_api.db import Database
 from control_api.deps import OrgContext
 from control_api.mailer import MemoryMailer
@@ -43,10 +47,13 @@ from control_api.workflows.inputs import (
 from dcs_connector_sdk.sql.catalog import to_bytes
 from dcs_connector_sdk.sql.discovery import Discovery
 from dcs_connector_sdk.types import ColumnInfo, StreamDescriptor
+from dcs_contracts.connector_spec import CREDENTIAL_HOSTS
 from dcs_contracts.workflows import (
     ACQUIRE_TASK_QUEUE,
     CHECK_SOURCE_WORKFLOW,
     DISCOVER_SOURCE_WORKFLOW,
+    SERVER_CERTIFICATE_PURPOSE,
+    SERVER_CERTIFICATE_WORKFLOW,
     SOURCE_DISCOVERY_PURPOSE,
     STORE_CREDENTIAL_WORKFLOW,
     SYNC_SOURCE_WORKFLOW,
@@ -54,9 +61,12 @@ from dcs_contracts.workflows import (
     CheckSourceResult,
     DiscoverSourceInput,
     DiscoverSourceResult,
+    ServerCertificateInput,
+    ServerCertificateResult,
     StoreCredentialInput,
     StoreCredentialResult,
     SyncSourceInput,
+    server_certificate_record,
     sync_workflow_id,
 )
 from dcs_vault import TenantKey as VaultTenantKey
@@ -153,13 +163,14 @@ class Worker:
     holds: Discovery | str = field(default_factory=lambda: HOLDS)  # or the reason it cannot be read
     slow: bool = False  # the look outlasts the request
     fields: list[dict[str, Any]] = field(default_factory=list)
+    hosts: list[str | None] = field(default_factory=list)  # those each credential came sealed for
     looks: list[DiscoverSourceInput] = field(default_factory=list)
 
     async def store(self, inp: StoreCredentialInput) -> StoreCredentialResult:
         aad = build_aad(inp.tenant_id, inp.kind, inp.source_id)
-        self.fields.append(
-            json.loads(open_box(load_private(TRANSIT_PRIVATE), TransitBox.from_text(inp.box), aad))
-        )
+        fields = json.loads(open_box(load_private(TRANSIT_PRIVATE), TransitBox.from_text(inp.box), aad))
+        self.hosts.append(fields.pop(CREDENTIAL_HOSTS, None))
+        self.fields.append(fields)
         async with self.control.state.db.platform_tx() as s:
             held = await s.scalar(
                 select(Credential.id).where(Credential.source_id == uuid.UUID(inp.source_id))
@@ -310,6 +321,7 @@ async def test_a_database_is_connected_looked_into_and_its_tables_synced(
         "auth_type": "basic",
         "settings": {"host": "db.shop.example", "database": "shop"},
         "tables": [],
+        "tls": {"mode": "public", "check_name": True, "certificates": []},
         "credential": True,
         "credential_updated_at": src["database"]["credential_updated_at"],
     }
@@ -655,6 +667,154 @@ async def test_a_database_syncs_on_its_own_schedule(
     assert fake.schedules[sync_schedule_id(org["tenant"], src["id"])].state.paused is True  # type: ignore[attr-defined]
 
 
+# ------------------------------------------------------------------------------------- what its server is trusted by
+async def test_a_server_is_trusted_by_its_owners_ca_or_its_own_certificate(
+    control: Any, org: dict[str, Any], worker: Worker, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    ca, server = authority("Stone Traders CA"), issue("stone-01")
+    src = await connected(control, org, tls={"mode": "ca", "certificate": f"a note\n{ca.pem}"})
+    tls = src["database"]["tls"]
+    assert (tls["mode"], tls["check_name"]) == ("ca", True)
+    assert [(c["subject"], c["sha256"]) for c in tls["certificates"]] == [("Stone Traders CA", ca.sha256)]
+    assert (await stored(control, src)).config["tls"] == {
+        "mode": "ca",
+        "certificate": ca.pem,  # what was read, without the note
+        "check_name": True,
+    }
+    r = await patch(control, org, src, {"tls": {"mode": "pinned", "certificate": server.pem}})
+    assert r.status_code == 200 and r.json()["database"]["tls"]["mode"] == "pinned", r.text
+    assert (await stored(control, src)).config["tls"] == {"mode": "pinned", "certificate": server.pem}
+    same = await patch(control, org, src, {"tls": {"mode": "pinned", "certificate": server.pem}})
+    assert same.status_code == 200
+    for sent, problem in (
+        ({"mode": "pinned", "certificate": server.key_pem}, "private key"),
+        ({"mode": "ca", "certificate": ca.server("db").pem}, "not a CA's certificate"),
+    ):
+        r = await patch(control, org, src, {"tls": sent})
+        assert r.status_code == 422 and problem in r.json()["errors"][0], r.text
+        assert r.json()["errors"][0].startswith("/tls/certificate: ")
+    r = await patch(control, org, src, {"tls": {"mode": "public"}})
+    assert r.json()["database"]["tls"] == {"mode": "public", "check_name": True, "certificates": []}
+    config = (await stored(control, src)).config
+    assert "tls" not in config and "settings_at" not in config  # the same database, whatever it is trusted by
+    assert [
+        d for a, d in await audit_of(control, org["id"]) if a in ("source.created", "source.updated")
+    ] == [
+        {
+            "channel": "database",
+            "connector": "stonebase",
+            "version": "1.0.0",
+            "auth_type": "basic",
+            "tls": "ca",
+            "tables": 0,
+        },
+        {"tls": "pinned"},
+        {"tls": "public"},
+    ]
+    assert "PRIVATE KEY" not in caplog.text
+
+
+async def test_the_password_is_typed_again_for_another_host(
+    control: Any, org: dict[str, Any], worker: Worker
+) -> None:
+    """Whoever may change a source may not have the password sent to a server of their own (ADR-0166)."""
+    src = await connected(control, org)
+    elsewhere = {"settings": {"host": "db.elsewhere.example", "database": "shop"}}
+    r = await patch(control, org, src, elsewhere)
+    assert r.status_code == 422 and r.json()["errors"] == [
+        "/settings/host: type the credential again too: DCS would send it to another host"
+    ]
+    assert (await stored(control, src)).config["settings"]["host"] == "db.shop.example"
+    r = await patch(
+        control, org, src, elsewhere | {"credentials": {"user": "dcs_reader", "password": "pw-another-0001"}}
+    )
+    assert r.status_code == 200 and r.json()["database"]["settings"] == elsewhere["settings"], r.text
+    assert worker.fields[-1]["password"] == "pw-another-0001"
+    assert worker.hosts == ['{"host": "db.shop.example"}', '{"host": "db.elsewhere.example"}']
+    # typed again alone, it is for the host the source has
+    r = await patch(control, org, src, {"credentials": {"user": "dcs_reader", "password": "pw-another-0002"}})
+    assert r.status_code == 200 and worker.hosts[-1] == worker.hosts[-2]
+
+
+async def test_the_certificate_a_server_shows_is_compared_before_it_is_pinned(
+    control: Any, org: dict[str, Any], worker: Worker
+) -> None:
+    src = await connected(control, org)
+    url, seen = f"/v1/sources/{src['id']}/certificate", list[ServerCertificateInput]()
+    ca, alone = authority(), issue("stone-01", "db.shop.example")
+    shows: list[tuple[Issued | str, bool]] = [
+        (alone, False),
+        (ca.server("db.shop.example"), False),
+        (ca.server("db.shop.example"), True),
+        (issue("stone-01", days=-1), True),
+        ("unreachable", False),
+    ]
+
+    async def show(inp: ServerCertificateInput) -> ServerCertificateResult:
+        seen.append(inp)
+        issued, pins_any = shows[len(seen) - 1]
+        if isinstance(issued, str):
+            return ServerCertificateResult(False, issued)
+        async with control.state.db.platform_tx() as s:
+            key = (
+                await s.execute(select(TenantKey).where(TenantKey.org_id == uuid.UUID(inp.org_id)))
+            ).scalar_one()
+        aad = build_aad(
+            inp.tenant_id,
+            SERVER_CERTIFICATE_PURPOSE,
+            server_certificate_record(inp.source_id, inp.request_id),
+        )
+        tkey = VaultTenantKey(inp.tenant_id, key.kms_key_arn, bytes(key.wrapped_dek))
+        sealed = await control.state.vault.seal(tkey, issued.der, aad)
+        text = [base64.b64encode(v).decode() for v in (sealed.ciphertext, sealed.nonce)]
+        return ServerCertificateResult(True, None, *text, pins_any)
+
+    control.state.workflows.handlers[SERVER_CERTIFICATE_WORKFLOW] = show
+    try:
+        out = (await control.client.post(url, headers=org["headers"])).json()
+        assert (out["ok"], out["can_pin"], out["pem"]) == (True, True, alone.pem)
+        assert (out["certificate"]["sha256"], out["certificate"]["names"]) == (
+            alone.sha256,
+            ["db.shop.example"],
+        )
+        pinned = await patch(control, org, src, {"tls": {"mode": "pinned", "certificate": out["pem"]}})
+        assert pinned.json()["database"]["tls"]["certificates"] == [out["certificate"]]
+        # one another CA signed is pinned only where the engine's driver can; an expired one never
+        rest = [(await control.client.post(url, headers=org["headers"])).json() for _ in range(4)]
+        assert [(r["ok"], r["reason"], r["can_pin"]) for r in rest] == [
+            (True, None, False),
+            (True, None, True),
+            (True, None, False),
+            (False, "unreachable", False),
+        ]
+        assert rest[-1]["certificate"] is None and rest[-1]["pem"] is None
+    finally:
+        control.state.workflows.handlers.pop(SERVER_CERTIFICATE_WORKFLOW)
+    assert len({inp.request_id for inp in seen}) == 5
+    r = await control.client.post(url, headers=org["headers"])  # nobody answers
+    assert r.status_code == 503 and r.json()["type"].endswith("/certificate-unavailable")
+    read = [d for a, d in await audit_of(control, org["id"]) if a == "source.certificate_read"]
+    assert read == [{"ok": True, "reason": None}] * 4 + [{"ok": False, "reason": "unreachable"}]
+
+
+async def test_the_form_names_the_addresses_to_let_in(
+    control: Any, org: dict[str, Any], worker: Worker
+) -> None:
+    actor = Actor.system("test")
+    listed = ["13.232.10.20", "13.232.10.32/28"]
+    await control.state.config.set(egress_addresses_key("ap-south-1"), listed, actor=actor)
+    await control.state.config.set(egress_addresses_key("eu-west-2"), ["18.130.10.20"], actor=actor)
+    try:
+        out = (await control.client.get("/v1/connectors/stonebase", headers=org["headers"])).json()
+        assert out["database"]["addresses"] == listed  # the organisation's own region's, and no other's
+        every = (await control.client.get("/v1/connectors", headers=org["headers"])).json()
+        assert {c["connector"]: (c["database"] or {}).get("addresses") for c in every}["stonebase"] == listed
+    finally:
+        for region in ("ap-south-1", "eu-west-2"):
+            await control.state.config.reset(egress_addresses_key(region), actor=actor)
+
+
 # ------------------------------------------------------------------------------------- who
 async def test_who_may_look_into_a_database_and_who_may_read_its_tables(
     control: Any, org: dict[str, Any], worker: Worker, monkeypatch: pytest.MonkeyPatch
@@ -671,6 +831,7 @@ async def test_who_may_look_into_a_database_and_who_may_read_its_tables(
         ("GET", "/tables", "sources:read"),
         ("GET", "/tables/day_book", "sources:read"),
         ("POST", "/discover", "sources:read"),
+        ("POST", "/certificate", "sources:write"),
         ("PATCH", "", "sources:write"),
     ):
         sent = {"tables": []} if method == "PATCH" else None
@@ -697,6 +858,8 @@ async def test_another_organisation_sees_nothing_of_a_database(
         ("GET", "/tables/salary_slips", None),
         ("PATCH", "", {"tables": [{"stream": "salary_slips"}]}),
         ("POST", "/discover", None),
+        ("POST", "/certificate", None),
+        ("PATCH", "", {"tls": {"mode": "public"}}),
         ("POST", "/check", None),
         ("POST", "/sync", None),
     ):
@@ -721,6 +884,12 @@ async def test_only_a_database_has_tables(control: Any, org: dict[str, Any], wor
         assert r.status_code == 409 and r.json()["type"].endswith("/not-a-database")
     r = await control.client.patch(url, json={"tables": []}, headers=org["headers"])
     assert r.status_code == 422 and r.json()["errors"] == ["/tables: only a database source has tables"]
+    r = await control.client.patch(url, json={"tls": {"mode": "public"}}, headers=org["headers"])
+    assert r.status_code == 422 and r.json()["errors"] == [
+        "/tls: only a database source has a server certificate to trust"
+    ]
+    r = await control.client.post(f"{url}/certificate", headers=org["headers"])
+    assert r.status_code == 409 and r.json()["type"].endswith("/not-a-database")
     src = await connected(control, org)
     await looked(control, org, src)
     url = f"/v1/sources/{src['id']}"
@@ -739,6 +908,7 @@ async def test_the_form_of_a_database_comes_with_its_snippet(
         "namespace": "schema",
         "transport": "tls",
         "networks": ["direct"],
+        "addresses": [],
         "snippet": {
             "language": "sql",
             "text": "CREATE ROLE {{user}} LOGIN PASSWORD '{{password}}';",

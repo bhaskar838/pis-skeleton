@@ -29,7 +29,7 @@ from __future__ import annotations
 import json
 import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, Literal, NotRequired, TypedDict
 
 from dcs_contracts._contract import ContractError, finish, load, schema_errors
@@ -41,6 +41,9 @@ SCHEMA_ID = "urn:dcs-pis:contract:connector_spec:v2"
 SPEC_VERSION = LATEST
 KEY_AUTH = ("api_key", "api_key_pair", "basic", "bearer_token")
 ENGINES = ("postgres", "mysql", "mariadb", "mssql", "oracle", "mongodb", "sqlite", "bigquery", "snowflake")
+CREDENTIAL_HOSTS = (
+    "@hosts"  # sealed beside a credential's fields (``credential_hosts``); no field has such a name
+)
 MAX_FIELD = 4096  # a key field's length when its spec names none (the schema's maximum)
 
 
@@ -282,6 +285,19 @@ def settings_errors(spec: ConnectorSpec, settings: Any) -> list[str]:
     validator = Draft202012Validator(dict(spec["config_schema"]), format_checker=FormatChecker())
     found = {(pointer(list(e.absolute_path)), str(e.validator)) for e in validator.iter_errors(settings)}
     return finish([f"{path}: {rule}" for path, rule in found])
+
+
+def typed_host(value: Any) -> str:
+    """A host setting as its owner typed it, written one way: spaces, case and a last dot or slash say nothing."""
+    return str(value or "").strip().rstrip("./").lower()
+
+
+def credential_hosts(spec: ConnectorSpec, settings: Mapping[str, Any]) -> str | None:
+    """The hosts a source's credential is sent to by its ``settings`` (the spec's ``hosts``), as text to compare;
+    ``None`` when the vendor's own addresses are the only ones. control-api seals it with a credential and the acquire
+    worker uses the credential for nothing else (ADR-0166)."""
+    names = spec.get("hosts", [])
+    return json.dumps({n: typed_host(settings.get(n)) for n in names}, sort_keys=True) if names else None
 
 
 def credential_errors(spec: ConnectorSpec, auth_type: str, fields: Any) -> list[str]:

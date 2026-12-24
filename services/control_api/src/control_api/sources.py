@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_api import audit, source_schedules
 from control_api.bridge import is_online
+from control_api.certificates import Certificate, from_pem
 from control_api.consent import require_consent
 from control_api.deps import OrgContext
 from control_api.models import BridgeAgent, Credential, InboundAddress, Source, SyncRun, Upload
@@ -41,7 +42,9 @@ from control_api.schemas import (
     ApiWebhookOut,
     BridgeMachineOut,
     BridgeSourceOut,
+    CertificateOut,
     DatabaseSourceOut,
+    DatabaseTlsOut,
     DrivePick,
     RunDetailOut,
     RunOut,
@@ -345,6 +348,30 @@ def choices_of(config: Mapping[str, Any] | None) -> list[TableChoiceOut]:
     ]
 
 
+def certificate_out(c: Certificate) -> CertificateOut:
+    return CertificateOut(
+        subject=c.subject,
+        issuer=c.issuer,
+        names=list(c.names),
+        sha256=c.sha256,
+        not_before=c.not_before,
+        not_after=c.not_after,
+        self_signed=c.self_signed,
+    )
+
+
+def tls_view(config: Mapping[str, Any]) -> DatabaseTlsOut:
+    tls = config.get("tls")
+    if tls is None:
+        return DatabaseTlsOut(mode="public", check_name=True, certificates=[])
+    pinned = tls["mode"] == "pinned"
+    return DatabaseTlsOut(
+        mode=tls["mode"],
+        check_name=not pinned and tls.get("check_name", True),
+        certificates=[certificate_out(c) for c in from_pem(tls["certificate"])],
+    )
+
+
 def database_view(source: Source, held: dict[uuid.UUID, datetime]) -> DatabaseSourceOut:
     config = source.config or {}
     return DatabaseSourceOut(
@@ -352,6 +379,7 @@ def database_view(source: Source, held: dict[uuid.UUID, datetime]) -> DatabaseSo
         auth_type=str(config.get("auth_type") or ""),
         settings=dict(config.get("settings") or {}),
         tables=choices_of(config),
+        tls=tls_view(config),
         credential=source.id in held,
         credential_updated_at=held.get(source.id),
     )

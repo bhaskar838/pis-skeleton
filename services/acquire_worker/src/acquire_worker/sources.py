@@ -13,11 +13,14 @@ that has none::
      "tables": [{"stream": "orders", "cursor": "updated_at", "key": []}], "settings_at": "2026-12-24T09:00:00+00:00"}
 
 ``settings_at`` (none until then) is when the owner last changed a database's settings: they may name another database,
-so what was read before that is no place to go on from.
+so what was read before that is no place to go on from. ``tls`` (none: the public CAs) is what the owner trusts the
+database's server by (ADR-0166): ``{"mode": "ca", "certificate": <PEM>, "check_name": true}`` or ``{"mode": "pinned",
+"certificate": <PEM>}``.
 
 The secret fields are one ``credential`` row: kind ``source_auth`` for keys and basic auth,
 ``oauth_token`` for OAuth (P4-T5b), sealed with the tenant's key under ``dcs:v1:<tenant>:<kind>:<source>``, its
-plaintext a JSON object of the auth type's fields. Errors name what is wrong, never a value.
+plaintext a JSON object of the auth type's fields; for a host the owner typed, with that host beside them
+(``credential_hosts``, ADR-0166). Errors name what is wrong, never a value.
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ import json
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from dcs_connector_sdk.types import StreamSelection
 from dcs_contracts.connector_spec import ConnectorSpec
@@ -48,12 +51,22 @@ class SourceConfigError(Exception):
 
 
 @dataclass(frozen=True)
+class SourceTls:
+    """What a database's owner trusts its server by, in place of the public CAs (ADR-0166)."""
+
+    mode: Literal["ca", "pinned"]
+    certificate: str  # PEM, as control-api checked and wrote it
+    check_name: bool = True
+
+
+@dataclass(frozen=True)
 class SourceConfig:
     auth_type: str
     settings: dict[str, Any]
     streams: tuple[str, ...]  # () : the spec's default streams
     tables: tuple[StreamSelection, ...] = ()  # a database source's
     settings_at: datetime | None = None  # a database's: states kept before it are another database's
+    tls: SourceTls | None = None  # a database's; None: the public CAs
 
 
 def _table(entry: Any) -> StreamSelection:
@@ -65,6 +78,18 @@ def _table(entry: Any) -> StreamSelection:
     if not isinstance(key, list) or not all(isinstance(k, str) for k in key):
         raise SourceConfigError("a table's key is not a list of columns")
     return StreamSelection(entry["stream"], cursor=cursor, key=tuple(key))
+
+
+def _tls(entry: Any) -> SourceTls | None:
+    """Never less than was asked for: anything unreadable stops the source, it is not read as the public CAs."""
+    if entry is None:
+        return None
+    if not isinstance(entry, dict) or entry.get("mode") not in ("ca", "pinned"):
+        raise SourceConfigError("the source's tls is not one DCS knows")
+    certificate, check_name = entry.get("certificate"), entry.get("check_name", True)
+    if not isinstance(certificate, str) or not certificate or not isinstance(check_name, bool):
+        raise SourceConfigError("the source's tls has no certificate")
+    return SourceTls(entry["mode"], certificate, check_name and entry["mode"] == "ca")
 
 
 def source_config(config: Mapping[str, Any]) -> SourceConfig:
@@ -85,7 +110,8 @@ def source_config(config: Mapping[str, Any]) -> SourceConfig:
     tables = tuple(_table(e) for e in entries)
     if len(set(streams)) != len(streams) or len({t.name for t in tables}) != len(tables):
         raise SourceConfigError("the source names a stream twice")
-    return SourceConfig(auth_type, settings, tuple(streams), tables, _moment(config.get("settings_at")))
+    moment, tls = _moment(config.get("settings_at")), _tls(config.get("tls"))
+    return SourceConfig(auth_type, settings, tuple(streams), tables, moment, tls)
 
 
 def _moment(value: Any) -> datetime | None:

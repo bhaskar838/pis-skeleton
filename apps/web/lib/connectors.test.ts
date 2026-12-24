@@ -11,6 +11,7 @@ import {
   credentialErrors,
   credentialValues,
   defaultStreams,
+  hostChanged,
   keyAuths,
   needsSignIn,
   oauthAuth,
@@ -37,6 +38,7 @@ const CONNECTOR: Connector = {
   connector: "razorpay",
   version: "1.0.0",
   auth: [KEYS, { type: "oauth2", provider: "razorpay" }],
+  hosts: [],
   config_schema: {
     type: "object",
     properties: { start_date: { type: "string", title: "Read data from", format: "date" } },
@@ -49,6 +51,18 @@ const CONNECTOR: Connector = {
   ],
 };
 const GOOD = { key_id: "rzp_test_ABC123def", key_secret: "s3cret" };
+
+describe("hostChanged", () => {
+  const shop = { host: "db.shop.example", port: 5432 };
+  it("sees another host, and nothing else", () => {
+    const at = (now: Record<string, unknown>) => hostChanged({ hosts: ["host"] }, shop, { ...shop, ...now });
+    expect(at({ port: 6432 })).toBe(false);
+    expect(at({ host: " DB.shop.example. " })).toBe(false);
+    expect(at({ host: "db.shop.example.org" })).toBe(true);
+    expect(at({ host: undefined })).toBe(true);
+    expect(hostChanged({ hosts: [] }, shop, { host: "elsewhere" })).toBe(false);
+  });
+});
 
 describe("the connector's form", () => {
   it("offers its key auths only, in words", () => {

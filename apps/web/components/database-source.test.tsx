@@ -32,12 +32,14 @@ const POSTGRES: Connector = {
     required: ["host", "port", "database"],
     additionalProperties: false,
   },
+  hosts: ["host"],
   streams: [],
   database: {
     engine: "postgres",
     namespace: "schema",
     transport: "tls",
     networks: ["direct"],
+    addresses: ["13.232.10.20", "13.232.10.32/28"],
     snippet: {
       language: "sql",
       text: "CREATE ROLE {{user}} LOGIN PASSWORD '{{password}}';\nGRANT USAGE ON SCHEMA {{namespace}} TO {{user}};",
@@ -90,6 +92,7 @@ function source(tables: TableChoice[] = [], extra: Partial<Source> = {}): Source
       auth_type: "basic",
       settings: { host: "db.example.com", port: 5432, database: "shop" },
       tables,
+      tls: { mode: "public", check_name: true, certificates: [] },
       credential: true,
       credential_updated_at: "2026-12-24T09:00:00Z",
     },
@@ -260,9 +263,19 @@ describe("DatabaseTables", () => {
 
 describe("ConnectDatabase", () => {
   function setup(answers: { ok: boolean; reason: string | null }[] = [{ ok: true, reason: null }]) {
-    const connect = vi.fn(async () => ({ ok: true as const, source: source() }));
+    // As the API: a source answers with the settings it was last given.
+    let kept: Record<string, unknown> = {};
+    const keep = (body: { settings?: Record<string, unknown> }, chosen: TableChoice[] = []): Source => {
+      kept = body.settings ?? kept;
+      const made = source(chosen);
+      return { ...made, database: made.database ? { ...made.database, settings: kept } : made.database };
+    };
+    const connect = vi.fn(async (body: { settings?: Record<string, unknown> }) => ({ ok: true as const, source: keep(body) }));
     const check = vi.fn(async () => ({ ok: true as const, check: answers.shift() ?? { ok: true, reason: null } }));
-    const save = vi.fn(async (_id: string, patch: { tables?: TableChoice[] }) => ({ ok: true as const, source: source(patch.tables ?? []) }));
+    const save = vi.fn(async (_id: string, patch: { settings?: Record<string, unknown>; tables?: TableChoice[] }) => ({
+      ok: true as const,
+      source: keep(patch, patch.tables),
+    }));
     const look = vi.fn(async () => ({ ok: true as const, tables: held(), looking: false }));
     const sync = vi.fn(async () => ({ ok: true as const, runId: "r1" }));
     render(
@@ -295,6 +308,26 @@ describe("ConnectDatabase", () => {
     expect(screen.getByTestId("snippet")).toHaveTextContent(password);
     fireEvent.change(screen.getByLabelText("Schema to read"), { target: { value: "sales" } });
     expect(screen.getByTestId("snippet")).toHaveTextContent('ON SCHEMA "sales"');
+  });
+
+  it("names the addresses to let in, or says there are none", async () => {
+    setup();
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const addresses = within(screen.getByRole("region", { name: "Let DCS in" }));
+    expect(addresses.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["13.232.10.20", "13.232.10.32/28"]);
+    fireEvent.click(addresses.getByRole("button", { name: "Copy the addresses" }));
+    expect(await screen.findByText("Copied")).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith("13.232.10.20\n13.232.10.32/28");
+  });
+
+  it("does not ask for a database to be opened to everyone", () => {
+    const fixed = POSTGRES.database as NonNullable<Connector["database"]>;
+    const connector = { ...POSTGRES, database: { ...fixed, addresses: [] } };
+    const none = vi.fn();
+    render(<ConnectDatabase connector={connector} connect={none} check={none} save={none} look={none} found={none} columns={none} sync={none} />);
+    expect(screen.getByText(/no fixed address in your region yet/)).toHaveTextContent("Do not open your database to the whole internet");
+    expect(screen.queryByRole("region", { name: "Let DCS in" })).not.toBeInTheDocument();
   });
 
   it("checks the form before sending anything", async () => {
@@ -333,13 +366,37 @@ describe("ConnectDatabase", () => {
     expect(sync).toHaveBeenCalledWith("d1");
   });
 
+  it("asks for the user and password again before they go to another host", async () => {
+    const { save } = setup([{ ok: false, reason: "unreachable" }, { ok: true, reason: null }]);
+    type("Host", "db.exmaple.com");
+    type("Database", "shop");
+    type("Password", "s3cret");
+    fireEvent.click(screen.getByRole("button", { name: "Connect and test" }));
+    const again = () => screen.findByRole("button", { name: "Save and test again" });
+    await again();
+    expect(screen.getByText(/Leave both empty/)).toBeInTheDocument();
+    type("Host", "db.other.example");
+    expect(screen.getByText(/This is another host/)).toBeInTheDocument();
+    fireEvent.click(await again());
+    expect(await screen.findAllByText("Required.")).toHaveLength(2);
+    expect(save).not.toHaveBeenCalled();
+    type("User", "dcs_reader");
+    type("Password", "s3cret");
+    fireEvent.click(await again());
+    expect(await screen.findByText("Signed in: DCS can read your database.")).toBeInTheDocument();
+    expect(save).toHaveBeenCalledWith("d1", {
+      settings: { host: "db.other.example", port: 5432, database: "shop" },
+      credentials: { user: "dcs_reader", password: "s3cret" },
+    });
+  });
+
   it("corrects the settings after a refusal, keeping the password DCS holds unless it is typed again", async () => {
     const { save, check, look } = setup([
       { ok: false, reason: "tls_failed" },
       { ok: false, reason: "unauthorized" },
       { ok: true, reason: null },
     ]);
-    type("Host", "10.0.0.5.example.com");
+    type("Host", "db.example.com");
     type("Database", "shop");
     type("Password", "s3cret");
     fireEvent.click(screen.getByRole("button", { name: "Connect and test" }));
@@ -347,10 +404,10 @@ describe("ConnectDatabase", () => {
     expect(look).not.toHaveBeenCalled();
     const again = () => screen.findByRole("button", { name: "Save and test again" }); // "Saving…" until then
     await again();
-    type("Host", "db.example.com");
+    type("Port", "6432");
     fireEvent.click(await again());
     expect(await screen.findByText("The database refused the sign-in")).toBeInTheDocument();
-    expect(save).toHaveBeenLastCalledWith("d1", { settings: { host: "db.example.com", port: 5432, database: "shop" } });
+    expect(save).toHaveBeenLastCalledWith("d1", { settings: { host: "db.example.com", port: 6432, database: "shop" } });
     await again();
     type("Password", "n3w");
     fireEvent.click(await again());
@@ -359,7 +416,7 @@ describe("ConnectDatabase", () => {
     fireEvent.click(await again());
     expect(await screen.findByText("Signed in: DCS can read your database.")).toBeInTheDocument();
     expect(save).toHaveBeenLastCalledWith("d1", {
-      settings: { host: "db.example.com", port: 5432, database: "shop" },
+      settings: { host: "db.example.com", port: 6432, database: "shop" },
       credentials: { user: "dcs_reader", password: "n3w" },
     });
     expect(check).toHaveBeenCalledTimes(3);
@@ -389,15 +446,39 @@ describe("a database source's controls", () => {
   it("saves its settings and says what follows, and replaces its password", async () => {
     const save = vi.fn(async () => ({ ok: true as const, source: source() }));
     render(<ConnectionSettings source={source()} connector={POSTGRES} canWrite save={save} />);
-    fireEvent.change(screen.getByLabelText(/^Host/), { target: { value: "new.example.com" } });
+    fireEvent.change(screen.getByLabelText(/^Database/), { target: { value: "shop_2027" } });
     fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
     expect(await screen.findByText(/find its tables again/)).toBeInTheDocument();
-    expect(save).toHaveBeenCalledWith("d1", { settings: { host: "new.example.com", port: 5432, database: "shop" } });
+    expect(save).toHaveBeenCalledWith("d1", { settings: { host: "db.example.com", port: 5432, database: "shop_2027" } });
     fireEvent.change(screen.getByLabelText("User"), { target: { value: "dcs_reader" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "n3w" } });
     const button = screen.getByRole("button", { name: "Save credential" });
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     await waitFor(() => expect(save).toHaveBeenLastCalledWith("d1", { credentials: { user: "dcs_reader", password: "n3w" } }));
+  });
+
+  it("moves to another host only with the user and password typed again", async () => {
+    const save = vi.fn(async () => ({ ok: true as const, source: source() }));
+    render(<ConnectionSettings source={source()} connector={POSTGRES} canWrite save={save} />);
+    expect(screen.getByText("Replace the credential")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/^Host/), { target: { value: "new.example.com" } });
+    expect(screen.getByText(/This is another host/)).toBeInTheDocument();
+    expect(screen.queryByText("Replace the credential")).not.toBeInTheDocument(); // one place to type it
+    const button = screen.getByRole("button", { name: "Save settings" });
+    fireEvent.click(button);
+    expect(await screen.findAllByText("Required.")).toHaveLength(2);
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("User"), { target: { value: "dcs_reader" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "n3w" } });
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith("d1", {
+        settings: { host: "new.example.com", port: 5432, database: "shop" },
+        credentials: { user: "dcs_reader", password: "n3w" },
+      }),
+    );
+    await waitFor(() => expect(screen.getByText("Replace the credential")).toBeInTheDocument()); // the host is saved
+    expect(document.body.innerHTML).not.toContain("n3w");
   });
 });

@@ -10,6 +10,7 @@ for Floor 2, Engine bay for Floor 3, Trims & options for pricing).
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -17,9 +18,10 @@ from email.utils import parseaddr
 from typing import Any, Final, Literal
 
 from control_api.config.llm_models import DEFAULT_MAPPING_MODEL, DEFAULT_PRICES, MAPPING_MODELS, PRICE_KEYS
+from control_api.world import REGIONS
 
 SettingType = Literal[
-    "string", "int", "bool", "enum", "set", "email", "url", "domain", "money", "rates", "secret"
+    "string", "int", "bool", "enum", "set", "email", "url", "domain", "money", "rates", "networks", "secret"
 ]
 Section = Literal[
     "chassis", "body", "electricals", "trims", "wheels", "fuel_lines", "engine_bay", "switchgear", "locks"
@@ -53,6 +55,8 @@ _DOMAIN = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z
 _MAX_MONEY = Decimal("1000000000")
 _MAX_RATE = Decimal("1000000")
 _RATE_STEP = Decimal("0.000001")
+_MAX_NETWORKS = 20
+_WIDEST = {4: 24, 6: 64}  # an owner opens their firewall to these: never a whole provider's range
 
 
 class SettingValueError(ValueError):
@@ -204,6 +208,29 @@ class SettingDef:
             out[key] = f"{dec.normalize():f}"
         return out
 
+    def _check_networks(self, value: Any) -> list[str]:
+        """Public IP addresses, or small ranges of them (ADR-0166), each once, in the order given."""
+        if not isinstance(value, list | tuple) or not all(isinstance(v, str) for v in value):
+            raise SettingValueError("must be a list of addresses")
+        out: list[str] = []
+        for i, text in enumerate((v.strip() for v in value), start=1):
+            try:
+                network = ipaddress.ip_network(text)
+            except ValueError:
+                raise SettingValueError(
+                    f"line {i}: not an IP address, nor a range such as 13.232.10.16/28"
+                ) from None
+            if not network.is_global or network.is_multicast:
+                raise SettingValueError(f"line {i}: not a public address")
+            if network.prefixlen < _WIDEST[network.version]:
+                raise SettingValueError(f"line {i}: a range of at most /{_WIDEST[network.version]}")
+            written = str(network.network_address) if network.num_addresses == 1 else str(network)
+            if written not in out:
+                out.append(written)
+        if len(out) > _MAX_NETWORKS:
+            raise SettingValueError(f"at most {_MAX_NETWORKS} addresses")
+        return out
+
     def _check_secret(self, value: Any) -> str:
         if not isinstance(value, str) or not value or len(value) > 4096:
             raise SettingValueError("must be 1-4096 characters")
@@ -290,6 +317,32 @@ def oauth_apps() -> list[SettingDef]:
                 )
             )
     return settings
+
+
+def egress_addresses_key(region: str) -> str:
+    return f"wheels.egress_addresses_{region.replace('-', '_')}"
+
+
+def egress_addresses() -> list[SettingDef]:
+    """Wheels: the addresses DCS connects from, per region (ADR-0166), for an owner's firewall. An address listed here
+    is let in to clients' databases, so it is a staff admin's to list, as a secret is."""
+    return [
+        SettingDef(
+            egress_addresses_key(code),
+            "wheels",
+            f"DCS's addresses: {name}",
+            f"The fixed public addresses DCS's workers in {name} ({code}) connect from, one per line: the region's NAT "
+            "gateways' Elastic IPs. S-04 asks owners to let exactly these in, so list one only while it is DCS's. "
+            "Empty: S-04 says DCS has no fixed address there, and that a database must not be opened to everyone for "
+            "it.",
+            "networks",
+            (),
+            optional=True,
+            used_from="P5",
+            guarded=True,
+        )
+        for code, name, _status, _sort in REGIONS
+    ]
 
 
 GOOGLE_PICKER_API_KEY = "electricals.google_picker_api_key"
@@ -957,6 +1010,7 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         max=16_384,
         used_from="P5",
     ),
+    *egress_addresses(),
     # ---- OAuth tokens (P4-T5c, plan D5, ADR-0123)
     SettingDef(
         "wheels.token_refresh_minutes",

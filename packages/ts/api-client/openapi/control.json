@@ -2282,6 +2282,57 @@
         "title": "CategoryCount",
         "type": "object"
       },
+      "CertificateOut": {
+        "description": "What DCS shows of a certificate (ADR-0166).",
+        "properties": {
+          "issuer": {
+            "title": "Issuer",
+            "type": "string"
+          },
+          "names": {
+            "description": "The hosts it is for",
+            "items": {
+              "type": "string"
+            },
+            "title": "Names",
+            "type": "array"
+          },
+          "not_after": {
+            "format": "date-time",
+            "title": "Not After",
+            "type": "string"
+          },
+          "not_before": {
+            "format": "date-time",
+            "title": "Not Before",
+            "type": "string"
+          },
+          "self_signed": {
+            "title": "Self Signed",
+            "type": "boolean"
+          },
+          "sha256": {
+            "description": "Its fingerprint, in hexadecimal",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "issuer",
+          "names",
+          "sha256",
+          "not_before",
+          "not_after",
+          "self_signed"
+        ],
+        "title": "CertificateOut",
+        "type": "object"
+      },
       "ConfigOut": {
         "properties": {
           "deployment": {
@@ -2443,6 +2494,14 @@
       "ConnectorDatabaseOut": {
         "description": "What a database connector says beyond its form (Connector Spec v2, ADR-0152).",
         "properties": {
+          "addresses": {
+            "description": "The addresses DCS connects from in the organisation's region, for the owner's firewall; none: DCS has no fixed address there",
+            "items": {
+              "type": "string"
+            },
+            "title": "Addresses",
+            "type": "array"
+          },
           "engine": {
             "title": "Engine",
             "type": "string"
@@ -2488,6 +2547,7 @@
           "namespace",
           "transport",
           "networks",
+          "addresses",
           "snippet"
         ],
         "title": "ConnectorDatabaseOut",
@@ -2581,6 +2641,14 @@
             ],
             "description": "A database connector's own block (ADR-0152); null: an API's connector"
           },
+          "hosts": {
+            "description": "The settings that name a host DCS signs in to: one changes only with the credential typed again",
+            "items": {
+              "type": "string"
+            },
+            "title": "Hosts",
+            "type": "array"
+          },
           "streams": {
             "items": {
               "$ref": "#/components/schemas/ConnectorStreamOut"
@@ -2609,6 +2677,7 @@
           "version",
           "auth",
           "config_schema",
+          "hosts",
           "streams"
         ],
         "title": "ConnectorOut",
@@ -3127,6 +3196,17 @@
             "additionalProperties": true,
             "title": "Settings",
             "type": "object"
+          },
+          "tls": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatabaseTlsIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None: the public CAs"
           }
         },
         "required": [
@@ -3182,6 +3262,9 @@
             },
             "title": "Tables",
             "type": "array"
+          },
+          "tls": {
+            "$ref": "#/components/schemas/DatabaseTlsOut"
           }
         },
         "required": [
@@ -3189,10 +3272,85 @@
           "auth_type",
           "settings",
           "tables",
+          "tls",
           "credential",
           "credential_updated_at"
         ],
         "title": "DatabaseSourceOut",
+        "type": "object"
+      },
+      "DatabaseTlsIn": {
+        "additionalProperties": false,
+        "description": "What a database's server is trusted by (ADR-0166). There is no way to ask for no TLS, or for TLS unverified.",
+        "properties": {
+          "certificate": {
+            "anyOf": [
+              {
+                "maxLength": 65536,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PEM: the CA that signs the server's certificate (ca), or the server's own (pinned)",
+            "title": "Certificate"
+          },
+          "check_name": {
+            "default": true,
+            "description": "ca only. False: the certificate need not name the host, for a CA that signs this server alone",
+            "title": "Check Name",
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "public",
+              "ca",
+              "pinned"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "DatabaseTlsIn",
+        "type": "object"
+      },
+      "DatabaseTlsOut": {
+        "description": "What a database's server is trusted by (ADR-0166).",
+        "properties": {
+          "certificates": {
+            "description": "The owner's; none for public",
+            "items": {
+              "$ref": "#/components/schemas/CertificateOut"
+            },
+            "title": "Certificates",
+            "type": "array"
+          },
+          "check_name": {
+            "description": "Whether the server's certificate must name the host",
+            "title": "Check Name",
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "public: the public CAs; ca: the owner's CA; pinned: the server's one certificate",
+            "enum": [
+              "public",
+              "ca",
+              "pinned"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "check_name",
+          "certificates"
+        ],
+        "title": "DatabaseTlsOut",
         "type": "object"
       },
       "DecisionIn": {
@@ -7808,6 +7966,61 @@
         "title": "SecuritySummary",
         "type": "object"
       },
+      "ServerCertificateOut": {
+        "description": "The certificate a database's server showed just now, unverified: for the owner to compare with their own.",
+        "properties": {
+          "can_pin": {
+            "default": false,
+            "description": "Whether DCS can pin it: false for an expired one, and, for an engine whose driver cannot, for one another CA signed (its CA is sent instead)",
+            "title": "Can Pin",
+            "type": "boolean"
+          },
+          "certificate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CertificateOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "pem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What a pin sends back",
+            "title": "Pem"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it could not be looked at: a reason code",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "ok",
+          "reason"
+        ],
+        "title": "ServerCertificateOut",
+        "type": "object"
+      },
       "SettingHistoryOut": {
         "properties": {
           "action": {
@@ -7931,6 +8144,7 @@
               "domain",
               "money",
               "rates",
+              "networks",
               "secret"
             ],
             "title": "Type",
@@ -8560,6 +8774,17 @@
             ],
             "description": "Database sources only: every table to read, replaced",
             "title": "Tables"
+          },
+          "tls": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatabaseTlsIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Database sources only (ADR-0166)"
           }
         },
         "title": "SourcePatch",
@@ -22130,6 +22355,121 @@
           }
         },
         "summary": "Rename, pause or resume a source; a synced source's settings, streams or tables",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/v1/sources/{source_id}/certificate": {
+      "post": {
+        "operationId": "server_certificate_v1_sources__source_id__certificate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Source Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerCertificateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "The certificate a database's server shows now, to compare before pinning it (ADR-0166)",
         "tags": [
           "sources"
         ]

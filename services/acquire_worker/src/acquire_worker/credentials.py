@@ -5,8 +5,9 @@ worker's transit key (``dcs_vault.transit``) and runs ``StoreCredentialWorkflow`
 private half, which only this service holds, for the purpose the worker computes itself
 (``dcs:v1:<tenant>:<kind>:<source>``, so a box sealed for another source never opens); the fields are checked against
 the connector's spec again (a webhook secret, ADR-0127: its one field, for a connector that takes webhooks); and they
-are sealed with the tenant's key into the source's one credential of that kind,
-replacing an earlier one. Refusals are ``SyncRefused`` with words that name no value; nothing here logs a field.
+are sealed with the tenant's key into the source's one credential of that kind, replacing an earlier one. A sign-in for
+a host the owner typed keeps that host beside its fields (``credential_hosts``, ADR-0166). Refusals are ``SyncRefused``
+with words that name no value; nothing here logs a field.
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ from control_api.db import Database
 from control_api.models import Credential, TenantKey
 from control_api.settings import ControlSettings
 from dcs_common import context
-from dcs_contracts.connector_spec import credential_errors
+from dcs_contracts.connector_spec import CREDENTIAL_HOSTS, credential_errors
 from dcs_contracts.workflows import READ_CHANNELS, StoreCredentialInput, StoreCredentialResult
 from dcs_vault import TenantKey as VaultTenantKey
 from dcs_vault import Vault, VaultIntegrityError
@@ -103,6 +104,9 @@ class CredentialActivities:
             raise refused("the secret was not sealed to this worker for this source") from None
         except SourceConfigError as exc:
             raise refused(str(exc)) from None
+        hosts = None if webhook else fields.pop(CREDENTIAL_HOSTS, None)
+        if not webhook and (hosts is None) == bool(shipped.spec.get("hosts")):
+            raise refused("the credential does not say which host it is for")
         errors = (
             webhook_secret_errors(fields)
             if webhook
@@ -111,7 +115,8 @@ class CredentialActivities:
         if errors:  # control-api checked them; a box that disagrees is not stored
             raise refused("the fields do not fit the auth type: " + "; ".join(errors))
         tkey = VaultTenantKey(inp.tenant_id, key.kms_key_arn, bytes(key.wrapped_dek))
-        sealed = await self.vault.seal(tkey, json.dumps(fields, sort_keys=True).encode(), aad)
+        kept = fields if hosts is None else {**fields, CREDENTIAL_HOSTS: hosts}
+        sealed = await self.vault.seal(tkey, json.dumps(kept, sort_keys=True).encode(), aad)
 
         async with self.db.org_tx(org_id, None) as s:
             earlier = await s.scalar(

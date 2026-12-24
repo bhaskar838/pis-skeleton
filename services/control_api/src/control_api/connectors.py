@@ -21,10 +21,14 @@ both.
   one, as ``needs_reauth``: it syncs once its sign-in stored tokens (``GET /v1/oauth/{provider}/start``).
   **Changing** a credential stores it first, so a change that fails changes nothing; a stored credential lets a
   ``needs_reauth`` source run again. The auth type stays as connected: another way of signing in is a new source.
+- **Where a credential goes** (ADR-0166): a setting that names the host DCS signs in to (the spec's ``hosts``) changes
+  only with the credential typed again, so the one DCS holds is never sent to a host its holder did not give it for;
+  the hosts are sealed with it, and the acquire worker checks them at every use. A
+  database's server is trusted by the public CAs, the owner's CA or the server's pinned certificate (``tls``).
 - **Audit**: ``source.created`` (connector, version, auth type, how many streams), ``source.updated`` (what changed,
   never the name or a value), ``source.credential_stored`` (kind, how many fields, whether it replaced one),
-  ``source.discovered`` (how many tables a look into a database found) and ``source.deleted`` when a source is
-  withdrawn.
+  ``source.discovered`` (how many tables a look into a database found), ``source.certificate_read`` and
+  ``source.deleted`` when a source is withdrawn.
 """
 
 from __future__ import annotations
@@ -43,9 +47,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_api import audit, bridge_sources, databases, source_schedules
 from control_api.bridge import unreadable
+from control_api.certificates import CertificateError, as_pem, trusted
+from control_api.config.catalog import SETTINGS_BY_KEY, egress_addresses_key
 from control_api.consent import require_consent
 from control_api.deps import OrgContext
-from control_api.models import ConnectorVersion, Credential, Source, SourceDiscovery, SyncRun
+from control_api.models import ConnectorVersion, Credential, Org, Source, SourceDiscovery, SyncRun
 from control_api.schemas import (
     CONFIGURATION,
     ApiSourceIn,
@@ -57,10 +63,13 @@ from control_api.schemas import (
     ConnectorSnippetOut,
     ConnectorStreamOut,
     ConnectorWebhooksOut,
+    DatabaseSourceIn,
+    DatabaseTlsIn,
     DiscoveredStreamOut,
     DriveFilesIn,
     NewSource,
     RunOut,
+    ServerCertificateOut,
     SourceCheckOut,
     SourceDiscoverOut,
     SourceOut,
@@ -84,12 +93,15 @@ from dcs_common.ids import workflow_id
 from dcs_common.problem import ProblemError, forbidden, not_found
 from dcs_connector_sdk.drive import DRIVE_CONNECTORS, picks_of
 from dcs_contracts.connector_spec import (
+    CREDENTIAL_HOSTS,
     ConnectorSpec,
     credential_errors,
+    credential_hosts,
     is_database,
     key_auth,
     oauth_auth,
     settings_errors,
+    typed_host,
 )
 from dcs_contracts.workflows import (
     ACQUIRE_TASK_QUEUE,
@@ -182,6 +194,31 @@ def config_problems(
     return problems
 
 
+def tls_config(tls: DatabaseTlsIn | None) -> dict[str, Any] | None:
+    """The source's ``config.tls`` (ADR-0166); None: the public CAs. 422 when the certificate cannot be trusted by."""
+    if tls is None or tls.mode == "public":
+        return None
+    try:
+        found = trusted(tls.mode, tls.certificate or "", check_name=tls.check_name)
+    except CertificateError as exc:
+        raise invalid([f"/tls/certificate: {exc}"]) from None
+    kept: dict[str, Any] = {
+        "mode": tls.mode,
+        "certificate": as_pem(found),
+    }  # as read: nothing pasted beside it
+    return kept if tls.mode == "pinned" else kept | {"check_name": tls.check_name}
+
+
+def sent_elsewhere(spec: ConnectorSpec, before: Mapping[str, Any], after: Mapping[str, Any]) -> list[str]:
+    """The settings that name the host DCS signs in to, when they change without the credential (ADR-0166 §4): the one
+    DCS holds is never sent to a host its holder did not give it for."""
+    return [
+        f"/settings/{name}: type the credential again too: DCS would send it to another host"
+        for name in spec.get("hosts", [])
+        if typed_host(before.get(name)) != typed_host(after.get(name))
+    ]
+
+
 def credential_problems(spec: ConnectorSpec, auth_type: str, fields: dict[str, Any]) -> list[str]:
     if auth_type == "oauth2" and oauth_auth(spec) is not None:
         return ["/credentials: an OAuth source signs in at the vendor, never with fields"] if fields else []
@@ -196,11 +233,14 @@ async def store_credential(
     source_id: uuid.UUID,
     fields: dict[str, Any],
     kind: str = SOURCE_AUTH_KIND,
+    hosts: str | None = None,
 ) -> StoreCredentialResult:
-    """Seal ``fields`` to the acquire worker and wait for it to store them as the source's credential of ``kind``."""
+    """Seal ``fields`` to the acquire worker and wait for it to store them as the source's credential of ``kind``, for
+    the ``hosts`` its holder gave them for (``credential_hosts``) and no other."""
     recipient = transit_recipient(state.settings)
     aad = build_aad(ctx.tenant_id, kind, str(source_id))
-    box = seal_to(recipient, json.dumps(fields, sort_keys=True, ensure_ascii=False).encode(), aad)
+    sealed = fields if hosts is None else {**fields, CREDENTIAL_HOSTS: hosts}
+    box = seal_to(recipient, json.dumps(sealed, sort_keys=True, ensure_ascii=False).encode(), aad)
     inp = StoreCredentialInput(str(ctx.org_id), ctx.tenant_id, str(source_id), kind, box.to_text())
     try:
         result = await state.workflows.execute(
@@ -279,6 +319,9 @@ async def create(state: AppState, ctx: OrgContext, body: NewSource) -> SourceOut
             problems += credential_problems(spec, body.auth_type, body.credentials)
             if problems:
                 raise invalid(problems)
+            tls = tls_config(body.tls) if isinstance(body, DatabaseSourceIn) else None
+            if tls is not None:
+                chosen["tls"] = tls
             source = Source(
                 org_id=ctx.org_id,
                 catalog_id=body.connector,
@@ -303,7 +346,8 @@ async def create(state: AppState, ctx: OrgContext, body: NewSource) -> SourceOut
                     "connector": body.connector,
                     "version": version.version,
                     "auth_type": body.auth_type,
-                    **{k: len(v) for k, v in chosen.items()},
+                    **({"tls": tls["mode"]} if tls is not None else {}),
+                    **{k: len(v) for k, v in chosen.items() if k != "tls"},
                 },
             )
             source_id = source.id
@@ -322,7 +366,8 @@ async def create(state: AppState, ctx: OrgContext, body: NewSource) -> SourceOut
         await source_schedules.ask(state.workflows, (ctx.org_id, ctx.tenant_id))  # its schedule (ADR-0125)
         return out
     try:
-        result = await store_credential(state, ctx, source_id, body.credentials)
+        hosts = credential_hosts(spec, body.settings)
+        result = await store_credential(state, ctx, source_id, body.credentials, hosts=hosts)
     except ProblemError:
         await _withdraw(state, ctx, source_id)
         raise
@@ -382,6 +427,7 @@ HAVE: Final[Mapping[str, tuple[tuple[str, ...], str]]] = {
     "settings": (READ_CHANNELS, "only an API or a database source has settings"),
     "streams": (("api",), "only an API source has streams"),
     "tables": (("database",), "only a database source has tables"),
+    "tls": (("database",), "only a database source has a server certificate to trust"),
     "bridge": ((BRIDGE_CHANNEL,), "only a source on a paired computer has one"),
     "credentials": (READ_CHANNELS, "only an API or a database source has credentials"),
     "schedule": (SYNCED_CHANNELS, "only a source that syncs has a schedule"),
@@ -395,22 +441,25 @@ def _misplaced(channel: str, body: SourcePatch) -> list[str]:
 
 
 async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body: SourcePatch) -> SourceOut:
-    """A patch that changes a synced source's settings, streams or tables, schedule or credential (and perhaps its
-    name and status). Settings of a database that change may name another database: what DCS found in it is forgotten,
-    and the next sync reads every table whole (``databases.SETTINGS_AT``). So they do not change under a sync; nor
-    does the machine that reads a Tally company."""
+    """A patch that changes a synced source's settings, streams or tables, what its server is trusted by, schedule or
+    credential (and perhaps its name and status). A host that changes needs the credential typed again. Settings of a
+    database that change may name another database: what DCS found in it is forgotten, and the next sync reads every
+    table whole (``databases.SETTINGS_AT``). So they do not change under a sync; nor does the machine that reads a
+    Tally company."""
     if body.credentials is not None:
         _active(ctx)
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
         source = await _source(session, ctx, source_id)
         if misplaced := _misplaced(source.channel, body):
             raise invalid(misplaced)
+        tls = tls_config(body.tls)
         if source.status not in EDITABLE and not (source.status in MENDABLE and body.credentials is not None):
             raise _not_editable()
+        hosts: str | None = None  # those a credential typed now is for
         if source.channel == BRIDGE_CHANNEL:
             problems = await bridge_sources.change_problems(session, ctx, body.bridge)
         else:
-            problems = await _connector_problems(session, source, body)
+            problems, hosts = await _connector_problems(session, source, body)
         policy = await source_schedules.policy_of(state.config)
         if (
             body.schedule is not None
@@ -438,7 +487,7 @@ async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body
     stored = None
     schedule: dict[str, Any] | None = None  # the schedule's change, when it changed
     if body.credentials is not None:  # first: a credential that is not stored changes nothing
-        stored = await store_credential(state, ctx, source_id, body.credentials)
+        stored = await store_credential(state, ctx, source_id, body.credentials, hosts=hosts)
         async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:  # on record whatever the rest meets
             await _audit_stored(session, ctx, source_id, stored)
     try:
@@ -481,6 +530,11 @@ async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body
                     raise _running(busy)
                 changes["bridge"] = {"agent_id": there["agent_id"]}
                 config = there
+            if body.tls is not None and tls != config.get("tls"):
+                changes["tls"] = tls["mode"] if tls is not None else "public"
+                config.pop("tls", None)
+                if tls is not None:
+                    config["tls"] = tls
             if tables is not None and tables != config.get("tables"):
                 changes["tables"] = len(tables)
                 config["tables"] = tables
@@ -525,8 +579,10 @@ async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body
     return out
 
 
-async def _connector_problems(session: AsyncSession, source: Source, body: SourcePatch) -> list[str]:
-    """What does not fit the source's connector, once the patch is applied."""
+async def _connector_problems(
+    session: AsyncSession, source: Source, body: SourcePatch
+) -> tuple[list[str], str | None]:
+    """What does not fit the source's connector, once the patch is applied; and the hosts its credential is for."""
     version = await released(session, source.catalog_id or "")
     if version is None:
         raise _not_shipped()
@@ -537,7 +593,9 @@ async def _connector_problems(session: AsyncSession, source: Source, body: Sourc
     problems = config_problems(spec, auth_type, settings, streams)
     if body.credentials is not None:
         problems += credential_problems(spec, auth_type, body.credentials)
-    return problems
+    elif body.settings is not None and auth_type != "oauth2":
+        problems += sent_elsewhere(spec, source.config.get("settings") or {}, settings)
+    return problems, credential_hosts(spec, settings)
 
 
 async def set_files(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body: DriveFilesIn) -> SourceOut:
@@ -667,6 +725,29 @@ async def check(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> Sourc
             details={"ok": result.ok, "reason": result.reason},
         )
     return SourceCheckOut(ok=result.ok, reason=result.reason)
+
+
+async def server_certificate(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> ServerCertificateOut:
+    """The certificate a database's server shows now (ADR-0166), audited by outcome."""
+    _active(ctx)
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        source = await _source(session, ctx, source_id)
+        if source.channel != "database":
+            raise ProblemError(409, slug="not-a-database", detail="Only a database's server shows one.")
+        if not await _holds_credential(session, ctx, source_id):
+            raise _no_credential()
+    shown = await databases.server_certificate(state, ctx, source_id)
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        await audit.emit(
+            session,
+            actor=ctx.actor,
+            action="source.certificate_read",
+            org_id=ctx.org_id,
+            target_type="source",
+            target_id=str(source_id),
+            details={"ok": shown.ok, "reason": shown.reason},
+        )
+    return shown
 
 
 def _stream(s: dict[str, Any]) -> dict[str, Any]:
@@ -880,8 +961,11 @@ async def _end_run(state: AppState, ctx: OrgContext, run_id: uuid.UUID, status: 
 
 
 # ------------------------------------------------------------------------------------------ connectors (S-03)
-def connector_out(version: ConnectorVersion, awaiting: frozenset[str] = frozenset()) -> ConnectorOut:
-    """``awaiting``: the OAuth providers whose vendor has not approved DCS's app here yet (ADR-0137)."""
+def connector_out(
+    version: ConnectorVersion, awaiting: frozenset[str] = frozenset(), addresses: Sequence[str] = ()
+) -> ConnectorOut:
+    """``awaiting``: the OAuth providers whose vendor has not approved DCS's app here yet (ADR-0137); ``addresses``:
+    where DCS connects from in the organisation's region (ADR-0166)."""
     spec = version.spec
     auth = [
         ConnectorAuthOut(
@@ -908,6 +992,7 @@ def connector_out(version: ConnectorVersion, awaiting: frozenset[str] = frozense
         version=version.version,
         auth=auth,
         config_schema=dict(spec["config_schema"]),
+        hosts=list(spec.get("hosts", [])),
         streams=[ConnectorStreamOut(**_stream(s)) for s in spec["streams"]],
         webhooks=(
             ConnectorWebhooksOut(streams=list(hooks["streams"]), header=hooks["signature"]["header"])
@@ -920,6 +1005,7 @@ def connector_out(version: ConnectorVersion, awaiting: frozenset[str] = frozense
                 namespace=database["namespace"],
                 transport=database["transport"],
                 networks=list(database["networks"]),
+                addresses=list(addresses),
                 snippet=ConnectorSnippetOut(**database["snippet"]),
             )
             if database
@@ -934,6 +1020,7 @@ async def list_connectors(state: AppState, ctx: OrgContext) -> list[ConnectorOut
         rows = (
             await session.scalars(select(ConnectorVersion).where(ConnectorVersion.status == "active"))
         ).all()
+        region = await _region(session, ctx)
     newest: dict[str, ConnectorVersion] = {}
     for row in rows:
         if row.connector_id not in newest or semver_key(row.version) > semver_key(
@@ -941,15 +1028,27 @@ async def list_connectors(state: AppState, ctx: OrgContext) -> list[ConnectorOut
         ):
             newest[row.connector_id] = row
     awaiting = await awaiting_approval(state)
-    return [connector_out(newest[k], awaiting) for k in sorted(newest)]
+    addresses = await egress_addresses(state, region)
+    return [connector_out(newest[k], awaiting, addresses) for k in sorted(newest)]
+
+
+async def _region(session: AsyncSession, ctx: OrgContext) -> str:
+    return str(await session.scalar(select(Org.region).where(Org.id == ctx.org_id)))
+
+
+async def egress_addresses(state: AppState, region: str) -> list[str]:
+    """The fixed addresses DCS connects from in a region, as staff listed them; none: it has none there."""
+    key = egress_addresses_key(region)
+    return await state.config.get_list(key) if key in SETTINGS_BY_KEY else []
 
 
 async def get_connector(state: AppState, ctx: OrgContext, connector_id: str) -> ConnectorOut:
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
         version = await released(session, connector_id)
+        region = await _region(session, ctx)
     if version is None:
         raise not_found()
-    return connector_out(version, await awaiting_approval(state))
+    return connector_out(version, await awaiting_approval(state), await egress_addresses(state, region))
 
 
 async def awaiting_approval(state: AppState) -> frozenset[str]:

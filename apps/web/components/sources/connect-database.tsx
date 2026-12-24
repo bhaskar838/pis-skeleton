@@ -13,7 +13,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 
 import type { CheckResult, LookResult, SourceResult, SyncResult, TableResult } from "@/app/(app)/sources/actions";
-import { connectorLabel, credentialErrors, credentialValues, readSettings, settingsForm, SOURCE_NAME_MAX } from "@/lib/connectors";
+import { connectorLabel, credentialErrors, credentialValues, hostChanged, readSettings, settingsForm, SOURCE_NAME_MAX } from "@/lib/connectors";
 import { databaseBody, databaseReason, defaultNamespace, newPassword, READER, snippetText } from "@/lib/databases";
 import type { Values } from "@/lib/mytools";
 
@@ -101,7 +101,8 @@ export function ConnectDatabase({ connector, connect, check, save, look, found, 
     setFailure(undefined);
     const read = readSettings(form, values, json);
     const typed = credentialValues(fields, credentials);
-    const retyped = Object.values(typed).some((v) => v !== "");
+    const moved = "settings" in read && hostChanged(connector, source.database?.settings ?? {}, read.settings);
+    const retyped = moved || Object.values(typed).some((v) => v !== "");
     const wrong = retyped ? credentialErrors(fields, typed) : {};
     setErrors({
       ...("errors" in read ? Object.fromEntries(Object.entries(read.errors).map(([k, v]) => [`settings.${k}`, v])) : {}),
@@ -147,6 +148,8 @@ export function ConnectDatabase({ connector, connect, check, save, look, found, 
   if (source) {
     const reason = checked.state === "refused" ? databaseReason(checked.reason) : undefined;
     const chosen = source.database?.tables ?? [];
+    const typing = readSettings(form, values, json);
+    const moved = "settings" in typing && hostChanged(connector, source.database?.settings ?? {}, typing.settings);
     return (
       <div className="flex max-w-3xl flex-col gap-4">
         <Notice tone="success">{source.name} is added. DCS holds its password, encrypted: no page shows it again.</Notice>
@@ -176,7 +179,11 @@ export function ConnectDatabase({ connector, connect, check, save, look, found, 
                   disabled={pending}
                   onChange={(k, v) => setCredentials((old) => ({ ...old, [k]: v }))}
                 />
-                <p className="text-xs text-muted-foreground">Leave both empty to keep the user and password DCS holds.</p>
+                <p className="text-xs text-muted-foreground">
+                  {moved
+                    ? "This is another host. DCS sends the user and password it holds to no other host, so type them again."
+                    : "Leave both empty to keep the user and password DCS holds."}
+                </p>
                 <div>
                   <Button type="submit" disabled={pending}>
                     {pending ? "Saving…" : "Save and test again"}
@@ -251,6 +258,7 @@ export function ConnectDatabase({ connector, connect, check, save, look, found, 
           </Field>
           {errors.name ? <p className="text-xs text-destructive">{errors.name}</p> : null}
           {settings}
+          <LetDcsIn addresses={database.addresses} />
         </CardContent>
       </Card>
       <Card>
@@ -298,6 +306,49 @@ export function ConnectDatabase({ connector, connect, check, save, look, found, 
         </Button>
       </div>
     </form>
+  );
+}
+
+/** The addresses an owner's firewall lets in (ADR-0166): DCS's fixed ones in the organisation's region, or that it has
+ * none there, which is no reason to open a database to everyone. */
+function LetDcsIn({ addresses }: { addresses: string[] }) {
+  const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  async function copy() {
+    setFailed(false);
+    try {
+      await navigator.clipboard.writeText(addresses.join("\n"));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setFailed(true);
+    }
+  }
+
+  if (addresses.length === 0) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        DCS has no fixed address in your region yet, so a firewall cannot let it in by address. Do not open your database to
+        the whole internet for DCS.
+      </p>
+    );
+  }
+  return (
+    <section aria-label="Let DCS in" className="flex flex-col gap-2 text-sm">
+      <p>If a firewall says who may connect to your database, let these addresses in, and no others for DCS:</p>
+      <ul className="flex flex-wrap gap-2">
+        {addresses.map((a) => (
+          <li key={a} className="rounded-md bg-muted px-2 py-1 font-mono text-xs">
+            {a}
+          </li>
+        ))}
+      </ul>
+      <Button type="button" size="sm" variant="outline" className="w-fit" onClick={() => void copy()}>
+        {copied ? "Copied" : "Copy the addresses"}
+      </Button>
+      {failed ? <p className="text-xs text-destructive">Could not copy. Select the addresses and copy them yourself.</p> : null}
+    </section>
   );
 }
 

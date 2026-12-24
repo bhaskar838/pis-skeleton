@@ -23,7 +23,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 
 import type { CheckResult, SignInResult, SourceResult, SyncResult, WebhookSecretResult } from "@/app/(app)/sources/actions";
-import { credentialErrors, credentialValues, oauthAuth, providerLabel, readSettings, settingsForm } from "@/lib/connectors";
+import { credentialErrors, credentialValues, hostChanged, oauthAuth, providerLabel, readSettings, settingsForm } from "@/lib/connectors";
 import { intervalChoices, intervalText, listText, runReason, scheduleText } from "@/lib/sources";
 import type { Values } from "@/lib/mytools";
 
@@ -212,6 +212,9 @@ export function ConnectionSettings({
   const fields = auth?.type === "oauth2" ? [] : (auth?.fields ?? []);
   const [credentials, setCredentials] = useState<Record<string, string>>({});
   const [credentialErrorsShown, setCredentialErrors] = useState<Record<string, string>>({});
+  const [saved, setSaved] = useState<Record<string, unknown>>(api?.settings ?? {});
+  const typing = readSettings(form, values, json);
+  const moved = fields.length > 0 && "settings" in typing && hostChanged(connector, saved, typing.settings);
   const [message, setMessage] = useState<{ tone: "success" | "danger"; text: string }>();
   const [pending, startTransition] = useTransition();
 
@@ -231,12 +234,18 @@ export function ConnectionSettings({
     e.preventDefault();
     const read = readSettings(form, values, json);
     setSettingErrors("errors" in read ? read.errors : {});
-    if ("settings" in read) {
-      const done = source.database
-        ? "Settings saved. They may name another database: let DCS find its tables again on the Tables tab. The next sync reads each chosen table whole."
-        : "Settings saved. The next sync uses them.";
-      run({ settings: read.settings }, done);
-    }
+    if ("errors" in read) return;
+    const typed = credentialValues(fields, credentials);
+    const wrong = moved ? credentialErrors(fields, typed) : {};
+    setCredentialErrors(wrong);
+    if (Object.keys(wrong).length > 0) return;
+    const done = source.database
+      ? "Settings saved. They may name another database: let DCS find its tables again on the Tables tab. The next sync reads each chosen table whole."
+      : "Settings saved. The next sync uses them.";
+    run({ settings: read.settings, ...(moved ? { credentials: typed } : {}) }, done, () => {
+      setSaved(read.settings);
+      if (moved) setCredentials({});
+    });
   }
 
   function saveCredential(e: FormEvent) {
@@ -270,6 +279,21 @@ export function ConnectionSettings({
                 onChange={(k, v) => setValues((old) => ({ ...old, [k]: v }))}
                 onJson={setJson}
               />
+              {canWrite && moved ? (
+                <>
+                  <p className="text-sm">
+                    This is another host. DCS sends the credential it holds to no other host, so type it again here.
+                  </p>
+                  <CredentialFields
+                    idPrefix="moved"
+                    fields={fields}
+                    values={credentials}
+                    errors={credentialErrorsShown}
+                    disabled={pending}
+                    onChange={(k, v) => setCredentials((old) => ({ ...old, [k]: v }))}
+                  />
+                </>
+              ) : null}
               {canWrite ? (
                 <div>
                   <Button type="submit" disabled={pending}>
@@ -295,7 +319,7 @@ export function ConnectionSettings({
           </CardContent>
         </Card>
       ) : null}
-      {fields.length > 0 && canWrite ? (
+      {fields.length > 0 && canWrite && !moved ? (
         <Card>
           <CardHeader>
             <CardTitle>Replace the credential</CardTitle>

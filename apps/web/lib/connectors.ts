@@ -137,6 +137,13 @@ export function readSettings(
   return Object.keys(read.errors).length > 0 ? { errors: read.errors } : { settings: read.params };
 }
 
+/** Whether settings name another host than the ones saved: DCS sends the credential it holds to no other host, so it is
+ * typed again (ADR-0166; the API's rule). */
+export function hostChanged(connector: Pick<Connector, "hosts">, saved: Record<string, unknown>, now: Record<string, unknown>): boolean {
+  const host = (v: unknown) => String(v ?? "").trim().replace(/[./]+$/, "").toLowerCase();
+  return connector.hosts.some((name) => host(saved[name]) !== host(now[name]));
+}
+
 export const SOURCE_NAME_MAX = 120;
 
 /** The body of `POST /v1/sources`, or what is wrong with the form. */

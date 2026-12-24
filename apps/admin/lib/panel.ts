@@ -35,6 +35,9 @@ export function formToValue(type: Setting["type"], form: FormData): Parsed {
     case "set":
       // One checkbox per choice, all named "value": the ticked ones (ADR-0040).
       return { ok: true, value: form.getAll("value").map(String) };
+    case "networks":
+      // One address per line (ADR-0166); a comma separates too, since people paste lists.
+      return { ok: true, value: raw.split(/[\s,]+/).filter((line) => line !== "") };
     case "money": {
       const out: Record<string, string> = {};
       for (const c of CURRENCIES) {

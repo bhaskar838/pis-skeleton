@@ -26,6 +26,8 @@ from control_api.keys import build_key_service
 from control_api.models import Credential, Org, Source, TenantKey
 from control_api.state import WorkflowUnavailableError
 from control_api.testing import TRANSIT_PUBLIC
+from dcs_connector_postgres import Postgres
+from dcs_contracts.connector_spec import CREDENTIAL_HOSTS
 from dcs_contracts.workflows import STORE_CREDENTIAL_WORKFLOW, StoreCredentialInput, StoreCredentialResult
 from dcs_vault import Sealed, Vault, build_aad
 from dcs_vault import TenantKey as VaultTenantKey
@@ -52,7 +54,7 @@ async def worker(control: Any, cluster: Any) -> AsyncIterator[CredentialActiviti
     url = cluster.control("dcs_control_acquire")
     settings = control.settings.model_copy(update={"control_db_url": SecretStr(url)})
     db = Database(url, pool_size=2)
-    registry = ConnectorRegistry({"shop": Shop})
+    registry = ConnectorRegistry({"shop": Shop}, {"postgres": Postgres})
     await record_versions(
         db, registry
     )  # what the worker does when it starts: control-api reads the spec there
@@ -118,6 +120,37 @@ async def test_the_route_s_credential_is_sealed_with_the_tenant_key(
     fields, again = await opened(control, org, src["id"])
     assert fields == {"api_key": ROTATED} and again.id == cred.id and again.rotated_at is not None
     assert r.json()["api"]["credential_updated_at"] is not None
+
+
+async def test_a_password_is_sealed_with_the_host_it_is_for(
+    control: Any, org: dict[str, Any], worker: CredentialActivities
+) -> None:
+    """ADR-0166: a new host comes with the credential typed again, and is sealed with it."""
+    login = {"user": "dcs_reader", "password": "pw-ReadOnly-90210"}
+    database = {
+        "channel": "database",
+        "connector": "postgres",
+        "name": "Shop database",
+        "auth_type": "basic",
+        "settings": {"host": "DB.shop.example", "port": 5432, "database": "shop"},
+        "credentials": login,
+    }
+    r = await control.client.post("/v1/sources", json=database, headers=org["headers"])
+    assert r.status_code == 201, r.text
+    src = r.json()["id"]
+    fields, _ = await opened(control, org, src)
+    assert fields == login | {CREDENTIAL_HOSTS: '{"host": "db.shop.example"}'}
+    moved = {"settings": database["settings"] | {"host": "db.other.example"}, "credentials": login}  # type: ignore[operator]
+    r = await control.client.patch(f"/v1/sources/{src}", json=moved, headers=org["headers"])
+    assert r.status_code == 200, r.text
+    fields, _ = await opened(control, org, src)
+    assert fields == login | {CREDENTIAL_HOSTS: '{"host": "db.other.example"}'}
+
+    await refused(worker, box_for(org, src, login), "which host it is for")
+    shop = await connected(control, org)  # its vendor's address is the only one
+    await refused(
+        worker, box_for(org, shop, {"api_key": "secret-value", CREDENTIAL_HOSTS: "{}"}), "which host"
+    )
 
 
 async def test_a_refusal_withdraws_the_new_source(
