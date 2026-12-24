@@ -11,6 +11,7 @@ export const TITLES: Record<string, string> = {
   "toolkit.minutes_spent": "Your tools have used all of this month's sandbox minutes",
   "source.needs_reauth": "A data source needs a new sign-in",
   "source.stale": "A data source has not synced on schedule",
+  "bridge.offline": "A computer with the DCS Bridge is offline",
 };
 
 export function notificationTitle(type: string): string {

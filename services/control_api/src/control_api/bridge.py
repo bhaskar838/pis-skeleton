@@ -1,0 +1,351 @@
+"""The Bridge in the control plane (P5-T3b, plan D5 and D6, ADR-0158): pairing codes, the agents an organisation has
+paired, and revoking one.
+
+* ``POST /v1/bridge/pairing-codes`` (``sources:write``): a code of eight characters, without the ones people mix up,
+  that pairs one machine within ``wheels.bridge_pairing_minutes``. It is returned in that answer only; Postgres keeps an
+  HMAC of it under the deployment's ``bridge_pairing_key``, so whoever reads the table cannot try codes against it.
+  An organisation has at most ``MAX_OPEN`` codes at a time (an IT department pairs several machines at once).
+* ``GET /v1/bridge/agents`` (``sources:read``): the agents not revoked, each online while the relay has heard it within
+  ``wheels.bridge_offline_minutes``, and what its owner lets DCS read on that machine.
+* ``DELETE /v1/bridge/agents/{id}`` (``sources:write``): the agent is revoked, for good. Postgres tells every relay
+  replica in the same moment (migration 0028's trigger); the one holding its stream closes it, and its certificate
+  opens nothing from then on. A machine is used again by pairing it again.
+
+The relay (``services/bridge_relay``, Go) pairs machines and keeps ``bridge_agent`` current; nothing here talks to it.
+
+``BridgeSweepWorkflow``, every minute, on queue ``control``: moves what the relay did into the organisation's audit log
+(``bridge_event``: the relay cannot write the hash chain) and tells its channel; tells the people who manage sources
+once when an agent has been offline for ``wheels.bridge_offline_notify_hours``; and deletes pairing codes a week after
+they ended and the counts of tries two hours after their hour began.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import logging
+import secrets
+import uuid
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any, Final
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from temporalio import activity
+
+from control_api import audit
+from control_api.db import Database
+from control_api.deps import OrgContext
+from control_api.mailer import Mailer
+from control_api.models import (
+    BridgeAgent,
+    BridgeEvent,
+    BridgePairing,
+    BridgePairingTry,
+    Membership,
+    Org,
+)
+from control_api.notifications import notify
+from control_api.realtime import Publisher, org_channel
+from control_api.reauth import managers
+from control_api.schemas import BridgeAgentOut, BridgePairingCodeOut, BridgeResourceOut
+from control_api.state import AppState
+from control_api.workflows.inputs import BRIDGE_SWEEP_ACTIVITY, BridgeSwept
+from dcs_authz import Policy, default_policy
+from dcs_common import context
+from dcs_common.ids import uuid7
+from dcs_common.problem import ProblemError, not_found
+
+log = logging.getLogger(__name__)
+
+# As the contract's PairRequest reads them: no 0, 1, I, L or O (contracts/bridge/v1/bridge.proto).
+CODE_ALPHABET: Final = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+CODE_LENGTH: Final = 8
+CODE_INFO: Final = b"dcs:v1:bridge-pairing-code|"
+MAX_OPEN: Final = 20
+
+CODE_MINUTES: Final = "wheels.bridge_pairing_minutes"
+OFFLINE_MINUTES: Final = "wheels.bridge_offline_minutes"
+NOTIFY_HOURS: Final = "wheels.bridge_offline_notify_hours"
+
+AGENT_EVENT: Final = "bridge.agent"  # on the organisation's channel: an agent changed, read it again
+OFFLINE_NOTIFICATION: Final = "bridge.offline"
+AUDITED: Final = {"paired": "bridge.agent_paired", "certificate_renewed": "bridge.certificate_renewed"}
+KEEP_CODES: Final = timedelta(days=7)
+KEEP_TRIES: Final = timedelta(hours=2)
+SWEEP_AT_ONCE: Final = 500
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+# ----------------------------------------------------------------------------------------------- pairing codes
+def new_code() -> str:
+    """About 40 bits. Guessing is held back by the relay (a few tries an hour per address), not by the code alone."""
+    return "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
+
+
+def code_hmac(key: bytes, code: str) -> bytes:
+    """What Postgres keeps of a code; the relay computes the same (``contracts/examples/bridge/pairing.json``)."""
+    return hmac.new(key, CODE_INFO + code.encode(), hashlib.sha256).digest()
+
+
+def pairing_key(state: AppState) -> bytes:
+    key = state.settings.bridge_pairing_key.get_secret_value()
+    if not key:
+        raise ProblemError(
+            503, slug="bridge-unavailable", detail="The DCS Bridge is not set up on this deployment yet."
+        )
+    return key.encode()
+
+
+async def create_pairing_code(state: AppState, ctx: OrgContext) -> BridgePairingCodeOut:
+    if ctx.org_status != "active":
+        raise ProblemError(
+            409, slug="org-not-active", detail="The organisation is not ready to connect sources."
+        )
+    key = pairing_key(state)
+    now = _now()
+    expires = now + timedelta(minutes=await state.config.get_int(CODE_MINUTES))
+    code, pairing_id = new_code(), uuid7()
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        # one organisation's codes are counted and added one request at a time
+        await session.execute(
+            select(func.pg_advisory_xact_lock(func.hashtextextended(f"bridge:{ctx.org_id}", 0)))
+        )
+        waiting = await session.scalar(
+            select(func.count())
+            .select_from(BridgePairing)
+            .where(
+                BridgePairing.org_id == ctx.org_id,
+                BridgePairing.used_at.is_(None),
+                BridgePairing.expires_at > now,
+            )
+        )
+        if (waiting or 0) >= MAX_OPEN:
+            raise ProblemError(
+                409,
+                slug="too-many-pairing-codes",
+                detail=f"{MAX_OPEN} pairing codes are waiting to be used. Use one, or wait until they expire.",
+            )
+        session.add(
+            BridgePairing(
+                id=pairing_id,
+                org_id=ctx.org_id,
+                created_by=ctx.user.id,
+                code_hmac=code_hmac(key, code),
+                created_at=now,
+                expires_at=expires,
+            )
+        )
+        await session.flush()
+        await audit.emit(
+            session,
+            actor=ctx.actor,
+            action="bridge.pairing_code_created",
+            org_id=ctx.org_id,
+            target_type="bridge_pairing",
+            target_id=str(pairing_id),
+            details={"expires_at": expires.isoformat()},
+        )
+    return BridgePairingCodeOut(id=pairing_id, code=code, expires_at=expires)
+
+
+# ------------------------------------------------------------------------------------------------------ agents
+def is_online(agent: BridgeAgent, offline_after: timedelta, now: datetime) -> bool:
+    return agent.status == "active" and agent.last_seen_at > now - offline_after
+
+
+def agent_out(agent: BridgeAgent, offline_after: timedelta, now: datetime) -> BridgeAgentOut:
+    return BridgeAgentOut(
+        id=agent.id,
+        hostname=agent.hostname,
+        os=agent.os,
+        os_version=agent.os_version,
+        architecture=agent.architecture,
+        version=agent.version,
+        online=is_online(agent, offline_after, now),
+        paused=agent.paused,
+        last_seen_at=agent.last_seen_at,
+        paired_at=agent.paired_at,
+        resources=[BridgeResourceOut.model_validate(r) for r in agent.resources],
+    )
+
+
+async def list_agents(state: AppState, ctx: OrgContext) -> list[BridgeAgentOut]:
+    offline_after = timedelta(minutes=await state.config.get_int(OFFLINE_MINUTES))
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        agents = (
+            await session.scalars(
+                select(BridgeAgent)
+                .where(BridgeAgent.org_id == ctx.org_id, BridgeAgent.status == "active")
+                .order_by(BridgeAgent.paired_at, BridgeAgent.id)
+            )
+        ).all()
+        now = _now()
+        return [agent_out(a, offline_after, now) for a in agents]
+
+
+async def revoke_agent(state: AppState, ctx: OrgContext, agent_id: uuid.UUID) -> None:
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        agent = (
+            await session.execute(
+                select(BridgeAgent)
+                .where(BridgeAgent.id == agent_id, BridgeAgent.org_id == ctx.org_id)
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if agent is None or agent.status != "active":
+            raise not_found()
+        agent.status, agent.revoked_at, agent.revoked_by = "revoked", _now(), ctx.user.id
+        await session.flush()
+        await audit.emit(
+            session,
+            actor=ctx.actor,
+            action="bridge.agent_revoked",
+            org_id=ctx.org_id,
+            target_type="bridge_agent",
+            target_id=str(agent_id),
+            details={"hostname": agent.hostname},
+        )
+    await publish(state.publisher, ctx.tenant_id, agent_id)
+
+
+async def publish(publisher: Publisher, tenant_id: str, agent_id: uuid.UUID) -> None:
+    try:
+        await publisher.publish(org_channel(tenant_id), {"type": AGENT_EVENT, "agent_id": str(agent_id)})
+    except Exception:  # noqa: BLE001 - the database is the record; events only spare polling
+        log.warning("could not publish the agent's change")
+
+
+# --------------------------------------------------------------------------------------------------- the sweep
+@dataclass
+class BridgeActivities:
+    db: Database
+    config: Any  # ConfigRegistry
+    publisher: Publisher
+    mailer: Mailer
+    policy: Policy = field(default_factory=default_policy)
+
+    def all(self) -> list[Any]:
+        return [self.sweep]
+
+    @activity.defn(name=BRIDGE_SWEEP_ACTIVITY)
+    async def sweep(self) -> BridgeSwept:
+        audited = await self._audit()
+        told = await self._offline()
+        await self._tidy()
+        if audited or told:
+            log.info("bridge swept", extra={"audited": audited, "offline": told})
+        return BridgeSwept(audited, told)
+
+    async def _audit(self) -> int:
+        """The relay's events into the audit log, oldest first, each deleted in the transaction that writes it: two
+        sweeps at once cannot write one twice, since the second waits for the first's deletion and finds nothing."""
+        done: list[tuple[str | None, uuid.UUID]] = []
+        oldest = select(BridgeEvent.id).order_by(BridgeEvent.id).limit(SWEEP_AT_ONCE)
+        async with self.db.platform_tx() as s:
+            events = sorted(
+                await s.scalars(
+                    delete(BridgeEvent)
+                    .where(BridgeEvent.id.in_(oldest))
+                    .returning(BridgeEvent)
+                    .execution_options(synchronize_session=False)
+                ),
+                key=lambda event: event.id,
+            )
+            tenants: dict[uuid.UUID, str | None] = {}
+            for event in events:
+                if event.org_id not in tenants:
+                    tenants[event.org_id] = await s.scalar(
+                        select(Org.tenant_id).where(Org.id == event.org_id)
+                    )
+                await audit.emit(
+                    s,
+                    actor=audit.Actor("system", "bridge-relay", ip=str(event.ip) if event.ip else None),
+                    action=AUDITED[event.kind],
+                    org_id=event.org_id,
+                    target_type="bridge_agent",
+                    target_id=str(event.agent_id),
+                    details={**event.details, "at": event.at.isoformat()},
+                )
+                done.append((tenants[event.org_id], event.agent_id))
+        for tenant_id, agent_id in done:
+            if tenant_id:
+                await publish(self.publisher, tenant_id, agent_id)
+        return len(done)
+
+    async def _offline(self) -> int:
+        """Agents gone for a day, by the panel's figure: their managers told once per episode, which ends when the
+        agent is heard again."""
+        hours = int(await self.config.get_int(NOTIFY_HOURS))
+        limit = _now() - timedelta(hours=hours)
+        told = 0
+        # the platform's scope: a notification is read back after its insert, which the org's scope alone refuses
+        async with self.db.platform_tx() as s:
+            back = (
+                await s.scalars(
+                    select(BridgeAgent)
+                    .where(BridgeAgent.offline_notified_at.isnot(None), BridgeAgent.last_seen_at > limit)
+                    .with_for_update(of=BridgeAgent, skip_locked=True)
+                )
+            ).all()
+            for agent in back:
+                agent.offline_notified_at = None
+            gone = (
+                await s.execute(
+                    select(BridgeAgent, Org.tenant_id)
+                    .join(Org, Org.id == BridgeAgent.org_id)
+                    .where(
+                        BridgeAgent.status == "active",
+                        BridgeAgent.last_seen_at <= limit,
+                        BridgeAgent.offline_notified_at.is_(None),
+                        Org.status == "active",
+                    )
+                    .order_by(BridgeAgent.id)
+                    .limit(SWEEP_AT_ONCE)
+                    .with_for_update(of=BridgeAgent, skip_locked=True)
+                )
+            ).all()
+            for agent, tenant_id in gone:
+                context.tenant_id_var.set(tenant_id)
+                agent.offline_notified_at = _now()
+                await self._tell(s, agent, hours)
+                told += 1
+        return told
+
+    async def _tell(self, s: AsyncSession, agent: BridgeAgent, hours: int) -> None:
+        people = (
+            await s.scalars(
+                select(Membership.user_id)
+                .where(
+                    Membership.org_id == agent.org_id,
+                    Membership.role.in_(managers(self.policy)),
+                    Membership.status == "active",
+                )
+                .order_by(Membership.user_id)
+            )
+        ).all()
+        span = f"{hours} hours" if hours != 1 else "an hour"
+        await notify(
+            s,
+            self.publisher,
+            self.mailer,
+            org_id=agent.org_id,
+            user_ids=list(people),
+            event_type=OFFLINE_NOTIFICATION,
+            payload={
+                "message": f"The DCS Bridge on {agent.hostname} has not connected for more than {span}, so what it "
+                "reads is not up to date. Check that the computer is on and connected to the internet.",
+                "agent_id": str(agent.id),
+            },
+            link="/sources/bridge",
+        )
+
+    async def _tidy(self) -> None:
+        now = _now()
+        async with self.db.platform_tx() as s:
+            await s.execute(delete(BridgePairing).where(BridgePairing.expires_at < now - KEEP_CODES))
+            await s.execute(delete(BridgePairingTry).where(BridgePairingTry.hour < now - KEEP_TRIES))

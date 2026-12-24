@@ -17,6 +17,8 @@ from temporalio.exceptions import (
 with workflow.unsafe.imports_passed_through():
     from control_api.workflows.inputs import (
         AUDIT_VERIFY_WORKFLOW,
+        BRIDGE_SWEEP_ACTIVITY,
+        BRIDGE_SWEEP_WORKFLOW,
         DEPROVISION_WORKFLOW,
         END_SCHEDULED_SYNC_ACTIVITY,
         FRESHNESS_ACTIVITY,
@@ -31,6 +33,7 @@ with workflow.unsafe.imports_passed_through():
         SYNC_SOURCE_SCHEDULES_ACTIVITY,
         TENANT_MIGRATE_WORKFLOW,
         AuditVerifyResult,
+        BridgeSwept,
         DeprovisionInput,
         EndScheduledSyncInput,
         FailureInput,
@@ -520,6 +523,24 @@ class SourceFreshnessWorkflow:
         return result
 
 
+BRIDGE_SWEEP_TIMEOUT = timedelta(minutes=2)
+
+
+@workflow.defn(name=BRIDGE_SWEEP_WORKFLOW)
+class BridgeSweepWorkflow:
+    """The Bridge's sweep (P5-T3b, ADR-0158), started by a Temporal Schedule every minute."""
+
+    @workflow.run
+    async def run(self, _: None = None) -> BridgeSwept:
+        swept: BridgeSwept = await workflow.execute_activity(
+            BRIDGE_SWEEP_ACTIVITY,
+            result_type=BridgeSwept,
+            start_to_close_timeout=BRIDGE_SWEEP_TIMEOUT,
+            retry_policy=RETRY,
+        )
+        return swept
+
+
 RUN_FILES_TIMEOUT = timedelta(hours=1)
 
 
@@ -552,4 +573,5 @@ WORKFLOWS = [
     SourceFreshnessWorkflow,
     WebhookWorkflow,
     RunFilesWorkflow,
+    BridgeSweepWorkflow,
 ]

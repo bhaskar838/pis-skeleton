@@ -323,6 +323,12 @@ Commit format: conventional commits.
     `rate_per_second`, lower than the spec's; audited, never overwritten by a reload; aliases searched like the
     seed's names) and triage candidates (`merge` makes the name the entry's alias; audited without the name). The
     acquire worker reads `rate_per_second` (`activities.rate_override`) into `Limiter.for_source`
+  - `bridge.py` + `routers/bridge.py` (ADR-0158, migration 0028): the Bridge's pairing codes (shown once, kept as an HMAC
+    under `bridge_pairing_key`; `contracts/examples/bridge/pairing.json` fixes it for Go too), agents and revoking.
+    The relay's login `dcs_control_bridge` keeps `bridge_agent` current, column by column, and cannot revoke or undo it; a
+    trigger tells every replica (`NOTIFY dcs_bridge`). The relay leaves `bridge_event` rows; `BridgeSweepWorkflow` (every
+    minute, queue `control`) writes them into the audit chain and tells people about an agent offline for a day.
+    Tests seed agents with `testing.seed_agent` (the relay's login: control-api may not insert one)
   - `acquisition.py` + `routers/acquisition.py` — the Acquisition Router (§5.2, ADR-0129, migration 0024): `route`
     is the rules, pure (API for a shipped connector with FULL/PARTIAL coverage, then Bridge/database on the
     premises, a browser recipe, files); channels not built yet (`BUILT`) offer files meanwhile. `POST

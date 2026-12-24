@@ -53,6 +53,7 @@ TUS_HOOK_SECRET = "test-hook-secret-0123456789abcdef"  # noqa: S105 - test-only 
 MAIL_HOOK_SECRET = "test-mail-secret-0123456789abcdef"  # noqa: S105 - test-only value
 SFTP_HOOK_SECRET = "test-sftp-secret-0123456789abcdef"  # noqa: S105 - test-only value
 OAUTH_STATE_SECRET = "test-oauth-state-0123456789abcdef"  # noqa: S105 - test-only value (ADR-0122)
+BRIDGE_PAIRING_KEY = "test-bridge-pairing-0123456789ab"  # test-only value (ADR-0158)
 # The acquire worker's transit pair (ADR-0118): control-api seals to the public half, the worker opens with the other.
 TRANSIT_PRIVATE, TRANSIT_PUBLIC = new_key_pair()
 
@@ -156,6 +157,7 @@ def make_settings(urls: ClusterUrls, key_dir: Path, **overrides: Any) -> Control
         "acquire_transit_public_key": TRANSIT_PUBLIC,
         "acquire_transit_private_key": TRANSIT_PRIVATE,
         "oauth_state_secret": OAUTH_STATE_SECRET,
+        "bridge_pairing_key": BRIDGE_PAIRING_KEY,
     }
     values.update(overrides)
     return ControlSettings(**values)
@@ -309,6 +311,42 @@ def build_test_state(settings: ControlSettings, tokens: TokenFactory, store: Ten
 
 def new_store(client: Any, bucket: str) -> TenantObjectStore:
     return TenantObjectStore(client, ObjectStoreConfig(bucket))
+
+
+async def seed_agent(cluster: ClusterUrls, org_id: str, **values: Any) -> uuid.UUID:
+    """A paired Bridge Agent as the relay writes one, with the relay's own login (ADR-0158)."""
+    import json
+    from datetime import UTC, datetime
+
+    import asyncpg
+
+    row: dict[str, Any] = {
+        "id": uuid.uuid4(),
+        "org_id": uuid.UUID(org_id),
+        "hostname": "ACCOUNTS-PC",
+        "os": "windows",
+        "architecture": "amd64",
+        "os_version": "Windows 11 Pro (10.0.26100)",
+        "version": "1.0.0",
+        "cert_fingerprint": secrets.token_bytes(32),
+        "cert_not_after": datetime.now(UTC) + timedelta(days=30),
+        **values,
+    }
+    if isinstance(row.get("resources"), list):
+        row["resources"] = json.dumps(row["resources"])
+    names = ", ".join(row)
+    marks = ", ".join(f"${i}" for i in range(1, len(row) + 1))
+    conn = await asyncpg.connect(
+        cluster.control("dcs_control_bridge").replace("postgresql+asyncpg", "postgresql")
+    )
+    try:
+        async with conn.transaction():
+            await conn.execute("SELECT set_config('app.org_id', $1, true)", org_id)
+            await conn.execute(f"INSERT INTO bridge_agent ({names}) VALUES ({marks})", *row.values())
+    finally:
+        await conn.close()
+    found: uuid.UUID = row["id"]
+    return found
 
 
 def unique_email(prefix: str = "user") -> str:

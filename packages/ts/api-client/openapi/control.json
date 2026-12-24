@@ -559,6 +559,177 @@
         "title": "AuditEventOut",
         "type": "object"
       },
+      "BridgeAgentOut": {
+        "properties": {
+          "architecture": {
+            "enum": [
+              "amd64",
+              "arm64"
+            ],
+            "title": "Architecture",
+            "type": "string"
+          },
+          "hostname": {
+            "title": "Hostname",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "online": {
+            "description": "Heard within the panel's wheels.bridge_offline_minutes",
+            "title": "Online",
+            "type": "boolean"
+          },
+          "os": {
+            "enum": [
+              "windows",
+              "linux"
+            ],
+            "title": "Os",
+            "type": "string"
+          },
+          "os_version": {
+            "description": "As the system names itself; may be empty",
+            "title": "Os Version",
+            "type": "string"
+          },
+          "paired_at": {
+            "format": "date-time",
+            "title": "Paired At",
+            "type": "string"
+          },
+          "paused": {
+            "description": "Its owner paused it on the machine: it takes no work until resumed there",
+            "title": "Paused",
+            "type": "boolean"
+          },
+          "resources": {
+            "items": {
+              "$ref": "#/components/schemas/BridgeResourceOut"
+            },
+            "title": "Resources",
+            "type": "array"
+          },
+          "version": {
+            "description": "The agent's own version",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "hostname",
+          "os",
+          "os_version",
+          "architecture",
+          "version",
+          "online",
+          "paused",
+          "last_seen_at",
+          "paired_at",
+          "resources"
+        ],
+        "title": "BridgeAgentOut",
+        "type": "object"
+      },
+      "BridgePairingCodeOut": {
+        "description": "A code that pairs one machine's Bridge Agent (P5-T3b, ADR-0158), shown this once.",
+        "properties": {
+          "code": {
+            "description": "Eight characters, typed on the machine or given to its installer",
+            "title": "Code",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "expires_at"
+        ],
+        "title": "BridgePairingCodeOut",
+        "type": "object"
+      },
+      "BridgeResourceOut": {
+        "description": "Something on a paired machine that its owner lets DCS read. Its address, path and password stay there.",
+        "properties": {
+          "adapter": {
+            "enum": [
+              "tally",
+              "sql",
+              "odbc",
+              "files",
+              "report_spool"
+            ],
+            "title": "Adapter",
+            "type": "string"
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "enum": [
+                  "postgres",
+                  "mysql",
+                  "mariadb",
+                  "mssql",
+                  "oracle"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "description": "What its owner called it on the machine",
+            "title": "Label",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "unknown",
+              "ready",
+              "unreachable",
+              "unauthorized",
+              "driver_missing"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "adapter",
+          "label",
+          "state"
+        ],
+        "title": "BridgeResourceOut",
+        "type": "object"
+      },
       "BusinessProfile": {
         "additionalProperties": false,
         "description": "Business profile (O-01 and G-01). The codes are Business Profile v1's (``contracts/business_profile.v1.json``,\nADR-0038); the options with their labels are at ``GET /v1/business-profile/options``.",
@@ -15530,6 +15701,328 @@
         "summary": "Audit log of the active org (incl. staff access)",
         "tags": [
           "activity"
+        ]
+      }
+    },
+    "/v1/bridge/agents": {
+      "get": {
+        "operationId": "list_agents_v1_bridge_agents_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BridgeAgentOut"
+                  },
+                  "title": "Response List Agents V1 Bridge Agents Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "The organisation's Bridge Agents (S-07)",
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
+    "/v1/bridge/agents/{agent_id}": {
+      "delete": {
+        "operationId": "revoke_agent_v1_bridge_agents__agent_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Revoke a Bridge Agent: it is disconnected at once",
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
+    "/v1/bridge/pairing-codes": {
+      "post": {
+        "operationId": "create_pairing_code_v1_bridge_pairing_codes_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgePairingCodeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "A code that pairs one machine's Bridge Agent, shown this once (S-07)",
+        "tags": [
+          "bridge"
         ]
       }
     },

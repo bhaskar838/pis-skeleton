@@ -95,6 +95,13 @@ RUN_FILES_ACTIVITY = "retention.run_files"
 RUN_FILES_SCHEDULE_ID = "run-files"
 RUN_FILES_WORKFLOW_ID = "wf:run-files:platform:sweep"
 
+# The Bridge's sweep (P5-T3b, ADR-0158): ``BridgeSweepWorkflow``, every minute, moves what the relay did into the audit
+# log, tells people about an agent that has been offline for a day and deletes old pairing codes.
+BRIDGE_SWEEP_WORKFLOW = "BridgeSweepWorkflow"
+BRIDGE_SWEEP_ACTIVITY = "bridge.sweep"
+BRIDGE_SWEEP_SCHEDULE_ID = "bridge-sweep"
+BRIDGE_SWEEP_WORKFLOW_ID = "wf:bridge-sweep:platform:sweep"
+
 
 def sync_schedule_id(tenant_id: str, source_id: str) -> str:
     """The Temporal Schedule of one API source."""
@@ -137,6 +144,14 @@ class SourceSchedulesInput:
 
     org_id: str = ""
     tenant_id: str = ""
+
+
+@dataclass(frozen=True)
+class BridgeSwept:
+    """A sweep of the Bridge: events moved into the audit log, agents newly told about as offline."""
+
+    audited: int = 0
+    offline: int = 0
 
 
 @dataclass(frozen=True)

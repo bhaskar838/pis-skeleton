@@ -1,0 +1,19 @@
+{
+  "about": "What the Control DB keeps of a pairing code (ADR-0158): HMAC-SHA256 under the deployment's key of the prefix and the code. control-api makes codes and the relay looks them up, so both are tested against these.",
+  "prefix": "dcs:v1:bridge-pairing-code|",
+  "key": "example-bridge-pairing-key-0123456789",
+  "codes": [
+    {
+      "code": "AB23CDEF",
+      "hmac_sha256": "de7441548c7b4676194dd6312c0fba1fc7ca601f12ab129faed862ff2b31d3f3"
+    },
+    {
+      "code": "ZZZZ9999",
+      "hmac_sha256": "4ac7c6e9c54c7c3362fa66e4b700dca7d0caec56cb83b5153b2bafcbe03b36bc"
+    },
+    {
+      "code": "H7KMNPQR",
+      "hmac_sha256": "861f70631a2f9595387eefa66028873dab2062e11e2d0377c9af85e28b62a2ef"
+    }
+  ]
+}

@@ -157,6 +157,10 @@ CONTROL_ROUTES: dict[str, str] = {
     "PUT /v1/sources/{source_id}/files": "tenant",  # a drive source's picks (ADR-0147)
     "GET /v1/sources/{source_id}/picker": "tenant",  # how a drive's files are picked (ADR-0148)
     "GET /v1/sources/{source_id}/drive": "tenant",  # a drive folder listed for DCS's picker (ADR-0148)
+    # the Bridge (P5-T3b, ADR-0158): the caller's organisation's agents and codes; revoking B's agent from A is 404
+    "POST /v1/bridge/pairing-codes": "tenant",
+    "GET /v1/bridge/agents": "tenant",
+    "DELETE /v1/bridge/agents/{agent_id}": "tenant",
     "GET /v1/oauth/{provider}/start": "tenant",
     "GET /v1/oauth/callback": "tenant",
     "POST /v1/mappings/{spec_id}/decision": "tenant",
@@ -551,10 +555,11 @@ def registry_for(control: Any, s3_client: Any) -> Any:
 
 
 @pytest.fixture(scope="module")
-async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
+async def tenants(control: Any, cluster: Any, s3_client: Any) -> dict[str, Any]:
     """Tenant A (attacker) and tenant B (victim) with objects seeded in B."""
     from control_api.testing import (
         insight_of,
+        seed_agent,
         seed_core,
         seed_dataset,
         seed_document,
@@ -661,6 +666,9 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     # Each run's insight (P3-T8c2): pinned the way the tool runner pins.
     insight_a = await insight_of(registry, org_a, tool_run_a)
     insight_b = await insight_of(registry, org_b, tool_run_b)
+    # A paired Bridge Agent in each organisation (P5-T3b), written as the relay writes one.
+    await seed_agent(cluster, org_a["id"])
+    agent_b = await seed_agent(cluster, org_b["id"], hostname="B-SECRET-PC")
     # A document in each tenant: B's text holds the word A will search for.
     await seed_document(registry, s3_client, org_a, [(1, "text", None, "Our own minutes")])
     document_b = await seed_document(
@@ -705,6 +713,7 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
             "consent": consent_b,
             "run": run_b,
             "sources": sources_b,
+            "agent": str(agent_b),
         },
     }
 
@@ -784,6 +793,7 @@ def b_ids(t: dict[str, Any]) -> dict[str, str]:
         "artifact_key": "main",
         "proposal_id": b["proposal"],
         "insight_id": b["insight"],
+        "agent_id": b["agent"],
     }
 
 
@@ -910,6 +920,8 @@ async def test_victim_objects_unchanged(control: Any, tenants: dict[str, Any]) -
         await control.client.get(f"/v1/sources/{b['upload']['source_id']}/runs/{b['run']}", headers=hb)
     ).json()
     assert run["status"] == "failed" and run["retryable"] is True, "B's run was retried"
+    agents = (await control.client.get("/v1/bridge/agents", headers=hb)).json()
+    assert [a["id"] for a in agents] == [b["agent"]], "B's Bridge Agent was revoked"
     case = (await control.client.get(f"/v1/mappings/{b['dataset'].dataset_id}/help", headers=hb)).json()
     assert (case["id"], case["status"]) == (b["help"]["id"], "open"), "B's concierge case changed"
 

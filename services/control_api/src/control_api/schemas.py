@@ -693,6 +693,40 @@ SftpCancelReason = Literal[
 ]
 
 
+class BridgePairingCodeOut(BaseModel):
+    """A code that pairs one machine's Bridge Agent (P5-T3b, ADR-0158), shown this once."""
+
+    id: uuid.UUID
+    code: str = Field(description="Eight characters, typed on the machine or given to its installer")
+    expires_at: datetime
+
+
+class BridgeResourceOut(BaseModel):
+    """Something on a paired machine that its owner lets DCS read. Its address, path and password stay there."""
+
+    id: uuid.UUID
+    adapter: Literal["tally", "sql", "odbc", "files", "report_spool"]
+    label: str = Field(description="What its owner called it on the machine")
+    state: Literal["unknown", "ready", "unreachable", "unauthorized", "driver_missing"]
+    engine: Literal["postgres", "mysql", "mariadb", "mssql", "oracle"] | None = None
+
+
+class BridgeAgentOut(BaseModel):
+    id: uuid.UUID
+    hostname: str
+    os: Literal["windows", "linux"]
+    os_version: str = Field(description="As the system names itself; may be empty")
+    architecture: Literal["amd64", "arm64"]
+    version: str = Field(description="The agent's own version")
+    online: bool = Field(description="Heard within the panel's wheels.bridge_offline_minutes")
+    paused: bool = Field(
+        description="Its owner paused it on the machine: it takes no work until resumed there"
+    )
+    last_seen_at: datetime
+    paired_at: datetime
+    resources: list[BridgeResourceOut]
+
+
 class SftpKeyOut(BaseModel):
     id: uuid.UUID
     name: str

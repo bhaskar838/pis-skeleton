@@ -1,0 +1,60 @@
+"""Pairing codes' own rules, without a database (P5-T3b, ADR-0158): the alphabet is the contract's, what Postgres keeps
+is the HMAC the relay computes, a deployment without a key pairs nothing, and an agent is online while it is heard."""
+
+from __future__ import annotations
+
+import json
+import re
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
+
+import pytest
+from pydantic import SecretStr, ValidationError
+
+from control_api import bridge
+from control_api.models import BridgeAgent
+from control_api.settings import ControlSettings
+from control_api.state import AppState
+from dcs_common.problem import ProblemError
+
+CONTRACTS = Path(__file__).resolve().parents[3] / "contracts"
+
+
+def test_a_code_is_what_the_contract_reads() -> None:
+    proto = (CONTRACTS / "bridge" / "v1" / "bridge.proto").read_text(encoding="utf-8")
+    found = re.search(r'string pairing_code = 1 \[.*pattern = "([^"]+)"', proto)
+    assert found is not None
+    rule = re.compile(found.group(1))
+    codes = {bridge.new_code() for _ in range(200)}
+    assert len(codes) == 200 and all(rule.fullmatch(c) for c in codes)
+    allowed = {chr(c) for c in range(33, 127) if rule.fullmatch(chr(c) * bridge.CODE_LENGTH)}
+    assert allowed == set(bridge.CODE_ALPHABET)  # every character the contract takes is used, and no other
+
+
+def test_the_stored_hmac_is_the_one_the_relay_computes() -> None:
+    doc = json.loads((CONTRACTS / "examples" / "bridge" / "pairing.json").read_text(encoding="utf-8"))
+    assert doc["prefix"].encode() == bridge.CODE_INFO
+    for case in doc["codes"]:
+        assert bridge.code_hmac(doc["key"].encode(), case["code"]).hex() == case["hmac_sha256"]
+
+
+def test_a_deployment_without_a_key_pairs_nothing() -> None:
+    state = cast(AppState, SimpleNamespace(settings=SimpleNamespace(bridge_pairing_key=SecretStr(""))))
+    with pytest.raises(ProblemError) as caught:
+        bridge.pairing_key(state)
+    assert (caught.value.status, caught.value.slug) == (503, "bridge-unavailable")
+
+
+def test_a_short_key_is_refused() -> None:
+    with pytest.raises(ValidationError, match="bridge_pairing_key must be at least 32 characters"):
+        ControlSettings(bridge_pairing_key=SecretStr("short"))
+
+
+def test_an_agent_is_online_while_it_is_heard() -> None:
+    now, after = datetime.now(UTC), timedelta(minutes=3)
+    heard = BridgeAgent(status="active", last_seen_at=now - timedelta(minutes=2))
+    silent = BridgeAgent(status="active", last_seen_at=now - timedelta(minutes=4))
+    revoked = BridgeAgent(status="revoked", last_seen_at=now)
+    assert [bridge.is_online(a, after, now) for a in (heard, silent, revoked)] == [True, False, False]

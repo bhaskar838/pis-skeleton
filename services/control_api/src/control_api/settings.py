@@ -137,6 +137,10 @@ class ControlSettings(DcsSettings):
     # --- webhooks (P4-T6c, ADR-0127): control-api's address as vendors reach it, the start of every source's hook
     # URL (``/v1/hooks/...``). Deployment-owned; https in staging and prod.
     webhook_base_url: str = "http://localhost:8001"
+    # --- the Bridge (P5-T3b, ADR-0158): the key pairing codes are kept under (HMAC-SHA256, at least 32 characters).
+    # Only control-api, which makes codes, and the relay, which looks them up, hold it: the codes in the Control DB say
+    # nothing to anyone else. Empty: no machine can be paired.
+    bridge_pairing_key: SecretStr = SecretStr("")
 
     # --- orchestration & messaging
     temporal_host: str = "localhost:7233"
@@ -204,6 +208,13 @@ class ControlSettings(DcsSettings):
         secret = self.oauth_state_secret.get_secret_value()
         if secret and len(secret) < 32:
             raise ValueError("oauth_state_secret must be at least 32 characters (ADR-0122)")
+        return self
+
+    @model_validator(mode="after")
+    def _bridge_pairing_key_is_long_enough(self) -> ControlSettings:
+        key = self.bridge_pairing_key.get_secret_value()
+        if key and len(key) < 32:
+            raise ValueError("bridge_pairing_key must be at least 32 characters (ADR-0158)")
         return self
 
     @model_validator(mode="after")

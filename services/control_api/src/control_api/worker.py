@@ -25,6 +25,7 @@ from temporalio.service import RPCError
 from temporalio.worker import Worker
 
 from control_api import schedules, source_schedules
+from control_api.bridge import BridgeActivities
 from control_api.config import ConfigRegistry
 from control_api.contract_tests import ContractTestActivities
 from control_api.db import Database
@@ -46,6 +47,9 @@ from control_api.workflows.definitions import WORKFLOWS
 from control_api.workflows.inputs import (
     AUDIT_VERIFY_SCHEDULE_ID,
     AUDIT_VERIFY_WORKFLOW,
+    BRIDGE_SWEEP_SCHEDULE_ID,
+    BRIDGE_SWEEP_WORKFLOW,
+    BRIDGE_SWEEP_WORKFLOW_ID,
     FRESHNESS_SCHEDULE_ID,
     FRESHNESS_WORKFLOW,
     FRESHNESS_WORKFLOW_ID,
@@ -168,6 +172,29 @@ async def ensure_run_files_schedule(client: Client, settings: ControlSettings) -
         pass
 
 
+BRIDGE_SWEEP_EVERY = timedelta(minutes=1)
+
+
+async def ensure_bridge_schedule(client: Client, settings: ControlSettings) -> None:
+    """The Bridge's sweep every minute (ADR-0158), created once; Temporal keeps it."""
+    try:
+        await client.create_schedule(
+            BRIDGE_SWEEP_SCHEDULE_ID,
+            Schedule(
+                action=ScheduleActionStartWorkflow(
+                    BRIDGE_SWEEP_WORKFLOW,
+                    id=BRIDGE_SWEEP_WORKFLOW_ID,
+                    task_queue=settings.temporal_task_queue,
+                ),
+                spec=ScheduleSpec(intervals=[ScheduleIntervalSpec(every=BRIDGE_SWEEP_EVERY)]),
+                policy=SchedulePolicy(overlap=ScheduleOverlapPolicy.SKIP),
+            ),
+        )
+        log.info("created schedule", extra={"schedule": BRIDGE_SWEEP_SCHEDULE_ID})
+    except ScheduleAlreadyRunningError:
+        pass
+
+
 def tenant_migrate_workflow_id(version: str = CBM_VERSION) -> str:
     return f"wf:tenant-migrate:platform:cbm-{version}"
 
@@ -217,6 +244,7 @@ async def main() -> None:
     await ensure_tenant_migrations(client, settings)
     await ensure_freshness_schedule(client, settings)
     await ensure_run_files_schedule(client, settings)
+    await ensure_bridge_schedule(client, settings)
     acts = build_activities(settings)
     assessment = AssessmentActivities(settings, acts.db, acts.vault, acts.publisher, acts.config)
     tool_schedules = schedules.ScheduleActivities(settings, acts.db)
@@ -228,6 +256,9 @@ async def main() -> None:
     drives = DriveFileActivities(settings, acts.db)  # a drive's fetched files made uploads (ADR-0147)
     # API sources' schedules, each firing's run and the freshness sweep (ADR-0125)
     source_acts = source_schedules.SourceScheduleActivities(acts.db, acts.config, acts.publisher, acts.mailer)
+    bridge = BridgeActivities(
+        acts.db, acts.config, acts.publisher, acts.mailer
+    )  # the Bridge's sweep (ADR-0158)
     run_files = RunFileActivities(acts.db, acts.config, acts.store)  # run-file retention (ADR-0151)
     worker = Worker(
         client,
@@ -241,7 +272,8 @@ async def main() -> None:
         + reauth.all()
         + drives.all()
         + source_acts.all()
-        + run_files.all(),
+        + run_files.all()
+        + bridge.all(),
         interceptors=[TracingInterceptor()],
     )
     registry = Worker(
