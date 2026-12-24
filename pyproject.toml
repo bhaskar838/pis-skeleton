@@ -361,6 +361,7 @@ forbidden_modules = ["dcs_model_gateway", "anthropic", "openai", "boto3", "httpx
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib -ra --strict-markers"
+pythonpath = ["tests/bridge"]  # bridge_programs, which the Bridge's tests share
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"

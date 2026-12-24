@@ -558,6 +558,14 @@ Commit format: conventional commits.
   TLS over an in-memory store (`fakes_test.go`: keep it like `store`); `tests/bridge` runs `integration/` on a real
   Control DB (needs Go). Logs through `bridge_protocol/jsonlog`, whose redaction rules are dcs_common's
   (`contracts/examples/bridge/redaction.json`: change both). Compose's `bridge-relay`, port 8443
+- `bridge_agent` (ADR-0161) — the Bridge Agent, Go, `dcs-bridge`: runs on a client's machine, Windows or Linux, no cgo.
+  `internal/vault` (files sealed under a key DPAPI or a 0600 file keeps), `config` (`agent.json`, the installer's),
+  `settings` (the owner's: allowed resources, proxy, pause; never sent to DCS), `identity`, `link` (gRPC or the WebSocket,
+  proxies; TLS to the relay itself), `spool`, `work` (an `Adapter` per kind of software; what a job may touch is looked up
+  in `settings`, never read from the job; `Output.Part` cuts, compresses, hashes), `agent` (the loop, `session.go` one
+  connection, `status.go` the problems the local page words). Tests run on `synctest`'s fake clock and against
+  `relaytest`. A `_windows.go` file is linted with `GOOS=windows` (`scripts/go.sh` does) and tested by CI's
+  `agent-windows`. `tests/bridge/bridge_programs.py` builds and runs both programs for the integration tests
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `tests/e2e` — Playwright: a journey per phase (`specs/phaseN.spec.ts`, CI's `e2e-smoke`) and demos (`demo/`, by
   hand). The `staff` setup project does the staff's first login, once per stack; specs work as staff through

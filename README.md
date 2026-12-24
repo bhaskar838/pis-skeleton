@@ -48,6 +48,7 @@ services/control_api   Control plane API + Control DB migrations + provisioning 
 services/data_api      Tenant-scoped API; every request goes through TenantContext
 services/realtime_gw   WebSocket fan-out of org-scoped live events
 services/bridge_relay  What clients' machines with a Bridge Agent connect to (Go)
+bridge_agent           The Bridge Agent: for businesses whose data lives in software on their own computer (Go)
 packages/py/*          dcs_common · dcs_authz (RBAC) · dcs_vault (envelope encryption) · dcs_cbm (tenant migrations)
 packages/go/*          bridge_protocol (the Bridge's contract in Go, generated) · tools (pinned generators and checkers)
 packages/ts/*          ui (design system) · api-client (generated from OpenAPI) · auth (session policy) · config
@@ -69,8 +70,9 @@ make reset            # stop and DELETE local data
 
 ## Go
 
-The Bridge (`contracts/bridge`, `packages/go`, `services/bridge_relay`) is written in Go. `make lint`, `make test` and `make codegen` need the
-version `go.work` names, from [go.dev/dl](https://go.dev/dl/), and `scripts/ci/install_golangci_lint.sh` for the linter;
+The Bridge (`contracts/bridge`, `packages/go`, `services/bridge_relay`, `bridge_agent`) is written in Go. `make lint`,
+`make test` and `make codegen` need the version `go.work` names, from [go.dev/dl](https://go.dev/dl/), and
+`scripts/ci/install_golangci_lint.sh` for the linter;
 nothing else does. `scripts/go.sh` runs one part alone:
 
 ```bash

@@ -1,0 +1,148 @@
+"""The Bridge's two programs as processes, for tests: the relay (Go) on a test Control DB, and the agent (Go) of a
+machine whose files are in a folder. Both are built once in a run."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import shutil
+import socket
+import subprocess
+import time
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from control_api.testing import BRIDGE_PAIRING_KEY
+
+REPO = Path(__file__).parents[2]
+
+
+@cache
+def built(module: str, command: str) -> Path:
+    """The program, built from this tree (Go's own cache makes the second time quick)."""
+    go = shutil.which("go")
+    if go is None:
+        assert "CI" not in os.environ, "CI's job installs Go"
+        pytest.skip("Go is not installed")
+    out = REPO / ".tools" / "bridge" / Path(command).name
+    made = subprocess.run(  # noqa: S603 - our own program
+        [go, "build", "-o", str(out), command],
+        cwd=REPO / module,
+        env={**os.environ, "GOTOOLCHAIN": "local"},
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+    assert made.returncode == 0, made.stderr[-3000:]
+    return out
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port: int = s.getsockname()[1]
+        return port
+
+
+@contextmanager
+def process(
+    command: list[str], log: Path, env: dict[str, str] | None = None
+) -> Iterator[subprocess.Popen[bytes]]:
+    """A program until the block ends, then asked to stop. What it said is in ``log``."""
+    with log.open("ab") as said:
+        running = subprocess.Popen(  # noqa: S603 - built above
+            command, env={**os.environ, **(env or {})}, stdout=said, stderr=said, stdin=subprocess.DEVNULL
+        )
+        try:
+            yield running
+        finally:
+            running.terminate()
+            try:
+                running.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                running.kill()
+                running.wait()
+
+
+@contextmanager
+def relay(cluster: Any, s3: dict[str, str], folder: Path) -> Iterator[int]:
+    """The relay, with a CA of its own in ``folder``. Gives the port agents call."""
+    port, health = free_port(), free_port()
+    env = {
+        "DCS_ENV": "ci",
+        "DCS_BRIDGE_LISTEN": f"127.0.0.1:{port}",
+        "DCS_BRIDGE_HEALTH_LISTEN": f"127.0.0.1:{health}",
+        "DCS_BRIDGE_DEV_DIR": str(folder),
+        "DCS_CONTROL_DB_URL": cluster.control("dcs_control_bridge").replace(
+            "postgresql+asyncpg", "postgresql"
+        ),
+        "DCS_BRIDGE_PAIRING_KEY": BRIDGE_PAIRING_KEY,
+        "DCS_S3_ENDPOINT": s3["endpoint"],
+        "DCS_S3_BUCKET": "dcs-test",
+        "DCS_S3_ACCESS_KEY": s3["access_key"],
+        "DCS_S3_SECRET_KEY": s3["secret_key"],
+    }
+    program = built("services/bridge_relay", "./cmd/bridge-relay")
+    with process([str(program)], folder / "relay.log", env):
+        for _ in range(100):
+            asked = subprocess.run([str(program), "-healthy"], env={**os.environ, **env}, capture_output=True)  # noqa: S603
+            if asked.returncode == 0:
+                break
+            time.sleep(0.1)
+        else:
+            raise AssertionError((folder / "relay.log").read_text()[-3000:])
+        yield port
+
+
+class Machine:
+    """A client's machine with the agent on it."""
+
+    def __init__(self, folder: Path, port: int, ca: Path, name: str = "machine") -> None:
+        self.folder = folder / name
+        self.data, self.logs = self.folder / "data", self.folder / "logs"
+        self.folder.mkdir()
+        self.data.mkdir(mode=0o700)
+        self.config = self.folder / "agent.json"
+        self.config.write_text(
+            json.dumps(
+                {
+                    "relay": f"localhost:{port}",
+                    "ca_file": str(ca),
+                    "data_dir": str(self.data),
+                    "log_dir": str(self.logs),
+                }
+            )
+        )
+
+    def leave_code(self, code: str) -> None:
+        """As a silent install does (PAIRING_CODE)."""
+        (self.data / "pairing-code").write_text(code)
+
+    def on(self) -> Any:
+        """The machine switched on: the agent runs until the block ends."""
+        program = built("bridge_agent", "./cmd/dcs-bridge")
+        # as in an office without a proxy, whatever this server's environment says
+        env = {"HTTPS_PROXY": "", "https_proxy": "", "NO_PROXY": "*"}
+        return process([str(program), "run", "--config", str(self.config)], self.folder / "output.log", env)
+
+    def said(self) -> list[dict[str, Any]]:
+        log = self.logs / "bridge.log"
+        return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+
+    def heard(self, message: str) -> bool:
+        return any(line["msg"] == message for line in self.said())
+
+
+async def until(what: str, check: Callable[[], Awaitable[Any]], within: float = 30) -> Any:
+    """The check's first true answer."""
+    for _ in range(int(within / 0.1)):
+        if answer := await check():
+            return answer
+        await asyncio.sleep(0.1)
+    raise AssertionError(f"never: {what}")

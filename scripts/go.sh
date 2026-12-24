@@ -53,9 +53,12 @@ lint() {
   for dir in $(modules); do
     (cd "$dir" && golangci-lint run --build-tags integration --config "$OLDPWD/.golangci.yml" ./...)
   done
+  on_windows golangci-lint run --config ../.golangci.yml ./...
 }
 
 each() { local dir; for dir in $(modules); do (cd "$dir" && "$@"); done; }
+# Most agents run on Windows, and what is written for one system is not seen when the other is checked.
+on_windows() { (cd bridge_agent && GOOS=windows "$@"); }
 
 case "${1:-}" in
   tools) tools ;;
@@ -63,8 +66,11 @@ case "${1:-}" in
   check) check ;;
   lint) lint ;;
   test) each go test -race -count=1 ./... ;;
-  vuln) tools; each "$BIN/govulncheck" ./... ;;
-  licences) tools; each "$BIN/go-licenses" check --ignore dcs-pis.app --allowed_licenses="$LICENCES" ./... ;;
+  vuln) tools; each "$BIN/govulncheck" ./...; on_windows "$BIN/govulncheck" ./... ;;
+  licences)
+    tools
+    each "$BIN/go-licenses" check --ignore dcs-pis.app --allowed_licenses="$LICENCES" ./...
+    on_windows "$BIN/go-licenses" check --ignore dcs-pis.app --allowed_licenses="$LICENCES" ./... ;;
   baseline) tools; "$BIN/buf" build --path contracts/bridge --exclude-source-info -o "$BASELINE" ;;
   *) sed -n '2,11p' "$0" >&2; exit 2 ;;
 esac

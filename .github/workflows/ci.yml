@@ -191,6 +191,17 @@ jobs:
       - run: bash scripts/go.sh vuln
       - run: bash scripts/go.sh licences
 
+  # The Bridge Agent where most of them run (ADR-0161): what Windows seals and says is tested nowhere else.
+  agent-windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v7
+        with: {go-version-file: go.work, cache-dependency-path: "**/go.sum"}
+      - run: go test -count=1 ./...
+        working-directory: bridge_agent
+        env: {GOTOOLCHAIN: local}
+
   web:
     runs-on: ubuntu-24.04
     steps:
