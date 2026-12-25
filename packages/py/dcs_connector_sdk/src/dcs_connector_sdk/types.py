@@ -30,6 +30,7 @@ CheckReason = Literal[
     "timed_out",  # a database statement ran past the statement timeout
     "table_too_large",  # a table with no key holds more rows than one sync reads (ADR-0152 §6)
     "key_not_unique",  # the columns the owner named as a table's key are empty or repeated in some rows (ADR-0154)
+    "version_unsupported",  # the database's server is older than its driver reads (ADR-0172)
 ]
 LogLevel = Literal["info", "warning", "error"]
 

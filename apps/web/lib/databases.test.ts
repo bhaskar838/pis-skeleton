@@ -96,6 +96,18 @@ describe("the read-only user's snippet", () => {
     expect(defaultNamespace(engine)).toBe(""); // one database, one source
   });
 
+  it("writes MongoDB's as JavaScript", () => {
+    const text = "createUser({ user: '{{user}}', pwd: '{{password}}', roles: [{ role: 'read', db: '{{database}}' }] })";
+    expect(snippetText("mongodb", text, { user: "dcs_reader", password: "", database: "shop" })).toBe(
+      `createUser({ user: "dcs_reader", pwd: '<password>', roles: [{ role: 'read', db: "shop" }] })`,
+    );
+    const password = `x"' }); db.dropDatabase(); //\\`;
+    const hostile = snippetText("mongodb", text, { user: "a", password, database: "s" });
+    const made: unknown[] = [];
+    new Function("createUser", hostile)((user: unknown) => made.push(user)); // as the shell would run it
+    expect(made).toEqual([{ user: "a", pwd: password, roles: [{ role: "read", db: "s" }] }]);
+  });
+
   it("leaves an engine it cannot quote for as the spec has it", () => {
     expect(snippetText("sybase", SNIPPET, { user: "dcs" })).toBe(SNIPPET);
     expect(snippetText("postgres", "{{constructor}}", {})).toBe("<constructor>");

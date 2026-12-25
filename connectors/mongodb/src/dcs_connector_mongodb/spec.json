@@ -1,0 +1,65 @@
+{
+  "connector_spec_version": "2.0",
+  "connector": "mongodb",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "basic",
+      "fields": [
+        {
+          "name": "user",
+          "title": "User",
+          "secret": false,
+          "pattern": "^[A-Za-z0-9_$@.+-]{1,64}$",
+          "max_length": 64
+        },
+        { "name": "password", "title": "Password", "secret": true, "max_length": 1024 }
+      ],
+      "help": "The read-only user the snippet makes. DCS never asks for an owner's or an administrator's password."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Host",
+        "description": "The server's name, or the cluster's: for MongoDB Atlas, what follows mongodb+srv:// in its connection string (cluster0.abcde.mongodb.net).",
+        "format": "hostname",
+        "maxLength": 253
+      },
+      "port": {
+        "type": "integer",
+        "title": "Port",
+        "description": "Leave it empty for MongoDB Atlas, and for a server on the usual port, 27017.",
+        "minimum": 1,
+        "maximum": 65535
+      },
+      "database": { "type": "string", "title": "Database", "pattern": "^[^/\\\\. \"$*<>:|?]{1,63}$", "maxLength": 63 },
+      "auth_database": {
+        "type": "string",
+        "title": "Sign-in database",
+        "description": "The database the user was made in: admin, unless your administrator says otherwise.",
+        "pattern": "^[^/\\\\. \"$*<>:|?]{1,63}$",
+        "maxLength": 63,
+        "default": "admin"
+      }
+    },
+    "required": ["host", "database"],
+    "additionalProperties": false
+  },
+  "hosts": ["host"],
+  "streams": [],
+  "rate_limit": { "strategy": "fixed", "default_rps": 10 },
+  "database": {
+    "engine": "mongodb",
+    "namespace": "database",
+    "transport": "tls",
+    "networks": ["direct", "ssh", "bridge"],
+    "snippet": {
+      "language": "javascript",
+      "text": "db.getSiblingDB('admin').createUser({\n  user: '{{user}}',\n  pwd: '{{password}}',\n  roles: [{ role: 'read', db: '{{database}}' }]\n})",
+      "help": "Run it in mongosh as an administrator. On MongoDB Atlas, make the user on the Database Access page instead, with the role read on this database alone, and let DCS's addresses in on the Network Access page. DCS reads MongoDB 4.4 and newer, over TLS."
+    }
+  }
+}

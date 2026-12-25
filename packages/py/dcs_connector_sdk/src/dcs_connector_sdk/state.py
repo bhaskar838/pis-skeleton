@@ -142,7 +142,10 @@ class StreamState:
 
 
 def value_at(record: Mapping[str, Any], path: str) -> Any:
-    """``updatedAt`` or ``properties.hs_lastmodifieddate``: None when any step is missing."""
+    """``updatedAt`` or ``properties.hs_lastmodifieddate``: None when any step is missing. A name with a dot in it (a
+    database's column may have one) is that name first."""
+    if path in record:
+        return record[path]
     node: Any = record
     for part in path.split("."):
         if not isinstance(node, Mapping):

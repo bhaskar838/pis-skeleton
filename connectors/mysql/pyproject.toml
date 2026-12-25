@@ -7,7 +7,6 @@ requires-python = ">=3.12,<3.13"
 # PyMySQL (MIT, pure Python; its `rsa` extra signs in to MySQL 8's default accounts where there is no TLS, inside an SSH
 # tunnel; from 1.2.4, which tells a server without TLS nothing when TLS was asked for) and SQLAlchemy Core.
 dependencies = [
-  "certifi>=2024.8",
   "dcs-connector-sdk",
   "pymysql[rsa]>=1.2.4",
   "sqlalchemy>=2.0.36",

@@ -52,7 +52,7 @@ export function authLabel(type: string): string {
   );
 }
 
-const NAMES: Record<string, string> = { mariadb: "MariaDB", mysql: "MySQL", postgres: "PostgreSQL" };
+const NAMES: Record<string, string> = { mariadb: "MariaDB", mongodb: "MongoDB", mysql: "MySQL", postgres: "PostgreSQL" };
 
 /** A connector's name in words: its ID with a capital (the spec has no title), or the name its ID cannot give. */
 export function connectorLabel(id: string): string {

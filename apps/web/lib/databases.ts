@@ -33,6 +33,9 @@ const MYSQL: Quoting = {
   namespace: "",
 };
 
+/** MongoDB's snippet is JavaScript, run in its own shell. A source is one database there too. */
+const MONGODB: Quoting = { quote: JSON.stringify, literal: JSON.stringify, namespace: "" };
+
 /** What the snippet needs of an engine: how it quotes a name, and the namespace most databases keep their tables in. */
 const SNIPPETS: Record<string, Quoting> = {
   postgres: {
@@ -42,6 +45,7 @@ const SNIPPETS: Record<string, Quoting> = {
   },
   mysql: MYSQL,
   mariadb: MYSQL,
+  mongodb: MONGODB,
 };
 
 export function defaultNamespace(engine: string): string {
@@ -134,6 +138,10 @@ export const DATABASE_REASONS: Record<string, ReasonText> = {
   tls_failed: {
     title: "The connection could not be secured",
     help: "DCS reads a database only over TLS, with a certificate for this host name that a public authority signed. Check the host name, and that the server offers TLS.",
+  },
+  version_unsupported: {
+    title: "The server is too old",
+    help: "DCS cannot read this version of the database. The oldest one it reads is named beside the snippet.",
   },
   timed_out: { title: "The database took too long", help: "A query ran past the time DCS allows. An index on the column changes are read by usually helps." },
   table_too_large: {

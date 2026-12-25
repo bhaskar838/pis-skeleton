@@ -15,7 +15,6 @@ from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from typing import Any
 
-import certifi
 import pymysql
 import pytest
 from pymysql.constants import CLIENT, FIELD_TYPE
@@ -29,7 +28,7 @@ from control_api.certificates_testing import Issued, authority, issue, tls_serve
 from dcs_connector_mysql import MySQL
 from dcs_connector_mysql import catalog as catalog_module
 from dcs_connector_mysql.catalog import Catalog, Declared
-from dcs_connector_mysql.connector import CONVERSIONS, NoDate, tls_context
+from dcs_connector_mysql.connector import CONVERSIONS, NoDate
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.sql.connector import Limits, Target, Tls
 from dcs_connector_sdk.sql.discovery import cursor_kind
@@ -95,16 +94,6 @@ def test_the_drivers_settings_leave_nothing_to_the_machine() -> None:
         "defer_connect": True,
     }
     assert (context.verify_mode, context.check_hostname) == (ssl.CERT_REQUIRED, True)
-
-
-def test_public_cas_are_mozillas_and_an_uploaded_one_is_the_only_root(tmp_path: Any) -> None:
-    mozillas = ssl.create_default_context(cafile=certifi.where()).cert_store_stats()
-    assert tls_context(Tls()).cert_store_stats() == mozillas
-    own = tmp_path / "ca.pem"
-    own.write_text(authority().pem, encoding="ascii")
-    context = tls_context(Tls(ca_file=str(own), check_name=False))
-    assert context.cert_store_stats()["x509"] == 1
-    assert (context.verify_mode, context.check_hostname) == (ssl.CERT_REQUIRED, False)
 
 
 def test_inside_a_tunnel_tls_is_the_drivers_own_choice() -> None:

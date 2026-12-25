@@ -51,6 +51,7 @@ def test_the_image_ships_the_workspaces_connectors() -> None:
         "mailchimp",
         "mariadb",
         "meta_ads",
+        "mongodb",
         "mysql",
         "odoo",
         "onedrive",
@@ -101,7 +102,7 @@ class DatabaseSpecOnAnApi(Shop):
 @pytest.mark.parametrize(
     ("classes", "databases", "message"),
     [
-        ({}, {"lite": Shop}, "not a DatabaseConnector"),
+        ({}, {"lite": Shop}, "not a TableConnector"),
         ({}, {"lite": NotLite}, "names another ID"),
         ({}, {"lite": LiteWithoutItsBlock}, "ValueError"),
         ({"lite": DatabaseSpecOnAnApi}, {}, "a database's spec on an API's connector"),

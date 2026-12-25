@@ -116,7 +116,10 @@ Commit format: conventional commits.
   (ADR-0166): the public CAs, the owner's `ca_file`, its name checked or not, or a pin; `server_certificate` looks at a
   server's after the engine's `before_tls`, and `PINS_ANY` says whether its driver can pin one a CA signed. An engine may
   read its own catalog (`catalogue`, `reflect`) and say what a key is ordered by (`ordered`); `discovery.identifies`: which
-  unique index may serve as a key (never a partial one or one over an expression) (ADR-0171). Its tests
+  unique index may serve as a key (never a partial one or one over an expression) (ADR-0171). `sql.base.TableConnector`
+  is what every engine shares (`DatabaseConnector` is it over SQLAlchemy), `reading` its words, `tls` its context: an
+  engine without SQL is a `TableConnector` (ADR-0172). `nested.keyed` gives each item of a row's lists `_key` and
+  `_parent_key`, the same in every read; `database_manifest` names `_key` as such a table's key. Its tests
   run on SQLite (`sql/testing.py`'s `Lite`). `sql/contract_test.py` (ADR-0153) is the database contract suite, which each engine's
   integration tests call once with a `Fixture` on the real engine. import-linter: the contracts, dlt, requests,
   jsonschema, pyarrow, Authlib and PyYAML only, and SQLAlchemy in `sql/` alone
@@ -125,8 +128,8 @@ Commit format: conventional commits.
   the root `pyproject.toml` (workspace, import-linter's connector contract), the Makefile, CI, `gate.sh` and the
   Dockerfile name each one. Its streams' templates live in `dcs_cbm/templates/<id>.py`, bound to the parser family
   `<id>`; `tests/connector_templates` maps its cassettes through Bronze, the profiler, the template and the dry run
-  against golden core rows (`golden.py`, shared; `DCS_UPDATE_GOLDEN=1`); `test_postgres.py` there takes a real database
-  from S-04's routes to core and the assessment. A connector with webhooks keeps its events in
+  against golden core rows (`golden.py`, shared; `DCS_UPDATE_GOLDEN=1`); `test_postgres.py` and `test_mongodb.py` there
+  take a real database from S-04's routes to core (`owner_database.py`: every worker, for the next engine too). A connector with webhooks keeps its events in
   `webhooks/events.json` (synthetic until recorded). `razorpay` is the first (webhooks too); `hubspot` the OAuth
   reference (ADR-0124: the CRM search by last change, oldest first, 50 pages a sync; owners and pipelines read whole);
   `salesforce`, `zoho_crm` and `pipedrive` (ADR-0130) answer each account at its own address: the provider `keep`s
@@ -174,7 +177,10 @@ Commit format: conventional commits.
   database tests are `-m integration`. `mysql` (ADR-0171) is MariaDB's class too (`mariadb`: its own spec, and what only
   it has asked of the server): PyMySQL over a socket of ours, `catalog.py` reads `information_schema` (never `SHOW CREATE
   TABLE`), dates of zeros are null and counted, other impossible ones the server's text; `tests/mysql_servers.py` starts
-  the real servers and holds the cases both engines run
+  the real servers and holds the cases both engines run. `mongodb` (ADR-0172): PyMongo to one member, a filter made only
+  of names and values read from it; `documents.py` makes a document a row and says "later in MongoDB's order" across
+  types (`after`); a source without a port asks its service record (`SERVICE`, `egress.database_reach`);
+  `tests/mongo_wire.py` is a stand-in server, and the profiler says what DCS did (`Fixture.wrote`)
 - `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
   (catalog entry v1; internal data, not a contract) and against each other (the ID is the file's name; no name for
   two systems), shipped in the image (`DCS_CATALOG_DIR`) and loaded by bootstrap at every deploy. The seeds are the

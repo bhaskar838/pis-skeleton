@@ -22,7 +22,6 @@ month, 31 February) keeps the server's text, and so do ``TIME`` (it may be 27 ho
 
 from __future__ import annotations
 
-import hashlib
 import re
 import socket
 import ssl
@@ -31,7 +30,6 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime
 from typing import Any, Final
 
-import certifi
 import pymysql
 from pymysql.constants import CLIENT, CR, FIELD_TYPE
 from pymysql.converters import conversions
@@ -41,8 +39,9 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from dcs_connector_mysql.catalog import BY_NUMBER, Catalog, Declared
 from dcs_connector_sdk.rest import ConnectorError
-from dcs_connector_sdk.sql.connector import DatabaseConnector, Target, Tls
+from dcs_connector_sdk.sql.connector import DatabaseConnector, Target
 from dcs_connector_sdk.sql.discovery import Hints
+from dcs_connector_sdk.sql.tls import tls_context
 from dcs_connector_sdk.types import CheckReason, ResolvedConfig
 
 SQL_MODE: Final = (
@@ -110,29 +109,6 @@ CONVERSIONS: Final[Mapping[Any, Callable[..., Any]]] = {
     FIELD_TYPE.TIME: _text,
     FIELD_TYPE.BIT: _bits,
 }
-
-
-def held_to(fingerprint: str) -> type[ssl.SSLSocket]:
-    """A TLS socket that ends when the server shows another certificate than the one with ``fingerprint``, before
-    anything is written to it."""
-
-    class Held(ssl.SSLSocket):
-        def do_handshake(self, block: bool = False) -> None:
-            super().do_handshake(block)
-            shown = self.getpeercert(binary_form=True) or b""
-            if hashlib.sha256(shown).hexdigest() != fingerprint:
-                raise ssl.SSLCertVerificationError("not the certificate its owner pinned")
-
-    return Held
-
-
-def tls_context(tls: Tls) -> ssl.SSLContext:
-    context = ssl.create_default_context(cafile=tls.ca_file or certifi.where())
-    context.check_hostname = tls.check_name
-    if tls.pinned_sha256 is not None:
-        context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN  # trusted as it is, whoever signed it
-        context.sslsocket_class = held_to(tls.pinned_sha256)
-    return context
 
 
 class Session(pymysql.connections.Connection):  # type: ignore[misc] # PyMySQL ships no types
@@ -309,4 +285,4 @@ def _exactly(sock: socket.socket, size: int) -> bytes:
     return data
 
 
-__all__ = ["CONVERSIONS", "MySQL", "NoDate", "tls_context"]
+__all__ = ["CONVERSIONS", "MySQL", "NoDate"]

@@ -188,13 +188,14 @@ def test_an_increment_that_misses_a_change_is_found(db: Path) -> None:
 def test_pages_that_lose_rows_are_found(db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from dcs_connector_sdk.sql import connector as connector_module
 
-    original = connector_module.DatabaseConnector._records
+    original = connector_module.SqlTable.records
 
     def drops_the_last(self: Any, rows: Any, counts: dict[str, int]) -> list[dict[str, Any]]:
         records = original(self, rows, counts)
-        return records[:-1] if self.limits.page_rows == 2 and len(records) == 1 else records
+        pages_of_two = self.connector.limits.page_rows == 2
+        return records[:-1] if pages_of_two and len(records) == 1 else records
 
-    monkeypatch.setattr(connector_module.DatabaseConnector, "_records", drops_the_last)
+    monkeypatch.setattr(connector_module.SqlTable, "records", drops_the_last)
     found = {(f.case, f.detail) for f in contract_test.run(Keyed, fixture(db), now=SYNC)}
     assert ("pages", "pages of two rows did not read what one page does (or under 3 rows)") in found
     assert ("resume", "a snapshot over several syncs did not read every row once") in found
@@ -214,14 +215,16 @@ def test_a_value_of_another_kind_and_a_table_that_cannot_be_read_are_found(
 
 
 def test_a_table_that_cannot_be_read_is_found(db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    original = Keyed._whole
+    from dcs_connector_sdk.sql import connector as connector_module
 
-    def refuses(self: Any, conn: Any, table: Any, name: str) -> Iterator[Any]:
-        if name == "audit_log":
-            raise ConnectorError("forbidden", stream=name)
-        yield from original(self, conn, table, name)
+    original = connector_module.SqlTable.whole
 
-    monkeypatch.setattr(Keyed, "_whole", refuses)
+    def refuses(self: Any, most: int) -> Iterator[Any]:
+        if self.table.name == "audit_log":
+            raise ConnectorError("forbidden")
+        yield from original(self, most)
+
+    monkeypatch.setattr(connector_module.SqlTable, "whole", refuses)
     found = {(f.case, f.stream, f.detail) for f in contract_test.run(Keyed, fixture(db), now=SYNC)}
     assert found == {("values", "audit_log", "the table could not be read (forbidden)")}
 

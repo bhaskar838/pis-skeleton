@@ -19,7 +19,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.exc import SQLAlchemyError
 from temporalio import activity
 
 from acquire_worker.activities import SyncActivities, refused
@@ -29,8 +28,8 @@ from acquire_worker.databases import for_check, for_discovery, panel_limits
 from control_api.models import SourceDiscovery
 from dcs_common import context
 from dcs_connector_sdk.rest import ConnectorError
+from dcs_connector_sdk.sql.base import TableConnector
 from dcs_connector_sdk.sql.catalog import to_bytes
-from dcs_connector_sdk.sql.connector import DatabaseConnector
 from dcs_connector_sdk.sql.discovery import Discovery
 from dcs_connector_sdk.types import ResolvedConfig
 from dcs_contracts.workflows import (
@@ -122,7 +121,7 @@ class DiscoveryActivities:
         )
 
 
-def _look(connector: DatabaseConnector, cfg: ResolvedConfig) -> Discovery | str:
+def _look(connector: TableConnector, cfg: ResolvedConfig) -> Discovery | str:
     """What the database holds, or the reason code it could not be read for."""
     if connector.settings_errors(cfg):
         return "invalid_settings"
@@ -130,5 +129,3 @@ def _look(connector: DatabaseConnector, cfg: ResolvedConfig) -> Discovery | str:
         return connector.tables(cfg)
     except ConnectorError as exc:
         return exc.reason
-    except SQLAlchemyError as exc:
-        return connector.reason_for(exc)

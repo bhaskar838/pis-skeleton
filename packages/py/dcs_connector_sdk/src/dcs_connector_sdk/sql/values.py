@@ -16,7 +16,6 @@ a keyset position or a cursor kept in a stream's state. It never sees a value fr
 
 from __future__ import annotations
 
-import base64
 import ipaddress
 import json
 import math
@@ -164,8 +163,3 @@ def decode(value: Scalar | float, python_type: type[Any] | None) -> Any:
     if python_type is str:
         return text
     return value
-
-
-def b64(value: bytes) -> str:
-    """Bytes for a JSON document that cannot hold them otherwise (MongoDB's binary)."""
-    return base64.b64encode(value).decode("ascii")

@@ -30,6 +30,7 @@ from control_api.certificates_testing import authority, tls_server
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.sql import connector as connector_module
 from dcs_connector_sdk.sql import discovery as discovery_module
+from dcs_connector_sdk.sql import reading
 from dcs_connector_sdk.sql.connector import DatabaseConnector, Limits, Target, Tls
 from dcs_connector_sdk.sql.discovery import Hints
 from dcs_connector_sdk.sql.testing import (
@@ -147,7 +148,7 @@ def test_a_check_refused_on_the_way_says_why(db: Path) -> None:
 
 
 class Greeted(Lite):
-    """An engine whose server speaks TLS from the first byte."""
+    """An engine that says something before TLS begins."""
 
     def before_tls(self, sock: socket.socket) -> None:
         assert sock.getpeername()[0] == "127.0.0.1"  # the address the guard gave, whatever the host is called
@@ -180,11 +181,9 @@ def test_a_server_that_shows_no_certificate_says_why() -> None:
     with tls_server(authority(), babble) as port, pytest.raises(ConnectorError) as plain:
         shown(port)
     assert (gone.value.reason, plain.value.reason) == ("unreachable", "tls_failed")
-    with (
-        tls_server(authority()) as port,
-        pytest.raises(NotImplementedError),
-    ):  # an engine says how TLS begins on it
-        shown(port, Lite)
+    ca = authority()
+    with tls_server(ca) as port:  # an engine that says nothing first: TLS from the first byte
+        assert shown(port, Lite) == ca.der
 
 
 @pytest.mark.parametrize(
@@ -446,17 +445,17 @@ def test_a_snapshot_reads_the_table_in_keyset_pages(db: Path) -> None:
 
 
 def test_pages_are_sized_by_what_the_rows_weigh(db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(connector_module, "FIRST_ROWS", 1)
+    monkeypatch.setattr(reading, "FIRST_ROWS", 1)
     events = run(lite(), db, StreamSelection("orders", cursor="updated_at"))
     sizes = [len(e.records) for e in events if isinstance(e, RecordBatch)]
     assert sizes == [1, 6]  # one row to learn their size, then ten times as many
 
-    monkeypatch.setattr(connector_module, "PAGE_BYTES", 200)  # two such rows
+    monkeypatch.setattr(reading, "PAGE_BYTES", 200)  # two such rows
     events = run(lite(), db, StreamSelection("orders", cursor="updated_at"))
     assert [len(e.records) for e in events if isinstance(e, RecordBatch)] == [1, 2, 2, 2]
     assert [r["id"] for r in records(events)] == list(range(1, 8))
 
-    monkeypatch.setattr(connector_module, "PAGE_BYTES", 1)  # never less than a row
+    monkeypatch.setattr(reading, "PAGE_BYTES", 1)  # never less than a row
     clock = Clock()
     first = final(run(lite(clock), db, StreamSelection("orders", cursor="updated_at")))
     change(db, update(ORDERS).where(ORDERS.c.id < 4).values(updated_at=T0 + timedelta(days=1)))
@@ -824,7 +823,6 @@ def test_a_driver_error_during_a_read_is_a_reason(db: Path) -> None:
 
 
 def test_tables_whose_names_clash_cannot_be_read(db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from dcs_connector_sdk.sql import connector as connector_module
 
     monkeypatch.setattr(connector_module, "stream_name", lambda ns, t, d: "orders" if t != "audit_log" else t)
     with pytest.raises(ConnectorError) as raised:
@@ -871,7 +869,7 @@ def test_a_cursor_with_no_python_form_reads_whole_each_sync(db: Path) -> None:
 
 
 def test_a_kept_position_with_no_python_form_is_bound_as_its_text() -> None:
-    bound = connector_module._bound
+    bound = reading.bound
     assert bound("2026-03-02T10:00:00", datetime) == datetime(2026, 3, 2, 10)  # noqa: DTZ001
     assert bound("infinity", datetime) == "infinity" and bound("x", int) == "x"
     assert bound(None, int) is None and bound("7", None) == "7"

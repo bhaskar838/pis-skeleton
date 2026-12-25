@@ -129,18 +129,19 @@ def _declared(column_type: Any) -> str:
 
 
 def candidates(
-    columns: Sequence[ReflectedColumn], moved_by_engine: frozenset[str], indexed: frozenset[str]
+    columns: Iterable[ColumnInfo],
+    moved_by_engine: frozenset[str] = frozenset(),
+    indexed: frozenset[str] = frozenset(),
 ) -> tuple[str, ...]:
     """Cursor candidates in the order S-04 offers them."""
     ranked: list[tuple[int, int, int, str]] = []
     for column in columns:
-        name, kind = column["name"], cursor_kind(column["type"])
-        named = _LETTERS.sub("", name.lower()) in CURSOR_NAMES
-        engine = name in moved_by_engine
-        if kind is None or not (named or engine):
+        named = _LETTERS.sub("", column.name.lower()) in CURSOR_NAMES
+        engine = column.name in moved_by_engine
+        if column.cursor is None or not (named or engine):
             continue
         ranked.append(
-            (0 if engine else 1, 0 if not column["nullable"] else 1, 0 if name in indexed else 1, name)
+            (0 if engine else 1, 1 if column.nullable else 0, 0 if column.name in indexed else 1, column.name)
         )
     return tuple(name for *_, name in sorted(ranked))
 
@@ -192,7 +193,11 @@ def discover(
             pk = primary.get((namespace, table))
             key = _key(pk["constrained_columns"] if pk else [], unique_sets, by_name)
             moved = frozenset(hint.moved_by_engine.get(table, frozenset()))
-            cursors = candidates(cols, moved, frozenset(indexed))
+            infos = tuple(
+                ColumnInfo(c["name"], _declared(c["type"]), bool(c["nullable"]), cursor_kind(c["type"]))
+                for c in cols
+            )
+            cursors = candidates(infos, moved, frozenset(indexed))
             found.append(
                 StreamDescriptor(
                     name=stream_name(namespace, table, defaults),
@@ -204,12 +209,7 @@ def discover(
                     namespace=namespace,
                     table=table,
                     kind="view" if table in views else "table",
-                    columns=tuple(
-                        ColumnInfo(
-                            c["name"], _declared(c["type"]), bool(c["nullable"]), cursor_kind(c["type"])
-                        )
-                        for c in cols
-                    ),
+                    columns=infos,
                     foreign_keys=tuple(
                         ForeignKeyInfo(
                             tuple(fk["constrained_columns"]),

@@ -10,14 +10,17 @@ owner. The cases:
   ``unreachable`` or ``timed_out``, each a reason code, never an exception.
 * ``discover``: the same tables, keys and cursor candidates twice; every name a valid stream name; the fixture's table
   found with a key and its cursor among the candidates.
-* ``values``: every table discovery found reads, and every value is text, a whole number, a boolean or null.
+* ``values``: every table discovery found reads, and every value is text, a whole number, a boolean or null (in the
+  objects and lists of an engine that holds documents, every leaf).
 * ``pages``: keyset pages reach the end: two rows a page reads what one page does, no row twice.
 * ``resume``: under a row guard of two rows, a snapshot goes on across syncs from where it stopped and ends with every
   row read once.
 * ``increment``: after the snapshot, an increment reads the rows ``touch`` moved and those at the cursor only, the
   cursor never goes back, and a second increment keeps nothing.
 * ``guards``: through a DCS session, creating a table, inserting, updating and deleting are refused, as the read-only
-  user and as ``Fixture.owner``, a user that can write: the session alone must refuse; and nothing it tried lasts.
+  user and as ``Fixture.owner``, a user that can write: the session alone must refuse; and nothing it tried lasts. An
+  engine whose sessions take no SQL has nothing to refuse with (MongoDB has no read-only session): DCS finds and reads
+  everything as the user that can write, and ``Fixture.wrote`` gives the server's own word on what it was asked.
 * ``no_secret_logged``: nothing logged at production levels meanwhile holds a credential's value.
 
 Findings name a case, a stream and what broke, never a value.
@@ -37,8 +40,9 @@ from sqlalchemy.schema import CreateTable
 
 from dcs_connector_sdk.contract_test import SECRET_MIN, Finding, _captured
 from dcs_connector_sdk.rest import ConnectorError
-from dcs_connector_sdk.sql.connector import DatabaseConnector, Limits, Reach, Target, Tls
-from dcs_connector_sdk.sql.discovery import cursor_kind
+from dcs_connector_sdk.sql.base import Reach, TableConnector, Target, Tls
+from dcs_connector_sdk.sql.connector import DatabaseConnector
+from dcs_connector_sdk.sql.reading import Limits
 from dcs_connector_sdk.state import CursorKind, StreamState, order
 from dcs_connector_sdk.types import (
     LogEvent,
@@ -75,6 +79,8 @@ class Fixture:
     cursor: str
     touch: Callable[[int], None]  # moves the cursor of n rows past every other row's, as the database's owner
     owner: ResolvedConfig | None = None  # a user that can write
+    # For an engine without SQL: what the server says ``owner`` did that was not reading, by the server's own names
+    wrote: Callable[[], Sequence[str]] | None = None
 
 
 @dataclass
@@ -85,7 +91,7 @@ class _Read:
 
 
 def _read(
-    connector: DatabaseConnector,
+    connector: TableConnector,
     cfg: ResolvedConfig,
     selection: StreamSelection,
     state: StreamState | None = None,
@@ -102,16 +108,20 @@ def _read(
     return out
 
 
-def _scalar(value: Any) -> bool:
+def _kept(value: Any, documents: bool) -> bool:
+    if documents and isinstance(value, Mapping):
+        return all(isinstance(k, str) and _kept(v, documents) for k, v in value.items())
+    if documents and isinstance(value, list):
+        return all(_kept(v, documents) for v in value)
     return value is None or isinstance(value, str | int | bool)
 
 
 class _Suite:
-    def __init__(self, cls: type[DatabaseConnector], fixture: Fixture, now: datetime) -> None:
+    def __init__(self, cls: type[TableConnector], fixture: Fixture, now: datetime) -> None:
         self.cls, self.fixture, self.now = cls, fixture, now
         self.findings: list[Finding] = []
 
-    def connector(self, reach: Reach | None = None, **limits: Any) -> DatabaseConnector:
+    def connector(self, reach: Reach | None = None, **limits: Any) -> TableConnector:
         return self.cls(reach or self.fixture.reach, clock=lambda: self.now, limits=Limits(**limits))
 
     def note(self, case: str, stream: str | None, detail: str) -> None:
@@ -189,7 +199,7 @@ class _Suite:
             except ConnectorError as exc:
                 self.note("values", table.name, f"the table could not be read ({exc.reason})")
                 continue
-            if not all(_scalar(v) for r in read.records for v in r.values()):
+            if not all(_kept(v, self.cls.DOCUMENTS) for r in read.records for v in r.values()):
                 self.note("values", table.name, "a value is not text, a whole number, a boolean or null")
 
     def keys(self, table: StreamDescriptor, records: Sequence[Mapping[str, Any]]) -> list[tuple[Any, ...]]:
@@ -260,9 +270,7 @@ class _Suite:
             self.note("increment", table.name, "the cursor went back")
 
     def kind(self, table: StreamDescriptor) -> CursorKind:
-        with self.connector().session(self.fixture.cfg) as conn:
-            reflected = self.reflect(conn, table)
-        return cursor_kind(reflected.columns[self.fixture.cursor].type) or "string"
+        return next((c.cursor for c in table.columns if c.name == self.fixture.cursor), None) or "string"
 
     @staticmethod
     def reflect(conn: Connection, table: StreamDescriptor) -> Table:
@@ -270,10 +278,13 @@ class _Suite:
         return Table(table.table, MetaData(), schema=table.namespace, autoload_with=conn)
 
     def guards(self, table: StreamDescriptor) -> None:
+        connector = self.connector()
+        if not isinstance(connector, DatabaseConnector):
+            self.only_reads(connector)
+            return
         users = [("the read-only user", self.fixture.cfg)]
         if self.fixture.owner is not None:
             users.append(("a user that can write", self.fixture.owner))
-        connector = self.connector()
         for who, cfg in users:
             for what, statement in self.probes(connector, cfg, table):
                 try:
@@ -285,6 +296,16 @@ class _Suite:
         names = [t.table for t in connector.tables(self.fixture.cfg).tables]
         if PROBE_TABLE in names:
             self.note("guards", None, "a table a session created lasted")
+
+    def only_reads(self, connector: TableConnector) -> None:
+        owner, wrote = self.fixture.owner, self.fixture.wrote
+        if owner is None or wrote is None:
+            self.note("guards", None, "without SQL sessions, the fixture says what a user that can write did")
+            return
+        for table in connector.discover(owner):
+            _read(connector, owner, StreamSelection(table.name))
+        for what in sorted(set(wrote())):
+            self.note("guards", None, f"DCS did more than read: {what}")
 
     def probes(
         self, connector: DatabaseConnector, cfg: ResolvedConfig, table: StreamDescriptor
@@ -311,7 +332,7 @@ class _Suite:
             self.note("no_secret_logged", None, f"{leaked} log lines hold a credential's value")
 
 
-def run(cls: type[DatabaseConnector], fixture: Fixture, *, now: datetime) -> list[Finding]:
+def run(cls: type[TableConnector], fixture: Fixture, *, now: datetime) -> list[Finding]:
     """Every case for one database connector against the database its tests seeded; ``[]`` when it keeps them."""
     suite = _Suite(cls, fixture, now)
     if not suite.spec():

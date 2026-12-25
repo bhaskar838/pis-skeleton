@@ -7,7 +7,8 @@ landing file. Only the stream's own table carries the stream's ``primary_key``, 
 ``state_after``: the state the next incremental sync starts from, cursor and hashed keys only, never a value.
 
 A database's streams are not in its connector's spec: a table's key and cursor are the ones its state names. A table's
-state also holds the key values a snapshot stopped at, so the manifest does.
+state also holds the key values a snapshot stopped at, so the manifest does. A table made of a document's list is keyed
+by the ``_key`` its items were given (``sql.nested``).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from datetime import UTC, datetime
 from typing import Literal
 
 from dcs_connector_sdk.bronze import BronzeTable
+from dcs_connector_sdk.sql.nested import KEY
 from dcs_connector_sdk.state import StreamState
 from dcs_contracts.connector_spec import ConnectorSpec
 from dcs_contracts.manifest import MANIFEST_VERSION, Manifest, Producer, Stream, Window, validate_manifest
@@ -119,6 +121,8 @@ def _manifest(
             entry["primary_key"], entry["cursor_field"] = list(named[0]), named[1]
             if table.stream in states:
                 entry["state_after"] = states[table.stream].to_json()
+        elif channel == "DATABASE" and KEY in table.columns:
+            entry["primary_key"] = [KEY]
         entries.append(entry)
     return validate_manifest(
         {

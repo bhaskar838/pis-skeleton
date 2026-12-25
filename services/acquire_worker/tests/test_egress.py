@@ -12,6 +12,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
+import dns.exception
+import dns.name
+import dns.resolver
 import pytest
 import requests
 
@@ -20,10 +23,12 @@ from acquire_worker.egress import (
     EgressPolicy,
     GuardedAdapter,
     database_reach,
+    dials,
     guarded_session,
     host_of,
     is_public,
     policy_for,
+    services,
 )
 from acquire_worker.oauth import OAuthActivities
 from acquire_worker.sources import SourceTls
@@ -413,3 +418,117 @@ def test_a_database_that_cannot_be_reached_says_why(spec: Any, settings: dict[st
     ):
         pass
     assert refused.value.reason == reason
+
+
+# ------------------------------------------------------------------- a cluster known by a service record (ADR-0172)
+CLUSTER = {
+    "s0.abcde.mongo.test": ["93.184.216.34"],
+    "s1.abcde.mongo.test": ["93.184.216.35"],
+    "inside.abcde.mongo.test": ["10.0.0.7"],
+    "cluster0.abcde.mongo.test": ["93.184.216.40"],
+    "mongo.test": ["93.184.216.41"],
+}
+
+
+def cluster(
+    members: list[tuple[str, int]], up: Sequence[str] = ("93.184.216.34",), **settings: Any
+) -> tuple[Target | str, list[str]]:
+    """Where the guard leads a source whose service record names ``members``, or why it does not, and the records it
+    asked for."""
+    asked: list[str] = []
+
+    def records(name: str) -> Sequence[tuple[str, int]]:
+        asked.append(name)
+        return members
+
+    reach = database_reach(
+        DATABASE, (), answers(CLUSTER), usual_port=27017, service="_mongodb._tcp", records=records,
+        dial=lambda address, _: address in up,
+    )  # fmt: skip
+    cfg = ResolvedConfig({"host": "Cluster0.abcde.mongo.test", **settings}, "basic", {})
+    try:
+        with reach(cfg) as target:
+            return target, asked
+    except ConnectorError as exc:
+        return exc.reason, asked
+
+
+def test_a_cluster_is_read_at_the_first_member_that_answers() -> None:
+    both = [("s0.abcde.mongo.test", 27017), ("s1.abcde.mongo.test", 27018)]
+    record = ["_mongodb._tcp.cluster0.abcde.mongo.test"]
+    first = Target("s0.abcde.mongo.test", "93.184.216.34", 27017, Tls())
+    second = Target("s1.abcde.mongo.test", "93.184.216.35", 27018, Tls())
+    assert cluster(both) == (first, record)  # TLS for the member's own name
+    assert cluster(both, up=["93.184.216.35"]) == (second, record)
+    assert cluster(both, up=[]) == (first, record)  # nobody answers: the driver says so
+    assert cluster([("gone.abcde.mongo.test", 27017), both[1]], up=["93.184.216.35"]) == (second, record)
+    assert cluster([("gone.abcde.mongo.test", 27017)]) == ("unreachable", record)
+
+
+def test_a_record_leads_nowhere_its_host_would_not() -> None:
+    near = ("s0.abcde.mongo.test", 27017)
+    for other in ("s0.elsewhere.test", "s0.xabcde.mongo.test", "abcde.mongo.test", "mongo.test"):
+        assert cluster([near, (other, 27017)])[0] == "blocked_address", other
+    assert (
+        cluster([near, ("inside.abcde.mongo.test", 27017)])[0] == "blocked_address"
+    )  # one at a private address
+    assert (
+        cluster([("mongo.test", 27017)], host="shop.test")[0] == "blocked_address"
+    )  # a whole top-level domain
+    assert cluster([near, *[("s1.elsewhere.test", 1)] * 12])[0] == "blocked_address"
+
+
+def test_a_port_is_the_owners_the_records_or_the_usual_one() -> None:
+    alone = Target("Cluster0.abcde.mongo.test", "93.184.216.40", 27017, Tls())
+    assert cluster([]) == (alone, ["_mongodb._tcp.cluster0.abcde.mongo.test"])
+    typed = cluster([("s0.abcde.mongo.test", 27017)], port=27099)
+    assert typed == (
+        Target("Cluster0.abcde.mongo.test", "93.184.216.40", 27099, Tls()),
+        [],
+    )  # no record is asked for
+    usual = database_reach(DATABASE, (), answers(CLUSTER), usual_port=3306)  # an engine without such records
+    with usual(ResolvedConfig({"host": "mongo.test"}, "basic", {})) as target:
+        assert target == Target("mongo.test", "93.184.216.41", 3306, Tls())
+    with (
+        pytest.raises(ConnectorError) as refused,
+        database_reach(DATABASE, (), answers(CLUSTER))(ResolvedConfig({"host": "mongo.test"}, "basic", {})),
+    ):
+        pass
+    assert refused.value.reason == "invalid_settings"
+
+
+class Srv:
+    def __init__(self, priority: int, weight: int, port: int, target: str) -> None:
+        self.priority, self.weight, self.port = priority, weight, port
+        self.target = dns.name.from_text(target)
+
+
+def test_a_service_record_is_read_in_its_own_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    found: Any = [
+        Srv(1, 0, 27017, "S2.mongo.test."),
+        Srv(0, 1, 27017, "s1.mongo.test."),
+        Srv(0, 5, 27018, "s0.mongo.test."),
+    ]
+
+    def ask(name: str, kind: str, **_: Any) -> Any:
+        assert (name, kind) == ("_mongodb._tcp.mongo.test", "SRV")
+        if isinstance(found, Exception):
+            raise found
+        return found
+
+    monkeypatch.setattr(dns.resolver, "resolve", ask)
+    asked = "_mongodb._tcp.mongo.test"
+    assert services(asked) == [("s0.mongo.test", 27018), ("s1.mongo.test", 27017), ("s2.mongo.test", 27017)]
+    for none in (dns.resolver.NXDOMAIN(), dns.resolver.NoAnswer()):
+        found = none
+        assert services(asked) == []
+    found = dns.exception.Timeout()
+    with pytest.raises(OSError, match="Timeout"):
+        services(asked)
+
+
+def test_a_member_is_there_when_it_takes_a_connection() -> None:
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        port = listener.getsockname()[1]
+        assert dials("127.0.0.1", port)
+    assert not dials("127.0.0.1", port)

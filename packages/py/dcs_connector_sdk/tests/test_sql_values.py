@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from dcs_connector_sdk.sql.values import TooLargeError, b64, decode, encode
+from dcs_connector_sdk.sql.values import TooLargeError, decode, encode
 
 
 @pytest.mark.parametrize(
@@ -134,7 +134,3 @@ def test_decode_without_a_type_keeps_the_value() -> None:
 def test_a_value_that_cannot_be_decoded_says_so(value: Any, python_type: type[Any]) -> None:
     with pytest.raises(ValueError):
         decode(value, python_type)
-
-
-def test_b64() -> None:
-    assert b64(b"\x00\x01") == "AAE="

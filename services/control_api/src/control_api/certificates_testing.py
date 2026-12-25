@@ -55,6 +55,16 @@ class Issued:
     def sha256(self) -> str:
         return self.certificate.fingerprint(hashes.SHA256()).hex()
 
+    def server_context(self) -> ssl.SSLContext:
+        """TLS as a server that shows this certificate."""
+        with tempfile.TemporaryDirectory() as folder:
+            cert, key = Path(folder, "server.crt"), Path(folder, "server.key")
+            cert.write_text(self.pem, encoding="ascii")
+            key.write_text(self.key_pem, encoding="ascii")
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(cert, key)
+        return context
+
     def server(self, *hosts: str, name: str = "db.internal", days: int = 90) -> Issued:
         """A server's certificate this one signs."""
         return issue(name, *hosts, signer=self, days=days)
@@ -90,12 +100,7 @@ def authority(name: str = "Shop floor CA", days: int = 365) -> Issued:
 def tls_server(issued: Issued, greet: Callable[[socket.socket], bool] = lambda _: True) -> Iterator[int]:
     """A server on this machine that shows ``issued`` to whoever begins TLS; its port. ``greet`` answers what an
     engine's protocol says first, and says whether TLS follows. Nothing after the handshake is answered."""
-    with tempfile.TemporaryDirectory() as folder:
-        cert, key = Path(folder, "server.crt"), Path(folder, "server.key")
-        cert.write_text(issued.pem, encoding="ascii")
-        key.write_text(issued.key_pem, encoding="ascii")
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.load_cert_chain(cert, key)
+    context = issued.server_context()
     listener = socket.create_server(("127.0.0.1", 0))
 
     def serve() -> None:

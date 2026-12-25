@@ -10,6 +10,7 @@ from sqlalchemy import Date, DateTime, Float, Integer, LargeBinary, Numeric, Str
 from sqlalchemy.types import NullType, TypeEngine
 
 from dcs_connector_sdk.sql.discovery import _declared, _key, candidates, cursor_kind, identifies, python_type
+from dcs_connector_sdk.types import ColumnInfo
 
 
 class Unprintable(TypeEngine[Any]):
@@ -56,7 +57,7 @@ def column(name: str, column_type: Any, nullable: bool = True) -> Any:
 
 
 def test_candidates_rank_the_engines_columns_then_not_null_then_indexed() -> None:
-    columns = [
+    reflected = [
         column("id", Integer(), False),
         column("modified", DateTime()),
         column("Updated At", DateTime()),
@@ -65,6 +66,7 @@ def test_candidates_rank_the_engines_columns_then_not_null_then_indexed() -> Non
         column("updated", String()),  # named like one, but text
         column("row_ver", LargeBinary(), False),
     ]
+    columns = [ColumnInfo(c["name"], "", c["nullable"], cursor_kind(c["type"])) for c in reflected]
     assert candidates(columns, frozenset({"row_ver"}), frozenset({"modified"})) == (
         "row_ver",
         "last_update",

@@ -66,6 +66,7 @@ COPY connectors/dropbox/pyproject.toml connectors/dropbox/pyproject.toml
 COPY connectors/postgres/pyproject.toml connectors/postgres/pyproject.toml
 COPY connectors/mysql/pyproject.toml connectors/mysql/pyproject.toml
 COPY connectors/mariadb/pyproject.toml connectors/mariadb/pyproject.toml
+COPY connectors/mongodb/pyproject.toml connectors/mongodb/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-workspace
 COPY packages/py packages/py
 COPY services/control_api services/control_api
@@ -116,6 +117,7 @@ COPY connectors/dropbox/src connectors/dropbox/src
 COPY connectors/postgres/src connectors/postgres/src
 COPY connectors/mysql/src connectors/mysql/src
 COPY connectors/mariadb/src connectors/mariadb/src
+COPY connectors/mongodb/src connectors/mongodb/src
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
 # The embedding model, pinned to one revision and checked file by file against its SHA-256 (mapping_worker.embeddings)

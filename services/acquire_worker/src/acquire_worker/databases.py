@@ -14,7 +14,8 @@ from datetime import timedelta
 
 from acquire_worker.connectors import ShippedDatabase
 from control_api.config import ConfigRegistry
-from dcs_connector_sdk.sql.connector import Limits, Reach
+from dcs_connector_sdk.sql.base import Reach
+from dcs_connector_sdk.sql.reading import Limits
 from dcs_connector_sdk.state import StreamState
 
 ReachFor = Callable[[ShippedDatabase], Reach]  # tests give a database beside them

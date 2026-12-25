@@ -119,7 +119,8 @@ from dcs_connector_sdk.drive import STREAM as DRIVE_STREAM
 from dcs_connector_sdk.manifest import api_manifest, database_manifest, timestamp
 from dcs_connector_sdk.ratelimit import BucketStore, Limiter, MemoryBuckets, limit
 from dcs_connector_sdk.rest import ConnectorError, RestConnector
-from dcs_connector_sdk.sql.connector import DatabaseConnector, Limits, Reach
+from dcs_connector_sdk.sql.base import Reach, TableConnector
+from dcs_connector_sdk.sql.reading import Limits
 from dcs_connector_sdk.state import StateError, StreamState
 from dcs_connector_sdk.types import ResolvedConfig
 from dcs_connector_sdk.webhooks import parse_event, verify
@@ -224,7 +225,13 @@ class SyncActivities:
     def reach_for(self, shipped: ShippedDatabase, tls: SourceTls | None) -> Reach:
         if self.reach is not None:
             return self.reach(shipped)
-        return database_reach(shipped.spec, self.settings.acquire_private_hosts, tls=tls)
+        return database_reach(
+            shipped.spec,
+            self.settings.acquire_private_hosts,
+            tls=tls,
+            usual_port=shipped.cls.DEFAULT_PORT,
+            service=shipped.cls.SERVICE,
+        )
 
     async def open_source(
         self, org_id: str, tenant_id: str, source_id: str, channels: Collection[str]
@@ -273,7 +280,7 @@ class SyncActivities:
     @contextlib.contextmanager
     def _connector(
         self, opened: Opened, sync: SyncSourceInput, limits: Limits, started: datetime, progress: Progress
-    ) -> Iterator[RestConnector | DatabaseConnector]:
+    ) -> Iterator[RestConnector | TableConnector]:
         """The source's connector for a sync. Its clock is the run's start: every attempt reads up to the same
         moment, the manifest's window."""
         shipped = opened.shipped

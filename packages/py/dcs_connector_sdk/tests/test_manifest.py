@@ -119,8 +119,9 @@ def test_a_database_batchs_tables_take_their_key_and_cursor_from_their_states(tm
     (work := tmp_path / "w").mkdir()
     (out := tmp_path / "o").mkdir()
     writer = BronzeWriter(work, parser="lite/1.0.0")
-    writer.add("orders", [{"id": 1, "updated_at": "2026-03-02T09:00:00"}], page=1)
-    writer.add("audit_log", [{"what": "w"}], page=1)
+    line = {"_key": "1/lines/1", "_parent_key": "1", "sku": "a"}
+    writer.add("orders", [{"id": 1, "updated_at": "2026-03-02T09:00:00", "lines": [line]}], page=1)
+    writer.add("audit_log", [{"what": "w", "tags": ["a"]}], page=1)
     stored = _stored_any(writer.finish(out))
     states = {
         "orders": StreamState("2026-03-02T09:00:00", key=("id",), cursor_field="updated_at"),
@@ -132,6 +133,9 @@ def test_a_database_batchs_tables_take_their_key_and_cursor_from_their_states(tm
     assert by_name["orders"]["primary_key"] == ["id"] and by_name["orders"]["cursor_field"] == "updated_at"
     assert by_name["audit_log"]["primary_key"] == [] and by_name["audit_log"]["cursor_field"] is None
     assert by_name["orders"]["state_after"] == states["orders"].to_json()
+    lines = by_name["orders-lines"]  # a document's lines carry a key of their own, and no state
+    assert lines["primary_key"] == ["_key"] and "state_after" not in lines
+    assert "primary_key" not in by_name["audit_log-tags"]
     with pytest.raises(ValueError, match="does not have"):  # a table that was read always has a state
         _database(stored, {"orders": states["orders"]})
 

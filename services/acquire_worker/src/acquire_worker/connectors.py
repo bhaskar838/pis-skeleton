@@ -22,7 +22,7 @@ from typing import Any
 import requests
 
 from dcs_connector_sdk.rest import RestConnector
-from dcs_connector_sdk.sql.connector import DatabaseConnector, Target
+from dcs_connector_sdk.sql.base import TableConnector, Target
 from dcs_connector_sdk.types import ResolvedConfig
 from dcs_contracts.connector_spec import ConnectorSpec, is_database
 
@@ -56,7 +56,7 @@ class Shipped:
 
 @dataclass(frozen=True)
 class ShippedDatabase:
-    cls: type[DatabaseConnector]
+    cls: type[TableConnector]
     spec: ConnectorSpec
     sha256: str
 
@@ -77,7 +77,7 @@ class ConnectorRegistry:
     def __init__(
         self,
         classes: Mapping[str, type[RestConnector]],
-        databases: Mapping[str, type[DatabaseConnector]] | None = None,
+        databases: Mapping[str, type[TableConnector]] | None = None,
     ) -> None:
         self._shipped: dict[str, Shipped] = {}
         self._databases: dict[str, ShippedDatabase] = {}
@@ -96,8 +96,8 @@ class ConnectorRegistry:
                 raise ConnectorLoadError(f"connector {name}: a database's spec on an API's connector")
             self._shipped[name] = Shipped(cls, spec, spec_sha256(spec))
         for name, engine in (databases or {}).items():
-            if not (isinstance(engine, type) and issubclass(engine, DatabaseConnector)):
-                raise ConnectorLoadError(f"connector {name}: not a DatabaseConnector")
+            if not (isinstance(engine, type) and issubclass(engine, TableConnector)):
+                raise ConnectorLoadError(f"connector {name}: not a TableConnector")
             if getattr(engine, "id", None) != name:
                 raise ConnectorLoadError(f"connector {name}: its class names another ID")
             if name in self._shipped:

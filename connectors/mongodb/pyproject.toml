@@ -1,0 +1,22 @@
+[project]
+name = "dcs-connector-mongodb"
+version = "1.0.0"
+description = "DCS connector for MongoDB: collections and views read by key order, documents kept nested (P5-T1e, ADR-0172)"
+requires-python = ">=3.12,<3.13"
+# A database connector stands on the Connector SDK's database layer and its engine's driver (import-linter, ADR-0152):
+# PyMongo (Apache-2.0), whose `bson` reads documents. Its connections are held to the address the worker checked through
+# `PoolOptions`' private TLS context, which the tests pin: a new minor version is taken on purpose.
+dependencies = [
+  "dcs-connector-sdk",
+  "pymongo>=4.20,<4.21",
+]
+
+[project.entry-points."dcs.database_connectors"]
+mongodb = "dcs_connector_mongodb:MongoDB"
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dcs_connector_mongodb"]

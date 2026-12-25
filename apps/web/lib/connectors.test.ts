@@ -74,7 +74,8 @@ describe("the connector's form", () => {
       "custom thing",
     ]);
     expect(connectorLabel("google_sheets")).toBe("Google sheets");
-    expect(["postgres", "mysql", "mariadb"].map(connectorLabel)).toEqual(["PostgreSQL", "MySQL", "MariaDB"]);
+    const databases = ["postgres", "mysql", "mariadb", "mongodb"].map(connectorLabel);
+    expect(databases).toEqual(["PostgreSQL", "MySQL", "MariaDB", "MongoDB"]);
     expect(connectorLabel("constructor")).toBe("Constructor"); // a name the prototype brings is no connector's
   });
 

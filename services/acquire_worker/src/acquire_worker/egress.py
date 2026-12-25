@@ -20,6 +20,11 @@ A database (``database_reach``, P5-T2a, ADR-0154) goes through the same check: t
 once, every address public, and the driver told to connect to a checked address while it verifies TLS for the name.
 No TLS only for a host the deployment names, as for http. What the driver trusts is the public CAs, or the CA or the one
 certificate the owner chose (P5-T2c, ADR-0166).
+
+A source may name no port where its engine has a usual one. An engine whose clusters are known by a DNS service record
+(MongoDB's ``_mongodb._tcp``, ADR-0172) is then asked for at what the record says: each member must be under the
+owner's host's own domain, so that whoever answers for the record cannot send DCS elsewhere, and goes through the check
+above; the first that takes a connection is read.
 """
 
 from __future__ import annotations
@@ -35,6 +40,8 @@ from dataclasses import dataclass
 from typing import Any, ClassVar
 from urllib.parse import urlsplit
 
+import dns.exception
+import dns.resolver
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.connection import HTTPConnection, HTTPSConnection
@@ -43,19 +50,44 @@ from urllib3.exceptions import ConnectTimeoutError, NameResolutionError
 
 from acquire_worker.sources import SourceTls
 from dcs_connector_sdk.rest import ConnectorError, RestConnector, default_session
-from dcs_connector_sdk.sql.connector import Reach, Target, Tls
+from dcs_connector_sdk.sql.base import Reach, Target, Tls
 from dcs_connector_sdk.types import ResolvedConfig
 from dcs_contracts.connector_spec import ConnectorSpec
 
 Address = ipaddress.IPv4Address | ipaddress.IPv6Address
 Resolver = Callable[[str, int], Sequence[tuple[Any, ...]]]
+Services = Callable[[str], Sequence[tuple[str, int]]]
 MAX_REDIRECTS = 5
+MAX_MEMBERS = 12  # of a cluster, tried in the record's order
+DNS_S = 10
+DIAL_S = 5
 NAT64 = ipaddress.IPv6Network("64:ff9b::/96")
 NAT64_LOCAL = ipaddress.IPv6Network("64:ff9b:1::/48")
 
 
 def resolve(host: str, port: int) -> Sequence[tuple[Any, ...]]:
     return socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+
+
+def services(name: str) -> Sequence[tuple[str, int]]:
+    """What a DNS service record says of ``name``, as (host, port), the preferred first; none when there is no such
+    record. ``OSError`` when no name server answers."""
+    try:
+        found = dns.resolver.resolve(name, "SRV", lifetime=DNS_S, search=False)
+    except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
+        return []
+    except dns.exception.DNSException as exc:
+        raise OSError(type(exc).__name__) from None
+    ranked = sorted(found, key=lambda r: (r.priority, -r.weight, r.target.to_text()))
+    return [(r.target.to_text(omit_final_dot=True).lower(), int(r.port)) for r in ranked]
+
+
+def dials(address: str, port: int) -> bool:
+    try:
+        socket.create_connection((address, port), timeout=DIAL_S).close()
+    except OSError:
+        return False
+    return True
 
 
 def is_public(address: Address) -> bool:
@@ -156,26 +188,50 @@ def database_reach(
     private_hosts: Iterable[str] = (),
     resolver: Resolver = resolve,
     tls: SourceTls | None = None,
+    *,
+    usual_port: int | None = None,
+    service: str | None = None,
+    records: Services = services,
+    dial: Callable[[str, int], bool] = dials,
 ) -> Reach:
     """How a database connector reaches its server: directly, at an address the guard checked, over TLS that trusts the
-    public CAs or what the owner chose (``tls``, ADR-0166)."""
+    public CAs or what the owner chose (``tls``, ADR-0166). ``usual_port`` and ``service`` are the connector's
+    (``TableConnector.DEFAULT_PORT``, ``SERVICE``), for a source that names no port."""
     private = frozenset(h.rstrip(".").lower() for h in private_hosts)
+
+    def checked(name: str, port: int) -> str:
+        # The first, as the resolver orders them (RFC 6724: one this machine can reach comes first)
+        return EgressPolicy(frozenset({name}), private & {name}, resolver).addresses(name, port, "https")[0]
+
+    def member(name: str) -> tuple[str, str, int] | None:
+        """The member of the cluster ``name`` to read, as (host, address, port); None: ``name`` is no cluster's."""
+        members = [] if service is None else records(f"{service}.{name}")[:MAX_MEMBERS]
+        domain = name.partition(".")[2]
+        if members and ("." not in domain or any(not h.endswith("." + domain) for h, _ in members)):
+            raise ConnectorError("blocked_address")
+        places: list[tuple[str, str, int]] = []
+        for host, port in members:
+            with contextlib.suppress(OSError):  # a member whose name is gone: another may stand
+                places.append((host, checked(host, port), port))
+        if members and not places:
+            raise OSError("no member's name resolved")
+        return next((p for p in places if dial(p[1], p[2])), places[0] if places else None)
 
     @contextlib.contextmanager
     def reach(cfg: ResolvedConfig) -> Iterator[Target]:
         names = spec.get("hosts", [])
-        host, port = cfg.settings.get(names[0]) if names else None, cfg.settings.get("port")
+        host, typed = cfg.settings.get(names[0]) if names else None, cfg.settings.get("port")
+        port = usual_port if typed is None else typed
         if not isinstance(host, str) or not host or not isinstance(port, int):
             raise ConnectorError("invalid_settings")
         name = host.rstrip(".").lower()
-        policy = EgressPolicy(frozenset({name}), private & {name}, resolver)
         try:
-            addresses = policy.addresses(name, port, "https")  # TLS, as https is
+            found = member(name) if typed is None else None
+            place = found or (host, checked(name, port), port)
         except OSError:
             raise ConnectorError("unreachable") from None
-        # The first, as the resolver orders them (RFC 6724: one this machine can reach comes first).
         with _trusting(tls, name in private) as trusted:
-            yield Target(host, addresses[0], port, trusted)
+            yield Target(*place, trusted)
 
     return reach
 
