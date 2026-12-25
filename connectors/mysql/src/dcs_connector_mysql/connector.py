@@ -51,6 +51,7 @@ from dcs_connector_sdk.types import CheckReason, ResolvedConfig
 SQL_MODE: Final = (
     "ALLOW_INVALID_DATES"  # no other mode: a date of zeros, or 31 February, can still be compared
 )
+READ_ONLY: Final = "START TRANSACTION READ ONLY"
 GRACE_S: Final = 30  # what the driver waits past the statement timeout before it gives the server up
 ACCESS_DENIED: Final = 1045
 UNKNOWN_VARIABLE: Final = 1193
@@ -248,7 +249,7 @@ class MySQL(DatabaseConnector):
         for statement in (
             "SET SESSION time_zone = '+00:00'",
             "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED, READ ONLY",
-            "START TRANSACTION READ ONLY",
+            READ_ONLY,
         ):
             conn.exec_driver_sql(statement)
 
@@ -260,6 +261,8 @@ class MySQL(DatabaseConnector):
         if conn.invalidated:
             conn.rollback()
             self.begin(conn)
+        else:
+            conn.exec_driver_sql(READ_ONLY)  # the session has its limits still
 
     # -- the catalog -----------------------------------------------------------------------------------------------
 

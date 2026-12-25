@@ -53,7 +53,8 @@ the connector never opens a socket of its own choosing.
   but one `SELECT` each.
 - **A session that cannot write**, as far as each engine allows: a read-only transaction (Postgres, MySQL and
   MariaDB, Oracle, SQLite's `query_only`), always rolled back, never committed (SQL Server, which has no read-only
-  transaction, rolls back too). A statement timeout and a lock timeout (panel settings) start every session.
+  transaction, rolls back too). A statement timeout and a lock timeout (panel settings) start every session. Each page
+  of a table has a transaction of its own (ADR-0192).
 - **The read-only user** the snippet makes is the first line of defence; the session is the second, for an owner who
   gives DCS a user that can write. Guard tests prove both per engine: DDL and writes fail from a DCS session.
 

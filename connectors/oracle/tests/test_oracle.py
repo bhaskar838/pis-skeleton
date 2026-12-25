@@ -183,15 +183,17 @@ def test_a_session_that_cannot_be_set_up_is_closed(monkeypatch: pytest.MonkeyPat
         assert conn.closed
 
 
-def test_each_page_begins_another_read_only_transaction() -> None:
+def test_each_page_has_a_read_only_transaction_of_its_own() -> None:
     said: list[str] = []
     driver = SimpleNamespace(outputtypehandler=None)
     conn: Any = SimpleNamespace(
         info={},
+        invalidated=False,
         connection=SimpleNamespace(driver_connection=driver, rollback=lambda: said.append("rollback")),
         exec_driver_sql=said.append,
     )
     oracle().begin(conn)
+    oracle().release(conn)
     oracle().between_pages(conn)
     assert said == [READ_ONLY, "rollback", READ_ONLY]
     assert driver.outputtypehandler is _as_kept

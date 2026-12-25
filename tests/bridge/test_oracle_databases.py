@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 import secrets
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -105,9 +105,11 @@ class Office:
         cfg: ResolvedConfig | None = None,
         state: str = "READY",
         changed: Mapping[str, Any] | None = None,
+        meanwhile: Callable[[], None] | None = None,
         **jobs: pb.DiscoverTables | pb.ReadTable,
     ) -> dict[str, Answer]:
-        return database_jobs.ask(self.offer(cfg or self.shop.reader, **(changed or {})), folder, jobs, state)
+        offer = self.offer(cfg or self.shop.reader, **(changed or {}))
+        return database_jobs.ask(offer, folder, jobs, state, meanwhile=meanwhile)
 
     def connector(self, **limits: Any) -> Oracle:
         now = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
@@ -222,6 +224,26 @@ def test_it_goes_on_where_it_stopped(office: Office, tmp_path: Path) -> None:
     assert not zoned["empty"].end.table_read.HasField("high_water")
     assert [r["ID"] for r in zoned["later"].rows] == ["1", "3", "5", "7"]
     assert [r["ID"] for r in zoned["local_later"].rows] == ["6", "7"]
+
+
+def test_its_owner_can_alter_a_table_while_it_is_read(office: Office, tmp_path: Path) -> None:
+    """And it is read on at once, though Oracle refuses a transaction of that same second (ORA-01466)."""
+    creds = office.shop.owner.credentials
+
+    def alter() -> None:
+        office.shop.server.run(
+            [
+                "ALTER SESSION SET DDL_LOCK_TIMEOUT = 5",
+                "ALTER TABLE orders ADD (extra NUMBER)",
+                "ALTER TABLE orders DROP COLUMN extra",
+            ],
+            creds["user"],
+            creds["password"],
+        )
+
+    read = office.ask(tmp_path / "jobs", meanwhile=alter, orders=table("ORDERS", "ID", page_rows=10))
+    assert read["orders"].end.table_read.complete
+    assert [r["ID"] for r in read["orders"].rows] == list(range(1, 26))
 
 
 def test_it_only_reads_and_says_why_it_cannot(office: Office, tmp_path: Path) -> None:

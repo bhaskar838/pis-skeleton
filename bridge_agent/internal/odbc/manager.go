@@ -140,7 +140,7 @@ func (m *manager) connect(text string, within time.Duration) (_ *connection, err
 		return nil, m.said(handleConn, c.conn, Connecting)
 	}
 	c.connected = true
-	// One transaction, which nobody commits. A driver without transactions has nothing to take back.
+	// In a transaction, which nobody commits (letGo). A driver without transactions has nothing to take back.
 	_, _, _ = m.setConnectAttr.Call(c.conn, connAutocommit, 0, 0)
 	if !good(went(m.allocHandle.Call(handleStmt, c.conn, uintptr(unsafe.Pointer(&c.stmt))))) {
 		return nil, m.said(handleConn, c.conn, Connecting)
@@ -197,6 +197,12 @@ func (c *connection) failed(during string) error { return c.said(handleStmt, c.s
 func (c *connection) begin() {
 	_, _, _ = c.freeStmt.Call(c.stmt, freeClose)
 	_, _, _ = c.freeStmt.Call(c.stmt, freeParams)
+}
+
+// letGo ends the transaction, and with it all that the database holds for it, a table's lock above all (ADR-0192).
+func (c *connection) letGo() {
+	c.begin()
+	_, _, _ = c.endTran.Call(handleConn, c.conn, rollback)
 }
 
 // optional is a text argument of a catalogue function. nil: whatever it is.

@@ -18,6 +18,9 @@ which moves that cursor on some rows as the database's owner. The cases:
   row read once.
 * ``increment``: after the snapshot, an increment reads the rows ``touch`` moved and those at the cursor only, the
   cursor never goes back, and a second increment keeps nothing.
+* ``alter``: while a page's rows are worked on, the table is its owner's: ``Fixture.alter``, which changes the table's
+  columns and gives up after a few seconds, need not wait for DCS to be done with the table (ADR-0192); and every row is
+  read all the same. An engine without tables to alter, or whose reading holds none, has no such case.
 * ``guards``: through a DCS session, creating a table, inserting, updating and deleting are refused, as the read-only
   user and as ``Fixture.owner``, a user that can write: the session alone must refuse; and nothing it tried lasts. An
   engine whose sessions take no SQL has nothing to refuse with (MongoDB has no read-only session): DCS finds and reads
@@ -67,6 +70,7 @@ CASES = (
     "pages",
     "resume",
     "increment",
+    "alter",
     "guards",
     "no_secret_logged",
 )
@@ -84,6 +88,8 @@ class Fixture:
     cursor: str
     touch: Callable[[int], None]  # moves the cursor of n rows past every other row's, as the database's owner
     owner: ResolvedConfig | None = None  # a user that can write
+    # A SQL engine's: gives the table a column and takes it away again, as its owner, waiting some seconds at the most
+    alter: Callable[[], None] | None = None
     # For an engine without SQL: what the server says ``owner`` did that was not reading, by the server's own names
     wrote: Callable[[], Sequence[str]] | None = None
 
@@ -306,6 +312,26 @@ class _Suite:
         if again.state is None or again.state.cursor is None or order(kind, again.state.cursor) < after:
             self.note("increment", table.name, "the cursor went back")
 
+    def alter(self, table: StreamDescriptor, every: set[tuple[Any, ...]]) -> None:
+        connector = self.connector(page_rows=2)
+        if not isinstance(connector, DatabaseConnector):
+            return
+        if self.fixture.alter is None:
+            self.note("alter", None, "for a SQL engine, the fixture says how the owner alters the table")
+            return
+        records: list[Mapping[str, Any]] = []
+        for event in connector.read(self.fixture.cfg, [StreamSelection(table.name)], {}):
+            if not isinstance(event, RecordBatch):
+                continue
+            if not records:
+                try:
+                    self.fixture.alter()
+                except Exception:  # noqa: BLE001 - a lock's wait, in the owner's driver's words
+                    self.note("alter", table.name, "the owner cannot alter a table while DCS works on a page")
+            records.extend(event.records)
+        if set(self.keys(table, records)) != every:
+            self.note("alter", table.name, "a table altered while it was read lost rows")
+
     def kind(self, table: StreamDescriptor) -> CursorKind:
         return next((c.cursor for c in table.columns if c.name == self.fixture.cursor), None) or "string"
 
@@ -380,6 +406,7 @@ def run(cls: type[TableConnector], fixture: Fixture, *, now: datetime) -> list[F
             state = suite.resume(table, every)
             if state is not None:
                 suite.increment(table, state)
+            suite.alter(table, every)
             suite.guards(table)
     suite.secrets_logged(logged.messages)
     return suite.findings

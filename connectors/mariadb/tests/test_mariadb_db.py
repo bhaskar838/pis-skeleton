@@ -43,6 +43,16 @@ def test_mariadb_keeps_the_database_contract(shop: Shop) -> None:
     def touch(n: int) -> None:
         shop.server.run([f"UPDATE orders SET updated_at = '2037-01-01' ORDER BY id LIMIT {n}"], "shop")
 
+    def alter() -> None:
+        shop.server.run(
+            [
+                "SET SESSION lock_wait_timeout = 5",
+                "ALTER TABLE orders ADD COLUMN extra int",
+                "ALTER TABLE orders DROP COLUMN extra",
+            ],
+            "shop",
+        )
+
     fixture = contract_test.Fixture(
         cfg=shop.reader,
         reach=shop.server.reach,
@@ -50,6 +60,7 @@ def test_mariadb_keeps_the_database_contract(shop: Shop) -> None:
         cursor="updated_at",
         touch=touch,
         owner=shop.owner,
+        alter=alter,
     )
     assert contract_test.run(MariaDB, fixture, now=NOW) == []
 

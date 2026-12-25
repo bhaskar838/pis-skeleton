@@ -10,7 +10,8 @@ sends DCS on to another address is not followed (``redirected``).
 read-only transaction. Oracle's lets a ``CREATE TABLE`` through, which commits it first: so the session itself sends
 nothing but ``SELECT`` (``SELECTS_ONLY``), and from Oracle 23ai the server is told to refuse all else too. The
 transaction sees the schema as it was when it began, for which the server keeps old rows a while and no longer
-(ORA-01555): each page begins another.
+(ORA-01555): each page begins another. It is refused a table that was altered in the second it began in; another, a
+second later, is not.
 
 **Values.** A ``NUMBER`` is a decimal, never a float; one without decimals by its declaration is a whole number. Dates
 come as the server's text (``catalog``). Text has the padding of its ``CHAR`` and, as in Oracle itself, an empty one is
@@ -24,6 +25,7 @@ from __future__ import annotations
 import re
 import ssl
 import struct
+import time
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager, suppress
 from decimal import Decimal
@@ -49,6 +51,8 @@ SETTINGS: Final = (
 REFUSE_WRITES: Final = "ALTER SESSION SET READ_ONLY = TRUE"  # Oracle 23ai and later
 READ_ONLY: Final = "SET TRANSACTION READ ONLY"
 UNKNOWN_OPTION: Final = "ORA-02248"
+JUST_ALTERED: Final = "ORA-01466"
+SETTLES_S: Final = 1.1
 GONE: Final = "DPY-4011"  # the connection
 
 REASONS: Final[Mapping[str, CheckReason]] = {
@@ -92,6 +96,15 @@ class _Cursor(oracledb.Cursor):
 
     def execute(self, *args: Any, **kwargs: Any) -> Any:
         with _spoken():
+            try:
+                return super().execute(*args, **kwargs)
+            except oracledb.DatabaseError as exc:
+                if _code(exc) != JUST_ALTERED:
+                    raise
+            time.sleep(SETTLES_S)
+            self.connection.rollback()
+            with self.connection.cursor() as another:
+                another.execute(READ_ONLY)
             return super().execute(*args, **kwargs)
 
     def fetchone(self) -> Any:
@@ -184,11 +197,6 @@ class Oracle(DatabaseConnector):
     def begin(self, conn: Connection) -> None:
         conn.connection.driver_connection.outputtypehandler = _as_kept  # type: ignore[union-attr]
         conn.exec_driver_sql(READ_ONLY)
-
-    def between_pages(self, conn: Connection) -> None:
-        with self.own_statements(conn):
-            conn.connection.rollback()
-            conn.exec_driver_sql(READ_ONLY)
 
     def held_rows(self, conn: Connection, table: Table) -> int:
         """The driver asks for as many at a time, and has to be told before the statement is."""

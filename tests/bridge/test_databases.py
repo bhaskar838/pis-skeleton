@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 import secrets
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -169,12 +169,31 @@ OF_THE_MACHINE = {
 
 
 def ask(
-    office: Office, folder: Path, state: str = "READY", **jobs: pb.DiscoverTables | pb.ReadTable
+    office: Office,
+    folder: Path,
+    state: str = "READY",
+    meanwhile: Callable[[], None] | None = None,
+    **jobs: pb.DiscoverTables | pb.ReadTable,
 ) -> dict[str, Answer]:
     offer = Offer(
         pb.DATABASE_ENGINE_POSTGRES, office.host, office.port, office.database, office.user, office.password
     )
-    return database_jobs.ask(offer, folder, jobs, state, OF_THE_MACHINE)
+    return database_jobs.ask(offer, folder, jobs, state, OF_THE_MACHINE, meanwhile)
+
+
+def altered(office: Office) -> None:
+    """The owner gives a table a column, and takes it away again. PostgreSQL waits for whoever reads it."""
+    with office.admin() as conn:
+        conn.execute("SET lock_timeout = '5s'")
+        conn.execute("ALTER TABLE public.orders ADD COLUMN extra integer")
+        conn.execute("ALTER TABLE public.orders DROP COLUMN extra")
+
+
+def test_its_owner_can_alter_a_table_while_it_is_read(office: Office, tmp_path: Path) -> None:
+    spec = table("orders", "id", page_rows=1000)
+    read = ask(office, tmp_path / "jobs", meanwhile=lambda: altered(office), orders=spec)["orders"]
+    assert read.end.table_read.complete
+    assert [r["id"] for r in read.rows] == list(range(1, 2501))
 
 
 def table(name: str, *key: str, namespace: str = "public", **more: Any) -> pb.ReadTable:

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -15,7 +16,7 @@ from sqlalchemy.exc import InterfaceError, SQLAlchemyError
 
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.sql import contract_test
-from dcs_connector_sdk.sql.connector import Target
+from dcs_connector_sdk.sql.connector import DatabaseConnector, Target
 from dcs_connector_sdk.sql.contract_test import Fixture
 from dcs_connector_sdk.sql.testing import ORDERS, SPEC, SYNC, T0, Lite, build, nearby
 from dcs_connector_sdk.types import CheckReason, CheckResult, ResolvedConfig, StreamDescriptor
@@ -50,10 +51,25 @@ def toucher(path: Path) -> Any:
     return touch
 
 
+def altering(path: Path) -> Any:
+    def alter() -> None:
+        with closing(sqlite3.connect(path, timeout=0.1)) as owner:
+            owner.execute("ALTER TABLE orders ADD COLUMN extra INTEGER")
+            owner.execute("ALTER TABLE orders DROP COLUMN extra")
+
+    return alter
+
+
 def fixture(path: Path, **changes: Any) -> Fixture:
     cfg = ResolvedConfig({"path": str(path)}, "api_key", {"key": KEY})
     base = Fixture(
-        cfg=cfg, reach=nearby, stream="orders", cursor="updated_at", touch=toucher(path), owner=cfg
+        cfg=cfg,
+        reach=nearby,
+        stream="orders",
+        cursor="updated_at",
+        touch=toucher(path),
+        owner=cfg,
+        alter=altering(path),
     )
     return Fixture(**{**base.__dict__, **changes})
 
@@ -82,6 +98,7 @@ def test_the_suite_has_its_cases() -> None:
         "pages",
         "resume",
         "increment",
+        "alter",
         "guards",
         "no_secret_logged",
     )
@@ -183,6 +200,51 @@ def test_an_increment_that_misses_a_change_is_found(db: Path) -> None:
     assert [(f.case, f.detail) for f in findings] == [
         ("increment", "an increment read other rows than those changed since the cursor")
     ]
+
+
+def test_a_table_held_between_two_pages_is_found(db: Path, tmp_path: Path) -> None:
+    class Holds(Keyed):
+        """One transaction to the table's end, as PostgreSQL's would be: SQLite's own begins with a write only."""
+
+        def begin(self, conn: Connection) -> None:
+            super().begin(conn)
+            conn.exec_driver_sql("BEGIN")
+
+        def release(self, conn: Connection) -> None:
+            pass
+
+        def between_pages(self, conn: Connection) -> None:
+            pass
+
+    class LetsGo(Holds):
+        def release(self, conn: Connection) -> None:
+            DatabaseConnector.release(self, conn)
+
+        def between_pages(self, conn: Connection) -> None:
+            DatabaseConnector.between_pages(self, conn)
+
+    findings = contract_test.run(Holds, fixture(db), now=SYNC)
+    assert [(f.case, f.stream, f.detail) for f in findings] == [
+        ("alter", "orders", "the owner cannot alter a table while DCS works on a page")
+    ]
+    build(tmp_path / "another.db")
+    assert contract_test.run(LetsGo, fixture(tmp_path / "another.db"), now=SYNC) == []
+
+
+def test_a_sql_engines_fixture_says_how_its_owner_alters_a_table(db: Path) -> None:
+    findings = contract_test.run(Keyed, fixture(db, alter=None), now=SYNC)
+    assert [(f.case, f.detail) for f in findings] == [
+        ("alter", "for a SQL engine, the fixture says how the owner alters the table")
+    ]
+
+
+def test_a_table_that_loses_rows_when_it_is_altered_is_found(db: Path) -> None:
+    def alter() -> None:
+        with closing(sqlite3.connect(db)) as owner, owner:
+            owner.execute("DELETE FROM orders WHERE id = 7")
+
+    findings = contract_test.run(Keyed, fixture(db, alter=alter), now=SYNC)
+    assert ("alter", "a table altered while it was read lost rows") in [(f.case, f.detail) for f in findings]
 
 
 def test_pages_that_lose_rows_are_found(db: Path, monkeypatch: pytest.MonkeyPatch) -> None:

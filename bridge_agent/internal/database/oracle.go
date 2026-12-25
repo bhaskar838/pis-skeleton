@@ -43,6 +43,9 @@ const (
 	// noSuchService: the listener knows no database by that name, or by that SID.
 	noSuchService = 12514
 	unknownOption = 2248
+	// justAltered: the table was altered, or emptied, in the second the transaction began in (ORA-01466).
+	justAltered   = 1466
+	oracleSettles = 1100 * time.Millisecond
 )
 
 // oracleFetches is the first release that has FETCH FIRST. A test raises it, to read as a server before it is read.
@@ -380,8 +383,13 @@ func (s *oracleSession) ask(
 	}
 }
 
+// release has nothing to end: each question begins a transaction, and one that only reads holds no table.
+func (*oracleSession) release(context.Context) error { return nil }
+
 // query is a transaction of its own, which can only read. Oracle shows one the database as it was when it began, and keeps
 // what changed since for minutes (ORA-01555), not for as long as a large table takes.
+//
+// It refuses one a table that was altered in the second it began in: another, a second later, is not refused.
 func (s *oracleSession) query(ctx context.Context, asked statement, take func([]value) error) error {
 	if asked.rows > 1 { // a table's own
 		if fits := oracleRows(asked.gives, s.within.value); fits < s.rows {
@@ -395,15 +403,12 @@ func (s *oracleSession) query(ctx context.Context, asked statement, take func([]
 			}
 		}
 	}
-	if err := s.begin(ctx); err != nil {
-		return err
-	}
 	bound := make([]driver.NamedValue, 0, len(asked.values))
 	for i, v := range asked.values {
 		bound = append(bound, driver.NamedValue{Ordinal: i + 1, Value: oracleBound(v, asked.columns[i].base)})
 	}
 	var kept []value
-	return s.ask(ctx, asked.text, bound, func(row []driver.Value) error {
+	each := func(row []driver.Value) error {
 		kept = kept[:0]
 		for i, raw := range row {
 			base := ""
@@ -413,7 +418,22 @@ func (s *oracleSession) query(ctx context.Context, asked statement, take func([]
 			kept = append(kept, oracleKept(raw, base))
 		}
 		return take(kept)
-	})
+	}
+	ask := func() error {
+		if err := s.begin(ctx); err != nil {
+			return err
+		}
+		return s.ask(ctx, asked.text, bound, each)
+	}
+	err := ask()
+	if errors.Is(err, oracleNumber(justAltered)) { // before it gave a row
+		select {
+		case <-ctx.Done():
+		case <-time.After(oracleSettles):
+		}
+		err = ask()
+	}
+	return err
 }
 
 // stream is one statement too: Oracle sends its rows as they are asked for.

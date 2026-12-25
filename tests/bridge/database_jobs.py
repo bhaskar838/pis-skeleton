@@ -9,8 +9,9 @@ import json
 import os
 import shutil
 import subprocess
+import time
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import cache
@@ -113,8 +114,10 @@ def ask(
     jobs: Mapping[str, pb.DiscoverTables | pb.ReadTable],
     state: str = "READY",
     environment: Mapping[str, str] | None = None,
+    meanwhile: Callable[[], None] | None = None,
 ) -> dict[str, Answer]:
-    """What the agent brings for each job, all in one go of its test. ``state``: how it finds the database first."""
+    """What the agent brings for each job, all in one go of its test. ``state``: how it finds the database first.
+    ``meanwhile``: what is done, of one job, after its first page and before its second."""
     folder.mkdir()
     for name, spec in jobs.items():
         job = pb.Job(job_id=str(uuid.uuid4()), attempt=1, resource_id=str(uuid.uuid4()))
@@ -129,17 +132,32 @@ def ask(
         "Folder": str(folder),
         "State": f"RESOURCE_STATE_{state}",
         "Old": offer.old,
+        "Pauses": meanwhile is not None,
     }
-    ran = subprocess.run(  # noqa: S603 - built above
+    with subprocess.Popen(  # noqa: S603 - built above
         [str(reader()), "-test.run", "TestJobsOnARealServer", "-test.v"],
         cwd=AGENT / "internal" / "database",
         env={**os.environ, "DCS_TEST_DATABASE": json.dumps(given), **(environment or {})},
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
         text=True,
-        timeout=120,
-    )
-    assert ran.returncode == 0, ran.stdout[-6000:] + ran.stderr[-3000:]
-    assert offer.password not in ran.stdout + ran.stderr
+    ) as agent:
+        try:
+            if meanwhile is not None:
+                (name,) = jobs
+                until = time.monotonic() + 60
+                while not (paused := (folder / f"{name}.paused").exists()) and agent.poll() is None:
+                    assert time.monotonic() < until, "the agent read no page"
+                    time.sleep(0.05)
+                if paused:
+                    meanwhile()
+                    (folder / f"{name}.go-on").touch()
+            said, _ = agent.communicate(timeout=120)
+        finally:
+            agent.kill()
+    assert agent.returncode == 0, said[-9000:]
+    assert offer.password not in said
+    assert meanwhile is None or paused, "the agent asked for one page only"
     answers = {}
     for name in jobs:
         end = json_format.Parse((folder / f"{name}.end.json").read_text(encoding="utf-8"), pb.JobFinished())

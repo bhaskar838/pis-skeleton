@@ -288,12 +288,26 @@ def test_an_answer_that_goes_wrong_on_the_way_says_why(
         assert connector.reason_for(raised.value) == reason
 
 
+def test_after_an_answer_read_to_its_end_the_session_goes_on_with_another_transaction() -> None:
+    heard: list[bytes] = []
+    with reading(b"\xfe\0\0\x02\0", heard=heard) as (connector, conn, answer):
+        first, asked = conn.connection.driver_connection, len(heard)
+        assert answer.fetchmany(1) == []
+        connector.release(conn)
+        assert [said[1:] for said in heard[asked:]] == [
+            b"ROLLBACK"
+        ]  # nothing is held while the rows are worked on
+        connector.between_pages(conn)
+        assert [said[1:] for said in heard[asked + 1 :]] == [connector_module.READ_ONLY.encode()]
+        assert conn.connection.driver_connection is first
+
+
 def test_an_answer_given_up_ends_its_connection_and_the_next_begins_as_the_first_did() -> None:
     heard: list[bytes] = []
     with reading(heard=heard) as (connector, conn, answer):
-        connector.between_pages(conn)  # nothing was given up
         started, first = time.monotonic(), conn.connection.driver_connection
         connector.abandon(conn, answer)
+        connector.release(conn)
         assert time.monotonic() - started < 0.5  # it waits for nothing the server has still to send
         connector.between_pages(conn)
         second = conn.connection.driver_connection

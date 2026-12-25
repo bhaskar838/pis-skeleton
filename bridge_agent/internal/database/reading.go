@@ -28,8 +28,8 @@ var errFull = errors.New("the page is full")
 // reading reads one table for one job (ADR-0152 §6), in one of three ways: page by page in its key's order; the rows
 // whose cursor is what the job says or later, in the cursor's order and then the key's; or, with no key, all at once.
 //
-// A page is a statement of its own, and is in memory before it goes to the spool: the database never waits for the
-// office's line. Between two pages the job may rest, for hours.
+// A page is a statement of its own, in a transaction of its own (ADR-0192), and is in memory before it goes to the spool:
+// the database never waits for the office's line, and holds nothing for a job that rests, for hours, between two pages.
 type reading struct {
 	open    func(context.Context) (session, error)
 	session session // nil: none is open
@@ -51,6 +51,13 @@ func (r *reading) hangUp() {
 	if r.session != nil {
 		r.session.close()
 		r.session = nil
+	}
+}
+
+// letGo has the database keep nothing for a job that is about to do something else than ask it.
+func (r *reading) letGo(ctx context.Context, done bool) {
+	if r.session != nil && (done || r.session.release(ctx) != nil) {
+		r.hangUp()
 	}
 }
 
@@ -210,6 +217,8 @@ func (r *reading) pages(ctx context.Context, order []string, since value, positi
 			return err
 		}
 		rows, bytes := r.page.rows, uint64(r.page.body.Len()) //nolint:gosec // a length
+		last := !full && rows < asks.rows
+		r.letGo(ctx, last)
 		if rows > 0 {
 			before := position
 			position = r.page.at(ordering)
@@ -221,7 +230,7 @@ func (r *reading) pages(ctx context.Context, order []string, since value, positi
 				return work.Fail(bridgev1.JobReason_JOB_REASON_SOURCE_ERROR, errors.New("a page ends where the last one did"))
 			}
 		}
-		if !full && rows < asks.rows {
+		if last {
 			r.done.Complete = true
 			return nil
 		}
@@ -239,7 +248,7 @@ func (r *reading) pages(ctx context.Context, order []string, since value, positi
 	}
 }
 
-// rest lets the job wait where it must. A database is not kept waiting with it.
+// rest lets the job wait where it must. A session that may not be there any more afterwards is not gone on with.
 func (r *reading) rest() error {
 	began := time.Now()
 	if err := r.out.Rest(); err != nil {
@@ -273,8 +282,8 @@ func (r *reading) whole(ctx context.Context) error {
 		r.page.clear()
 		return err
 	})
+	r.hangUp()
 	if err != nil {
-		r.hangUp()
 		return err
 	}
 	if r.page.rows > 0 {

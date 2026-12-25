@@ -109,10 +109,18 @@ class DatabaseConnector(TableConnector):
     def begin(self, conn: Connection) -> None:
         """Statements that start each transaction: read-only where the engine has it (fixed text, no value)."""
 
+    def release(self, conn: Connection) -> None:
+        """After each page of a table but its last, before its rows are worked on: the transaction ends (ADR-0192). One
+        that went on to the table's end would hold the table that long. An owner who gives it a column meanwhile would
+        wait, and in PostgreSQL and MySQL their own programs would wait behind that."""
+        if not conn.invalidated:
+            conn.connection.rollback()
+
     def between_pages(self, conn: Connection) -> None:
-        """Before each page of a table but its first. An engine whose read-only transaction sees the database as it was
-        when it began (Oracle) begins another here, inside ``own_statements``: it keeps old rows for minutes, not for as
-        long as a large table takes."""
+        """Before each page of a table but its first: another transaction begins. Not sooner: Oracle's reads no table
+        that was altered after it began."""
+        with self.own_statements(conn):
+            self.begin(conn)
 
     def held_rows(self, conn: Connection, table: Table) -> int:
         """How many of this table's rows are asked of the driver, and held, at a time. An engine that answers each such
@@ -359,6 +367,8 @@ class SqlTable:
                 self.connector.abandon(self.conn, answer)
             else:
                 answer.close()
+            if not found.ended:
+                self.connector.release(self.conn)
             if found.rows:
                 after = tuple(found.rows[-1]._mapping[c] for c in columns)
                 yield Chunk(found.rows, tuple(encode(v) for v in after), found.ended, found.weight)

@@ -418,6 +418,7 @@ func momentOf(text string) (at time.Time, form Kind, err error) {
 
 // Ask is Source's: one SELECT, whose values are bound, and asked.Rows of its rows at the most.
 func (c *connection) Ask(asked *Ask, take func([]Cell) error) error {
+	defer c.letGo()
 	err := c.run(asked)
 	if !c.narrow && len(asked.Bound) > 0 && refusesWide(err) {
 		c.narrow = true

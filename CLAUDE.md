@@ -122,10 +122,11 @@ Commit format: conventional commits.
   (ADR-0171). `sql/dictionary.py` (ADR-0185) is such a catalog for every engine that reads its own: `Asked` puts the
   rows of its queries together (`index_name`, `place` ...), and `Declared` is a column's type in the server's words,
   with how it is asked for and bound. `SELECTS_ONLY`: the session refuses to send anything but a `SELECT` (the engine's
-  own words in `own_statements`), where a read-only transaction is not enough; `between_pages`: begin another
-  transaction; `upper_bound`: what is asked before a page of changes, for a cursor others may have passed;
-  `dictionary.Spaces`: a catalog per schema. `sql.base.TableConnector` is what every engine shares (`DatabaseConnector`
-  is it over SQLAlchemy), `reading` its words, `tls` its context: an engine without SQL is a `TableConnector`
+  own words in `own_statements`), where a read-only transaction is not enough; `release` and `between_pages`: a
+  transaction a page, over before its rows are worked on (ADR-0192: the suite's case `alter`); `upper_bound`: what is
+  asked before a page of changes, for a cursor others may have passed; `dictionary.Spaces`: a catalog per schema.
+  `sql.base.TableConnector` is what every engine shares (`DatabaseConnector` is it over SQLAlchemy), `reading` its
+  words, `tls` its context: an engine without SQL is a `TableConnector`
   (ADR-0172). `sql/odbc.py`'s `Odbc` (ADR-0180) connects nowhere: the spec of what an ODBC driver on a client's computer
   reads, without `auth` (`connector_spec.on_the_machine`: never a source DCS signs in to). `nested.keyed` gives each
   item of a row's lists `_key` and `_parent_key`, the same in every read; `database_manifest` names `_key` as such a
@@ -711,9 +712,10 @@ Commit format: conventional commits.
   `packages` the deb and rpm. `internal/installed` (tag `installed`) installs, pairs, updates and removes the real thing on
   a computer of its own; `scripts/ci/bridge_installers.sh` runs it. A release: `docs/runbooks/bridge-release.md`.
   `internal/database` (ADR-0177): a database in the office (PostgreSQL; MySQL and MariaDB, ADR-0184, whose values are
-  written into a statement as numbers or hex digits; Oracle, ADR-0187; SQL Server, ADR-0188; an `engine` each), in one
-  read-only transaction (SQL Server has none: `SELECT`s alone, never committed) and pages held in memory; `pooled.go` is
-  the session over `database/sql`'s drivers, `catalogued.go` reads an engine's own catalogue. Its statements
+  written into a statement as numbers or hex digits; Oracle, ADR-0187; SQL Server, ADR-0188; an `engine` each), in a
+  read-only transaction a page (SQL Server has none: `SELECT`s alone, never committed; `release`: the database keeps
+  nothing while a page goes on its way, ADR-0192) and pages held in memory; `pooled.go` is the session over
+  `database/sql`'s drivers, `catalogued.go` reads an engine's own catalogue. Its statements
   (`statements.go`) are the connectors' own, which `contracts/examples/bridge/read_plans.json`, `oracle_plans.json` and
   `mssql_plans.json` hold both to (the connectors' tests write them with `DCS_UPDATE_GOLDEN=1`), and
   `tests/bridge/test_databases.py`, `test_mysql_databases.py`, `test_oracle_databases.py` and `test_mssql_databases.py` (a

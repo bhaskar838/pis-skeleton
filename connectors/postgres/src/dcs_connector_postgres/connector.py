@@ -194,7 +194,7 @@ class Postgres(DatabaseConnector):
     def begin(self, conn: Connection) -> None:
         limits = self.limits
         statement_ms, lock_ms = limits.statement_timeout_s * 1000, limits.lock_timeout_s * 1000
-        for statement in (
+        settings = (  # sent as one: each page of a table begins a transaction, and the server may be far away
             "SET TRANSACTION READ ONLY",
             f"SET LOCAL statement_timeout = {int(statement_ms)}",
             f"SET LOCAL lock_timeout = {int(lock_ms)}",
@@ -202,8 +202,8 @@ class Postgres(DatabaseConnector):
             "SET LOCAL TimeZone = 'UTC'",
             "SET LOCAL DateStyle = 'ISO'",
             "SET LOCAL IntervalStyle = 'iso_8601'",
-        ):
-            conn.exec_driver_sql(statement)
+        )
+        conn.exec_driver_sql("; ".join(settings))
 
     def estimates(self, conn: Connection, namespace: str | None) -> Mapping[tuple[str | None, str], int]:
         rows = conn.execute(ESTIMATES, {"namespace": namespace}).all()

@@ -93,6 +93,9 @@ type mssqlSession struct {
 
 func (*mssqlSession) words() *dialect { return mssqlWords }
 
+// release has nothing to end: each statement is a transaction of its own.
+func (*mssqlSession) release(context.Context) error { return nil }
+
 func (s *mssqlSession) answers(ctx context.Context) error {
 	return s.query(ctx, mssqlWords.probe(), func([]value) error { return nil })
 }

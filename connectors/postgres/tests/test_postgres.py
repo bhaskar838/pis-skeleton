@@ -270,7 +270,8 @@ class _Scalars:
 def test_every_transaction_is_read_only_with_the_panels_timeouts() -> None:
     conn = Recorder()
     postgres(statement_timeout_s=300, lock_timeout_s=10).begin(conn)  # type: ignore[arg-type]
-    assert conn.statements == [
+    (sent,) = conn.statements  # one question to the server, before each page
+    assert sent.split("; ") == [
         "SET TRANSACTION READ ONLY",
         "SET LOCAL statement_timeout = 300000",
         "SET LOCAL lock_timeout = 10000",

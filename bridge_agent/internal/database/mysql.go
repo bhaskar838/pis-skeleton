@@ -149,6 +149,7 @@ type mysqlSession struct {
 	pooled
 	within  limits
 	mariadb bool
+	starts  string // a transaction
 }
 
 func (*mysqlSession) words() *dialect { return mysqlWords }
@@ -165,9 +166,9 @@ const (
 
 func seconds(d time.Duration) int { return max(1, int(math.Ceil(d.Seconds()))) }
 
-// begin starts the one transaction, which can only read, with fixed limits and forms. A server too old for a limit goes
-// without it: the agent has its own (raw). One too old for a transaction that only reads (before MySQL 5.6 and MariaDB
-// 10.0) gets one that is never committed.
+// begin starts a transaction, which can only read, with fixed limits and forms. A server too old for a limit goes without
+// it: the agent has its own (raw). One too old for a transaction that only reads (before MySQL 5.6 and MariaDB 10.0) gets
+// one that is never committed, as none is.
 func (s *mysqlSession) begin(ctx context.Context) error {
 	version := ""
 	err := s.raw(ctx, "SELECT VERSION()", false, func(_ []*sql.ColumnType, row []sql.RawBytes) error {
@@ -182,9 +183,10 @@ func (s *mysqlSession) begin(ctx context.Context) error {
 		return err
 	}
 	lock, quiet := seconds(s.within.lock), seconds(max(idle, s.within.statement))
-	only, begin := ", READ ONLY", "START TRANSACTION READ ONLY"
+	only := ", READ ONLY"
+	s.starts = "START TRANSACTION READ ONLY"
 	if versionOf(version) < 506 {
-		only, begin = "", "START TRANSACTION"
+		only, s.starts = "", "START TRANSACTION"
 	}
 	for _, statement := range []string{
 		fmt.Sprintf("SET SESSION lock_wait_timeout = %d", lock),
@@ -194,13 +196,20 @@ func (s *mysqlSession) begin(ctx context.Context) error {
 		"SET SESSION time_zone = '+00:00'",
 		"SET SESSION sql_mode = '" + mysqlMode + "'",
 		"SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED" + only,
-		begin,
+		s.starts,
 	} {
 		if err := s.set(ctx, statement); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (s *mysqlSession) release(ctx context.Context) error {
+	if err := s.set(ctx, "ROLLBACK"); err != nil { // first: beginning another would commit it
+		return err
+	}
+	return s.set(ctx, s.starts)
 }
 
 func (s *mysqlSession) set(ctx context.Context, statement string) error {

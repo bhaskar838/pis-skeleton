@@ -85,6 +85,14 @@ def test_the_contract(shop: Shop, cursor: str) -> None:
             f"WHERE id <= {rows}",
         )
 
+    def alter() -> None:
+        as_owner(
+            shop,
+            "SET LOCK_TIMEOUT 5000",
+            "ALTER TABLE orders ADD extra int",
+            "ALTER TABLE orders DROP COLUMN extra",
+        )
+
     fixture = contract_test.Fixture(
         cfg=shop.reader,
         reach=shop.server.reach,
@@ -92,6 +100,7 @@ def test_the_contract(shop: Shop, cursor: str) -> None:
         cursor=cursor,
         touch=touch,
         owner=shop.owner,
+        alter=alter,
     )
     assert contract_test.run(SqlServer, fixture, now=NOW) == []
 

@@ -81,12 +81,24 @@ def reason(oracle: Oracle, cfg: ResolvedConfig, table: str) -> str:
 
 
 def test_the_contract(shop: Shop) -> None:
+    creds = shop.owner.credentials
+
     def touch(rows: int) -> None:
-        creds = shop.owner.credentials
         shop.server.run(
             [
                 "UPDATE orders SET updated_at = (SELECT MAX(updated_at) FROM orders) + NUMTODSINTERVAL(id, 'SECOND') "
                 f"WHERE id <= {rows}"
+            ],
+            creds["user"],
+            creds["password"],
+        )
+
+    def alter() -> None:
+        shop.server.run(
+            [
+                "ALTER SESSION SET DDL_LOCK_TIMEOUT = 5",
+                "ALTER TABLE orders ADD (extra NUMBER)",
+                "ALTER TABLE orders DROP COLUMN extra",
             ],
             creds["user"],
             creds["password"],
@@ -99,6 +111,7 @@ def test_the_contract(shop: Shop) -> None:
         cursor="UPDATED_AT",
         touch=touch,
         owner=shop.owner,
+        alter=alter,
     )
     assert contract_test.run(Oracle, fixture, now=NOW) == []
 

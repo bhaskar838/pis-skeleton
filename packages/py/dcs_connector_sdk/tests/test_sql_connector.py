@@ -277,19 +277,32 @@ def test_a_session_that_only_selects_sends_nothing_else(db: Path, refused: Any) 
             conn.exec_driver_sql("PRAGMA cache_size = 300")
 
 
-class Renewed(Lite):
-    begun = 0
+class Noted(Lite):
+    """Says when a transaction begins and ends."""
 
-    def between_pages(self, conn: Connection) -> None:
-        self.begun += 1
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.said: list[str] = []
+
+    def begin(self, conn: Connection) -> None:
+        super().begin(conn)
+        self.said.append("begins")
+
+    def release(self, conn: Connection) -> None:
+        super().release(conn)
+        self.said.append("ends")
 
 
-def test_an_engine_may_begin_again_between_two_pages(db: Path) -> None:
-    connector = Renewed(nearby, clock=Clock(), limits=Limits(page_rows=2))
-    assert len(records(run(connector, db, StreamSelection("orders")))) == 7
-    assert connector.begun == 3  # four pages
-    assert run(connector, db, StreamSelection("audit_log"))  # no key: one statement
-    assert connector.begun == 3
+def test_a_page_has_its_own_transaction_which_ends_before_its_rows_are_worked_on(db: Path) -> None:
+    connector = Noted(nearby, clock=Clock(), limits=Limits(page_rows=2))
+    for event in connector.read(config(db), [StreamSelection("orders")], {}):
+        if isinstance(event, RecordBatch):
+            connector.said.append(str(len(event.records)))
+    one = ["begins", "ends", "2"]
+    assert connector.said == [*one, *one, *one, "begins", "1"]  # the last ends with the session
+    connector.said.clear()
+    assert run(connector, db, StreamSelection("audit_log"))
+    assert connector.said == ["begins"]  # no key: one statement
 
 
 def test_reasons_never_carry_the_drivers_words() -> None:

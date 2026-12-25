@@ -77,6 +77,9 @@ type office struct {
 	limits []int
 	opened int
 	open   int
+	holds  bool // the table, for a session: from what it is asked until it lets go
+	breaks bool // when it is to let go
+	let    int
 }
 
 func orders(count int) *office {
@@ -106,7 +109,16 @@ func (o *office) session() session {
 type desk struct{ *office }
 
 func (d *desk) words() *dialect { return postgresWords }
-func (d *desk) close()          { d.open-- }
+func (d *desk) close()          { d.open--; d.holds = false }
+
+func (d *desk) release(context.Context) error {
+	d.let++
+	if d.breaks {
+		return errors.New("gone")
+	}
+	d.holds = false
+	return nil
+}
 
 func (d *desk) answers(ctx context.Context) error {
 	return d.query(ctx, postgresWords.probe(), func([]value) error { return nil })
@@ -134,6 +146,7 @@ func number(v value) int {
 
 func (d *desk) stream(_ context.Context, asked statement, take func([]value) error) error {
 	d.asked = append(d.asked, asked.text)
+	d.holds = true
 	time.Sleep(d.takes)
 	switch {
 	case d.fails != nil:
@@ -192,7 +205,7 @@ func job(change func(*bridgev1.ReadTable)) *bridgev1.ReadTable {
 	return spec
 }
 
-func do(ctx context.Context, o *office, spec *bridgev1.ReadTable, out *kept) (*bridgev1.TableRead, error) {
+func do(ctx context.Context, o *office, spec *bridgev1.ReadTable, out work.Output) (*bridgev1.TableRead, error) {
 	it := &Database{engines: []engine{engineOf{o}}}
 	resource := settings.Resource{Engine: o.kind(), Reach: json.RawMessage(`{"computer":"localhost"}`)}
 	end, err := it.Do(ctx, resource, &bridgev1.Job{Spec: &bridgev1.Job_ReadTable{ReadTable: spec}}, out)
@@ -283,6 +296,45 @@ func TestPagesGrow(t *testing.T) {
 	}
 	if sizes[0] != 128 || sizes[1] > 32 || o.opened != 2 { // 64 MiB are full, and the statement is not read to its end
 		t.Errorf("%v, %d sessions", sizes, o.opened)
+	}
+}
+
+// The table is its owner's while a page of it goes on its way: they may alter it then.
+func TestNothingIsHeldWhileAPageIsSent(t *testing.T) {
+	for name, breaks := range map[string]bool{"a session that goes on": false, "one that ends when it is to let go": true} {
+		o := orders(25)
+		o.breaks = breaks
+		held := &held{kept: &kept{}, by: o}
+		read, err := do(t.Context(), o, job(func(s *bridgev1.ReadTable) { s.Limits.PageRows = 10 }), held)
+		if err != nil || !read.GetComplete() || read.GetRows() != 25 || held.while != 0 {
+			t.Errorf("%s: %v %v, held for %d parts and rests", name, read, err, held.while)
+		}
+		if want := map[bool]int{false: 1, true: 3}[breaks]; o.opened != want || o.let != 2 { // the last page's hangs up
+			t.Errorf("%s: %d sessions, let go %d times", name, o.opened, o.let)
+		}
+	}
+}
+
+// held counts how often something else than asking was done while the table was held.
+type held struct {
+	*kept
+	by    *office
+	while int
+}
+
+func (h *held) Part(part *bridgev1.Part, write func(io.Writer) error) error {
+	h.look()
+	return h.kept.Part(part, write)
+}
+
+func (h *held) Rest() error {
+	h.look()
+	return h.kept.Rest()
+}
+
+func (h *held) look() {
+	if h.by.holds {
+		h.while++
 	}
 }
 

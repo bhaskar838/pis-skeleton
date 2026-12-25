@@ -142,10 +142,9 @@ func (s *postgresSession) answers(ctx context.Context) error {
 	return s.query(ctx, postgresWords.probe(), func([]value) error { return nil })
 }
 
-// begin starts the one transaction, which can only read, with fixed limits and forms.
-func (s *postgresSession) begin(ctx context.Context) error {
-	said := []string{
-		"BEGIN READ ONLY",
+// begin starts a transaction, which can only read, with fixed limits and forms. It holds nothing until it is asked.
+func (s *postgresSession) begin(ctx context.Context, before ...string) error {
+	said := append(before, "BEGIN READ ONLY",
 		fmt.Sprintf("SET LOCAL statement_timeout = %d", s.within.statement.Milliseconds()),
 		fmt.Sprintf("SET LOCAL lock_timeout = %d", s.within.lock.Milliseconds()),
 		"SET LOCAL TimeZone = 'UTC'",
@@ -153,7 +152,7 @@ func (s *postgresSession) begin(ctx context.Context) error {
 		"SET LOCAL IntervalStyle = 'iso_8601'",
 		"SET LOCAL bytea_output = 'hex'",
 		"SET LOCAL extra_float_digits = 3", // every digit, before version 12 too
-	}
+	)
 	if s.version >= 906 {
 		said = append(said, fmt.Sprintf("SET LOCAL idle_in_transaction_session_timeout = %d", idle.Milliseconds()))
 	}
@@ -164,6 +163,8 @@ func (s *postgresSession) begin(ctx context.Context) error {
 	}
 	return nil
 }
+
+func (s *postgresSession) release(ctx context.Context) error { return s.begin(ctx, "ROLLBACK") }
 
 // patient is ctx for one statement: a server that has gone away says nothing at all.
 func (s *postgresSession) patient(ctx context.Context) (context.Context, context.CancelFunc) {

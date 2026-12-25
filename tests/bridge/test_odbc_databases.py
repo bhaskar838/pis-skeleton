@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from glob import glob
 from pathlib import Path
 from typing import Any
@@ -16,7 +16,7 @@ import database_jobs
 import pytest
 from database_jobs import KINDS, Answer, DataSource, discover, same_rows
 from psycopg import sql
-from test_databases import Office, office, table
+from test_databases import Office, altered, office, table
 
 from dcs_connector_sdk.types import RecordBatch, StreamSelection
 from dcs_contracts.bridge.v1 import bridge_pb2 as pb
@@ -79,13 +79,25 @@ def names(office: Office) -> Iterator[None]:
 
 
 def ask(
-    office: Office, driver: str, folder: Path, state: str = "READY", **jobs: pb.DiscoverTables | pb.ReadTable
+    office: Office,
+    driver: str,
+    folder: Path,
+    state: str = "READY",
+    meanwhile: Callable[[], None] | None = None,
+    **jobs: pb.DiscoverTables | pb.ReadTable,
 ) -> dict[str, Answer]:
     folder.mkdir()
     where = f"Servername={office.host}\nPort={office.port}\nDatabase={office.database}"
     (folder / "odbc.ini").write_text(f"[Office]\nDriver={driver}\n{where}\n", encoding="utf-8")
     source = DataSource("Office", office.user, office.password)
-    return database_jobs.ask(source, folder / "data", jobs, state, {"ODBCSYSINI": str(folder)})
+    return database_jobs.ask(source, folder / "data", jobs, state, {"ODBCSYSINI": str(folder)}, meanwhile)
+
+
+def test_its_owner_can_alter_a_table_while_it_is_read(office: Office, driver: str, tmp_path: Path) -> None:
+    spec = table("orders", "id", page_rows=1000)
+    read = ask(office, driver, tmp_path / "jobs", meanwhile=lambda: altered(office), orders=spec)["orders"]
+    assert read.end.table_read.complete
+    assert [r["id"] for r in read.rows] == list(range(1, 2501))
 
 
 def as_the_drivers_say(at: tuple[str, str], row: Mapping[str, Any]) -> dict[str, Any]:

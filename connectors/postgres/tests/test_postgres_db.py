@@ -195,6 +195,12 @@ def test_postgres_keeps_the_database_contract(shop: Shop) -> None:
                 (n,),
             )
 
+    def alter() -> None:
+        with shop.server.admin(shop.reader.settings["database"]) as conn:
+            conn.execute("SET lock_timeout = '5s'")
+            conn.execute("ALTER TABLE public.orders ADD COLUMN extra int")
+            conn.execute("ALTER TABLE public.orders DROP COLUMN extra")
+
     fixture = contract_test.Fixture(
         cfg=shop.reader,
         reach=shop.server.reach,
@@ -202,6 +208,7 @@ def test_postgres_keeps_the_database_contract(shop: Shop) -> None:
         cursor="updated_at",
         touch=touch,
         owner=shop.owner,
+        alter=alter,
     )
     assert contract_test.run(Postgres, fixture, now=NOW) == []
 

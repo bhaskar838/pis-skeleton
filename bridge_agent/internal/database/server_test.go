@@ -4,11 +4,13 @@ package database
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
@@ -27,6 +29,7 @@ func TestJobsOnARealServer(t *testing.T) {
 		Folder string
 		State  string
 		Old    bool // read as a server of before Oracle 12 is
+		Pauses bool // between two pages, once, for what that test does meanwhile
 	}
 	if err := json.Unmarshal([]byte(os.Getenv("DCS_TEST_DATABASE")), &asked); err != nil {
 		t.Fatal(err)
@@ -61,6 +64,9 @@ func TestJobsOnARealServer(t *testing.T) {
 				t.Fatal(err)
 			}
 			spec, out := &bridgev1.Job{}, &kept{}
+			if asked.Pauses {
+				out.rest = pause(name)
+			}
 			if err := protojson.Unmarshal(text, spec); err != nil {
 				t.Fatal(err)
 			}
@@ -87,5 +93,26 @@ func TestJobsOnARealServer(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+// pause says once that a page was read, and goes on when it is told to.
+func pause(name string) func() error {
+	paused := false
+	return func() error {
+		if paused {
+			return nil
+		}
+		paused = true
+		if err := os.WriteFile(name+".paused", nil, 0o600); err != nil {
+			return err
+		}
+		for range 600 {
+			if _, err := os.Stat(name + ".go-on"); err == nil {
+				return nil
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		return errors.New("nobody said to go on")
 	}
 }

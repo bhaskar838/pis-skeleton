@@ -154,9 +154,11 @@ class Office:
         cfg: ResolvedConfig | None = None,
         state: str = "READY",
         changed: Mapping[str, Any] | None = None,
+        meanwhile: Callable[[], None] | None = None,
         **jobs: pb.DiscoverTables | pb.ReadTable,
     ) -> dict[str, Answer]:
-        return database_jobs.ask(self.offer(cfg or self.shop.reader, **(changed or {})), folder, jobs, state)
+        offer = self.offer(cfg or self.shop.reader, **(changed or {}))
+        return database_jobs.ask(offer, folder, jobs, state, meanwhile=meanwhile)
 
     def as_owner(self, statement: str) -> None:
         creds = self.shop.owner.credentials
@@ -317,6 +319,16 @@ def test_a_change_still_under_way_is_read_once_it_is_done(office: Office, tmp_pa
         assert [r["note"] for r in read("after", since=before).rows][-2:] == ["slow", "quick"]
     finally:
         server.run([f"ALTER DATABASE {SHOP} SET READ_COMMITTED_SNAPSHOT OFF WITH ROLLBACK IMMEDIATE"])
+
+
+def test_its_owner_can_alter_a_table_while_it_is_read(office: Office, tmp_path: Path) -> None:
+    def alter() -> None:
+        office.as_owner("SET LOCK_TIMEOUT 5000; ALTER TABLE orders ADD extra int")
+        office.as_owner("SET LOCK_TIMEOUT 5000; ALTER TABLE orders DROP COLUMN extra")
+
+    read = office.ask(tmp_path / "jobs", meanwhile=alter, orders=dbo("orders", "id", page_rows=10))
+    assert read["orders"].end.table_read.complete
+    assert [r["id"] for r in read["orders"].rows] == list(range(1, 26))
 
 
 def test_it_only_reads_and_says_why_it_cannot(office: Office, tmp_path: Path) -> None:

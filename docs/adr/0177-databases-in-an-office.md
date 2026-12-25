@@ -31,8 +31,8 @@ as a number or in hexadecimal digits, ADR-0184). There is no field for a stateme
 function that takes one from a job.
 
 ### 3. A session that can only read
-One transaction, `BEGIN READ ONLY`, with the job's time limits for a statement and a lock, in UTC and with fixed forms
-for dates, intervals and bytes. It is never committed. A view that would write is refused by the database, and a test
+Transactions alone, `BEGIN READ ONLY`, with the job's time limits for a statement and a lock, in UTC and with fixed forms
+for dates, intervals and bytes; one a page (ADR-0192). None is ever committed. A view that would write is refused by the database, and a test
 has one. Postgres' own settings on that computer (`PGSERVICE` and the like) are removed from the agent's environment
 before anything is read, so they lead it nowhere.
 

@@ -61,5 +61,5 @@ def test_the_suite_has_its_cases() -> None:
 
 
 def test_the_database_suite_has_its_cases() -> None:
-    reads = ("values", "pages", "resume", "increment")
+    reads = ("values", "pages", "resume", "increment", "alter")  # ADR-0153, ADR-0192
     assert ("spec", "check", "discover", *reads, "guards", "no_secret_logged") == database_contract_test.CASES

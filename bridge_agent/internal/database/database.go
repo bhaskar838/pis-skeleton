@@ -1,9 +1,10 @@
 // Package database reads the databases of an office: with drivers of its own (PostgreSQL, ADR-0177; MySQL and MariaDB,
 // ADR-0184; Oracle, ADR-0187; SQL Server, ADR-0188), and through the ODBC drivers a computer has (ADR-0179).
 //
-// It reads, and does nothing else: every session is one transaction, which any database that knows such a thing is told
-// only to read in, and which is never committed. The statements are SELECTs of names the database gave and values that are bound. What DCS sends is
-// a table's and its columns' names, which are looked up, and how far it had read; never a statement.
+// It reads, and does nothing else: every statement is in a transaction, which any database that knows such a thing is told
+// only to read in, and which writes nothing. The statements are SELECTs of names the database gave and values that are
+// bound. What DCS sends is a table's and its columns' names, which are looked up, and how far it had read; never a
+// statement. Between two pages of a table the database keeps nothing for the agent (ADR-0192).
 package database
 
 import (
@@ -110,7 +111,7 @@ func (t *table) holds(key []string) bool {
 	})
 }
 
-// session is a connection to a database, in its one transaction. Its errors are a *work.Failure, or a context's cause.
+// session is a connection to a database, in a transaction. Its errors are a *work.Failure, or a context's cause.
 type session interface {
 	words() *dialect
 	// answers asks for nothing: is the database there?
@@ -124,6 +125,9 @@ type session interface {
 	query(ctx context.Context, asked statement, take func(row []value) error) error
 	// stream is query for a statement whose rows are taken slowly: the database waits for take between some of them.
 	stream(ctx context.Context, asked statement, take func(row []value) error) error
+	// release ends the transaction, and with it all that it holds: an owner may alter a table while a page of it goes on
+	// its way. What is asked next is in another.
+	release(ctx context.Context) error
 	close()
 }
 

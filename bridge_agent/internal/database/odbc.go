@@ -337,6 +337,9 @@ func (s *odbcSession) words() *dialect { return s.dialect }
 
 func (s *odbcSession) close() { s.client.Close() }
 
+// release has nothing to end: the driver's transaction is over with each answer (odbc.Source).
+func (*odbcSession) release(context.Context) error { return nil }
+
 // answers: it signed in, and there is no question every driver takes.
 func (*odbcSession) answers(context.Context) error { return nil }
 

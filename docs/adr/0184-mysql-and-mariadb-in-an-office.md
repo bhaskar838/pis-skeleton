@@ -43,9 +43,9 @@ An `ENUM` or `SET` in a key is ordered and compared as its text, as the connecto
 the declaration and compares it as text, which skips rows.
 
 ### 4. The session
-`START TRANSACTION READ ONLY` at `READ COMMITTED`, never committed, with the job's limits for a statement and a lock,
-UTC, and a mode that lets a date of zeros still be compared. A view whose reading writes is refused by the server, the
-administrator's too.
+`START TRANSACTION READ ONLY` at `READ COMMITTED`, never committed and one a page (ADR-0192), with the job's limits for a
+statement and a lock, UTC, and a mode that lets a date of zeros still be compared. A view whose reading writes is refused
+by the server, the administrator's too.
 
 - **Old servers** (before MySQL 5.6 and MariaDB 10.0) have no transaction that only reads. They get one that is never
   committed, in which the agent sends nothing but its `SELECT`s. A limit a server does not know is left out: the agent

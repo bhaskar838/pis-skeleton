@@ -90,8 +90,8 @@ is asked for, bound and read, which is SQLAlchemy's own mechanism for a type.
 ### 6. A transaction for each page
 A read-only transaction sees the schema as it was when it began, for which the server keeps the old rows a while and no
 longer (ORA-01555, "snapshot too old"). A first read of a large table would end in it. Each page begins another
-(`between_pages`, new, which does nothing for the other engines): keyset pages need no common moment, and a row changed
-meanwhile is read as it is by then.
+(`between_pages`, new, which does nothing for the other engines; every engine does since ADR-0192): keyset pages need no
+common moment, and a row changed meanwhile is read as it is by then.
 
 ### 7. Reasons
 From Oracle's numbers and the driver's. Three needed a second look: a failed connection is DPY-6005 whatever it met, and

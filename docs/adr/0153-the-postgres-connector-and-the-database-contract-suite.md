@@ -27,7 +27,8 @@ other engines (P5-T3 on) must prove the same, so what is proved becomes a suite.
 ### 2. Two guards against writing
 1. **The user.** The spec's snippet makes a role that may only read: `SELECT` on a schema's tables, now and later,
    and `default_transaction_read_only`.
-2. **The transaction.** Each session starts `SET TRANSACTION READ ONLY` and is rolled back whatever happens. An
+2. **The transaction.** Each starts with `SET TRANSACTION READ ONLY` and is rolled back whatever happens; a page of a
+   table is one (ADR-0192). An
    owner who gives DCS a user that can write still cannot have DCS write: Postgres refuses the statement, a view
    whose function writes included.
 

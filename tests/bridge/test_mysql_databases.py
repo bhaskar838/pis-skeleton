@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 import secrets
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -65,9 +65,11 @@ class Office:
         folder: Path,
         cfg: ResolvedConfig | None = None,
         state: str = "READY",
+        meanwhile: Callable[[], None] | None = None,
         **jobs: pb.DiscoverTables | pb.ReadTable,
     ) -> dict[str, Answer]:
-        return database_jobs.ask(self.offer(cfg or self.shop.reader), folder, jobs, state)
+        offer = self.offer(cfg or self.shop.reader)
+        return database_jobs.ask(offer, folder, jobs, state, meanwhile=meanwhile)
 
 
 @pytest.fixture(scope="module", params=["mysql", "mariadb"])
@@ -165,6 +167,22 @@ def test_it_goes_on_where_it_stopped(office: Office, tmp_path: Path) -> None:
     )
     assert ends["orders"].end.table_read.high_water.text == "2026-03-02T01:00:00+00:00"
     assert not ends["visits"].end.table_read.HasField("high_water")  # zeros alone say no row ever changed
+
+
+def test_its_owner_can_alter_a_table_while_it_is_read(office: Office, tmp_path: Path) -> None:
+    def alter() -> None:
+        office.shop.server.run(
+            [
+                "SET SESSION lock_wait_timeout = 5",
+                "ALTER TABLE orders ADD COLUMN extra int",
+                "ALTER TABLE orders DROP COLUMN extra",
+            ],
+            "shop",
+        )
+
+    read = office.ask(tmp_path / "jobs", meanwhile=alter, orders=table("orders", "id", page_rows=10))
+    assert read["orders"].end.table_read.complete
+    assert [r["id"] for r in read["orders"].rows] == list(range(1, 26))
 
 
 def test_it_only_reads_and_says_why_it_cannot(office: Office, tmp_path: Path) -> None:
