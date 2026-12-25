@@ -322,10 +322,12 @@ def signed_release(
     replaces_from: str = "1.0.0",
     *,
     machines: tuple[tuple[str, str], ...] = (("windows", "amd64"), ("linux", "amd64")),
+    installers: tuple[str, ...] = (),
     key: ec.EllipticCurvePrivateKey = BRIDGE_RELEASE_KEY,
     key_id: str = "test",
 ) -> dict[str, str]:
-    """A release of the Bridge Agent as ``scripts/bridge_release.py`` hands it over; its programs exist nowhere."""
+    """A release of the Bridge Agent as ``scripts/bridge_release.py`` hands it over; its files exist nowhere.
+    ``installers``: kinds of them (``msi``, ``deb``, ``rpm``), each for amd64."""
     import base64
     import hashlib
 
@@ -341,6 +343,15 @@ def signed_release(
             architecture=pb.Architecture.Value(f"ARCHITECTURE_{architecture.upper()}"),
             sha256=hashlib.sha256(f"{version} {os_} {architecture}".encode()).digest(),
             size_bytes=12 << 20,
+        )
+    for kind in installers:
+        name = f"DCS-Bridge-{version}-x64.{kind}"
+        made.installers.add(
+            os=pb.OPERATING_SYSTEM_WINDOWS if kind == "msi" else pb.OPERATING_SYSTEM_LINUX,
+            architecture=pb.ARCHITECTURE_AMD64,
+            name=name,
+            sha256=hashlib.sha256(name.encode()).digest(),
+            size_bytes=14 << 20,
         )
     manifest = made.SerializeToString()
     return {

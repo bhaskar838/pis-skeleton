@@ -599,9 +599,18 @@
           "sha256": "R7o9Lh1tqG0x3oJ8xFJ8Q0xkqkq0Q1n8mP2o0oGmH0Y=",
           "sizeBytes": "18874368"
         }
+      ],
+      "installers": [
+        {
+          "os": "OPERATING_SYSTEM_WINDOWS",
+          "architecture": "ARCHITECTURE_AMD64",
+          "name": "DCS-Bridge-1.1.0-x64.msi",
+          "sha256": "m2Yb6dS7xV0u1q3sG7m1n0oH5Zc4dK2pQ9rT8wX6yZs=",
+          "sizeBytes": "19922944"
+        }
       ]
     },
-    "wire": "CgUxLjEuMBIFMS4wLjAaBgiAwbHZBiIrCAEQARogR7o9Lh1tqG0x3oJ8xFJ8Q0xkqkq0Q1n8mP2o0oGmH0YggICACQ=="
+    "wire": "CgUxLjEuMBIFMS4wLjAaBgiAwbHZBiIrCAEQARogR7o9Lh1tqG0x3oJ8xFJ8Q0xkqkq0Q1n8mP2o0oGmH0YggICACSpFCAEQARoYRENTLUJyaWRnZS0xLjEuMC14NjQubXNpIiCbZhvp1LvFXS7WrewbubWfSgfllzh0ralD2tPzBfrJmyiAgMAJ"
   },
   {
     "name": "when a machine may update",
@@ -977,6 +986,36 @@
     },
     "breaks": [
       "policy.update_trial: duration.gte_lte"
+    ]
+  },
+  {
+    "name": "an installer that is somewhere else",
+    "message": "ReleaseManifest",
+    "json": {
+      "version": "1.1.0",
+      "replacesFrom": "1.0.0",
+      "releasedAt": "2026-12-24T00:00:00Z",
+      "files": [
+        {
+          "os": "OPERATING_SYSTEM_WINDOWS",
+          "architecture": "ARCHITECTURE_AMD64",
+          "sha256": "R7o9Lh1tqG0x3oJ8xFJ8Q0xkqkq0Q1n8mP2o0oGmH0Y=",
+          "sizeBytes": "18874368"
+        }
+      ],
+      "installers": [
+        {
+          "os": "OPERATING_SYSTEM_WINDOWS",
+          "architecture": "ARCHITECTURE_AMD64",
+          "name": "https://example.com/DCS-Bridge-1.1.0-x64.msi",
+          "sha256": "R7o9",
+          "sizeBytes": "19922944"
+        }
+      ]
+    },
+    "breaks": [
+      "installers[0].name: string.pattern",
+      "installers[0].sha256: bytes.len"
     ]
   }
 ]

@@ -1,6 +1,7 @@
 """Releases of the Bridge Agent (P5-T4c, ADR-0169) on a real Control DB: staff take only what DCS signed, once per
 version; its rollout begins at no one, moves by a person's decision and is audited; a withdrawn release never comes
-back; and what the relay says of updates reaches the organisation's audit log."""
+back; owners download the installers of the newest release offered to everyone (P5-T6a, ADR-0181); and what the relay
+says of updates reaches the organisation's audit log."""
 
 from __future__ import annotations
 
@@ -155,6 +156,62 @@ async def test_a_rollout_moves_by_a_persons_decision_and_ends_for_good(
     assert (await change(control, version, rollout_percent=101)).status_code == 422
     assert (await change(control, "9.9.9", rollout_percent=1)).status_code == 404
     assert (await change(control, "latest", rollout_percent=1)).status_code == 422
+
+
+async def test_owners_download_the_newest_release_offered_to_everyone(
+    control: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token, org = await control.signup(f"Installs {uuid.uuid4().hex[:6]}", "IN")
+    owner = control.auth(token, org["id"])
+
+    async def offered() -> Any:
+        answer = await control.client.get("/v1/bridge/installers", headers=owner)
+        assert answer.status_code == 200, answer.text
+        return answer.json()
+
+    nothing = {"version": None, "released_at": None, "files": []}
+    assert await offered() == nothing
+    taken = await take(control, signed_release("6.9.0", installers=("msi", "deb", "rpm")))
+    assert taken.status_code == 201, taken.text
+    assert [(i["name"], i["kind"], i["os"]) for i in taken.json()["installers"]] == [
+        ("DCS-Bridge-6.9.0-x64.msi", "msi", "windows"),
+        ("DCS-Bridge-6.9.0-x64.deb", "deb", "linux"),
+        ("DCS-Bridge-6.9.0-x64.rpm", "rpm", "linux"),
+    ]
+    await change(control, "6.9.0", rollout_percent=99)
+    assert await offered() == nothing  # still being tried: a new computer does not begin with it
+    await change(control, "6.9.0", rollout_percent=100)
+    first = await offered()
+    assert (first["version"], first["released_at"]) == ("6.9.0", "2026-12-24T10:00:00Z")
+    msi = first["files"][0]
+    sha256 = hashlib.sha256(b"DCS-Bridge-6.9.0-x64.msi").hexdigest()
+    assert msi == {
+        "name": "DCS-Bridge-6.9.0-x64.msi",
+        "kind": "msi",
+        "os": "windows",
+        "architecture": "amd64",
+        "size_bytes": 14 << 20,
+        "sha256": sha256,
+        "url": f"https://downloads.dcs-pis.app/bridge/{sha256}/DCS-Bridge-6.9.0-x64.msi",
+    }
+
+    # a newer one (6.10 comes after 6.9), one without installers, and one that is stopped
+    for version, kinds in (("6.10.0", ("msi",)), ("6.11.0", ()), ("6.12.0", ("msi",))):
+        assert (await take(control, signed_release(version, installers=kinds))).status_code == 201
+        assert (await change(control, version, rollout_percent=100)).status_code == 200
+    assert (await change(control, "6.12.0", status="paused")).status_code == 200
+    assert [f["name"] for f in (await offered())["files"]] == ["DCS-Bridge-6.10.0-x64.msi"]
+    await change(control, "6.10.0", status="withdrawn")
+    assert await offered() == first
+
+    get = control.state.config.get_str
+
+    async def elsewhere(key: str) -> Any:
+        return "https://dl.example.com/" if key == "wheels.bridge_downloads_url" else await get(key)
+
+    monkeypatch.setattr(control.state.config, "get_str", elsewhere)
+    assert (await offered())["files"][0]["url"] == f"https://dl.example.com/{sha256}/{msi['name']}"
+    assert (await control.client.get("/v1/bridge/installers")).status_code == 401
 
 
 def control_keys_without_test() -> str:

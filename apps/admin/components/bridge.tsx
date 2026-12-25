@@ -177,7 +177,10 @@ export function Releases({ releases, canWrite }: { releases: Release[]; canWrite
             <p className="mt-1 text-xs text-muted-foreground">
               Replaces {r.replaces_from} and newer. Signed with {r.key_id}. Taken by {r.imported_by}{" "}
               <span title={r.imported_at}>{relativeTime(r.imported_at)}</span>.{" "}
-              {r.files.map((f) => `${SYSTEM[f.os] ?? f.os} ${f.architecture} ${sizeOf(f.size_bytes)}`).join(", ")}.
+              {r.files.map((f) => `${SYSTEM[f.os] ?? f.os} ${f.architecture} ${sizeOf(f.size_bytes)}`).join(", ")}.{" "}
+              {r.installers.length
+                ? `Installers, on the Bridge page once offered to everyone: ${r.installers.map((i) => i.name).join(", ")}.`
+                : "No installers: only computers that have the Bridge get it."}
             </p>
             {standing.length ? (
               <ul className="mt-2 flex flex-wrap gap-2" aria-label={`Computers not on ${r.version} yet`}>

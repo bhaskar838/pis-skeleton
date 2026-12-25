@@ -385,8 +385,10 @@ Commit format: conventional commits.
     (`release_keys.py`), a version once; `rollout_percent` (0 at first), `paused`, `withdrawn` for good, audited; counts
     only. `dcs_contracts.bridge.releases` orders versions and places agents as Go's `release.go` does
     (`contracts/examples/bridge/releases.json`). `scripts/bridge_release.py` makes a release (KMS, or a key in a file) and
-    a development key. Tests: `testing.signed_release`, `BRIDGE_RELEASE_KEY`; `tests/bridge/test_update.py` runs a whole
-    update with real programs
+    a development key, and the folder the downloads address serves. Tests: `testing.signed_release`, `BRIDGE_RELEASE_KEY`;
+    `tests/bridge/test_update.py` runs a whole update with real programs. A release may name installers (ADR-0181): `GET
+    /v1/bridge/installers` answers S-07 with those of the newest release that is active at 100%, under
+    `wheels.bridge_downloads_url`; `scripts/go.sh agent` builds a release's programs (`DCS_BRIDGE_VERSION`, its keys)
   - `bridge_sources.py` (ADR-0164): a Tally company as a source (channel `bridge`, one per company and organisation, by
     Tally's GUID), or a folder on a machine (`FOLDER_ADAPTERS`, ADR-0168: no settings, one source each, hourly by
     `wheels.folder_sync_minutes`; a firing that finds its machine away makes no run), or a database in the office (`sql`,
@@ -641,8 +643,8 @@ Commit format: conventional commits.
   of the agent, the relay or the worker needs words, a test checks) and a company's form, a folder in words of its own
   (`isFolder`, `FOLDER_REASONS`, ADR-0168) and a database too (`isDatabase`, `OFFICE_DATABASE_REASONS`, ADR-0178; an Access file or data source: `ODBC_REASONS`), whose
   tables are chosen on S-08's Tables tab (`chosenTables`, `readTables` in `lib/sources.ts` serve both kinds of database);
-  `components/sources/` `bridge-computers.tsx` pairs, lists, asks for the companies, reads a folder or a database and
-  removes, `bridge-settings.tsx` is S-08's. A synced source
+  `components/sources/` `bridge-computers.tsx` offers the installers (ADR-0181), pairs, lists, asks for the companies,
+  reads a folder or a database and removes, `bridge-settings.tsx` is S-08's. A synced source
   whose syncs hand files over (a drive, a computer) has two kinds of runs: `readsFile` tells them apart on S-08 and S-09
 - `contracts/bridge/v1/bridge.proto` (ADR-0157) — Bridge Protocol v1 between the Bridge Agent (Go, on a client's machine),
   the relay (Go) and the acquire worker: rules beside the fields (protovalidate), no field for SQL, a command, a path or

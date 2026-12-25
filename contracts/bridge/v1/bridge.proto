@@ -847,6 +847,31 @@ message ReleaseManifest {
     min_items: 1
     max_items: 20
   }];
+  // What a person downloads and runs: S-07 shows them (ADR-0181). The agent passes over them.
+  repeated ReleaseInstaller installers = 5 [(buf.validate.field).repeated.max_items = 20];
+}
+
+// An installer that brings the release's program for one kind of machine. The system that runs it checks a signature of
+// its own: Windows the publisher's, Linux the packages'.
+message ReleaseInstaller {
+  OperatingSystem os = 1 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  Architecture architecture = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // The file's name, as a browser saves it. Its ending says of which kind it is.
+  string name = 3 [(buf.validate.field).string = {
+    max_len: 100
+    pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*\\.(msi|deb|rpm)$"
+  }];
+  bytes sha256 = 4 [(buf.validate.field).bytes.len = 32];
+  uint64 size_bytes = 5 [(buf.validate.field).uint64 = {
+    gte: 1
+    lte: 536870912
+  }];
 }
 
 // A platform's binary. No address: the agent asks its own download host for the file with this hash.

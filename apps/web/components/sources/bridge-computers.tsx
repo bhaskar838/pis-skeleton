@@ -7,10 +7,20 @@
  * shown once and kept in memory until the person is done with it. Companies are asked for when somebody asks: Tally
  * names only the ones open at that moment.
  */
-import type { BridgeAgent, BridgePairingCode, BridgeResource, BridgeSourceIn, TallyCompanies, TallyCompany } from "@dcs/api-client";
+import type {
+  BridgeAgent,
+  BridgeInstaller,
+  BridgeInstallers,
+  BridgePairingCode,
+  BridgeResource,
+  BridgeSourceIn,
+  TallyCompanies,
+  TallyCompany,
+} from "@dcs/api-client";
 import {
   Badge,
   Button,
+  buttonVariants,
   Card,
   CardContent,
   CardDescription,
@@ -35,6 +45,8 @@ import {
   companyBody,
   dayText,
   FIRST_DAY,
+  installerLabel,
+  installersFor,
   isDatabase,
   isFolder,
   localDay,
@@ -43,6 +55,7 @@ import {
   systemText,
 } from "@/lib/bridge";
 import { connectorLabel, SOURCE_NAME_MAX } from "@/lib/connectors";
+import { formatBytes } from "@/lib/ingest";
 import { chosenTables } from "@/lib/sources";
 
 type Ask = (agentId: string, resourceId: string) => Promise<CompaniesResult>;
@@ -51,10 +64,6 @@ type Connect = (body: BridgeSourceIn) => Promise<ConnectedResult>;
 // ---------------------------------------------------------------- pairing
 
 const STEPS = [
-  {
-    title: "Install DCS Bridge on the computer where the software runs",
-    text: "Its installer is not on this page yet. Ask the DCS team for it, for Windows or Linux.",
-  },
   { title: "Make a pairing code here, and type it there", text: "DCS Bridge has a page of its own on that computer, which asks for the code." },
   { title: "On that page, allow what DCS may read", text: "DCS reads only what you allow there. Addresses and passwords never leave the computer." },
   {
@@ -63,7 +72,59 @@ const STEPS = [
   },
 ];
 
-export function PairComputer({ create }: { create: () => Promise<PairingResult> }) {
+function InstallerLink({ file, main }: { file: BridgeInstaller; main?: boolean }) {
+  return (
+    <a href={file.url} className={buttonVariants({ variant: main ? "default" : "outline", size: "sm" })}>
+      Download for {installerLabel(file)}
+      <span className="font-normal opacity-80">{formatBytes(file.size_bytes)}</span>
+    </a>
+  );
+}
+
+/** The first step: the newest release's installers (P5-T6a, ADR-0181), or who has them while DCS offers none here. */
+function Install({ installers }: { installers?: BridgeInstallers }) {
+  const { windows, linux } = installersFor(installers?.files ?? []);
+  const files = [...windows, ...linux];
+  return (
+    <li>
+      <span className="font-medium">Install DCS Bridge on the computer where the software runs</span>
+      {files.length === 0 ? (
+        <span className="block text-muted-foreground">
+          Its installer is not on this page yet. Ask the DCS team for it, for Windows or Linux.
+        </span>
+      ) : (
+        <div className="mt-1 flex flex-col gap-2">
+          <span className="text-muted-foreground">
+            Version {installers?.version}, for 64-bit Windows 10, Windows Server 2016 and newer, or Linux. Installing needs an
+            administrator of that computer. It then updates itself.
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {files.map((file) => (
+              <InstallerLink key={file.name} file={file} main={file.os === "windows"} />
+            ))}
+          </div>
+          <details>
+            <summary className="cursor-pointer text-muted-foreground">Check a downloaded file</summary>
+            <p className="mt-1 text-muted-foreground">
+              Its SHA-256 must be the one below. On Windows, PowerShell shows it with <code>Get-FileHash</code> and the file&apos;s
+              name; on Linux, <code>sha256sum</code> does.
+            </p>
+            <dl className="mt-2 flex flex-col gap-2">
+              {files.map((file) => (
+                <div key={file.name}>
+                  <dt className="text-xs">{file.name}</dt>
+                  <dd className="break-all font-mono text-xs text-muted-foreground">{file.sha256}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+        </div>
+      )}
+    </li>
+  );
+}
+
+export function PairComputer({ create, installers }: { create: () => Promise<PairingResult>; installers?: BridgeInstallers }) {
   const [made, setMade] = useState<BridgePairingCode>();
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string>();
@@ -97,6 +158,7 @@ export function PairComputer({ create }: { create: () => Promise<PairingResult> 
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <ol className="flex list-decimal flex-col gap-3 pl-5 text-sm">
+          <Install installers={installers} />
           {STEPS.map((step) => (
             <li key={step.title}>
               <span className="font-medium">{step.title}</span>

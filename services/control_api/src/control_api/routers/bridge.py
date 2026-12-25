@@ -1,5 +1,6 @@
 """The Bridge (P5-T3b, SPEC §10.1, ADR-0158): what S-07 pairs machines with and lists. See ``control_api.bridge``.
 
+- ``GET /v1/bridge/installers``: what installs the agent, and where to download it (``sources:read``, ADR-0181).
 - ``POST /v1/bridge/pairing-codes``: a code that pairs one machine (``sources:write``), shown this once.
 - ``GET /v1/bridge/agents``: the organisation's paired machines (``sources:read``).
 - ``POST /v1/bridge/agents/{agent_id}/companies``: the companies open in Tally there now (``sources:write``,
@@ -14,15 +15,30 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response
 
-from control_api import bridge, bridge_sources
+from control_api import bridge, bridge_releases, bridge_sources
 from control_api.deps import OrgContext, StateDep, require
-from control_api.schemas import BridgeAgentOut, BridgePairingCodeOut, TallyCompaniesIn, TallyCompaniesOut
+from control_api.schemas import (
+    BridgeAgentOut,
+    BridgeInstallersOut,
+    BridgePairingCodeOut,
+    TallyCompaniesIn,
+    TallyCompaniesOut,
+)
 from dcs_common.problem import PROBLEM_RESPONSES
 
 router = APIRouter(prefix="/v1/bridge", tags=["bridge"], responses=PROBLEM_RESPONSES)
 
 Reader = Annotated[OrgContext, Depends(require("sources:read"))]
 Writer = Annotated[OrgContext, Depends(require("sources:write"))]
+
+
+@router.get(
+    "/installers",
+    response_model=BridgeInstallersOut,
+    summary="The installers of the Bridge Agent's newest release (S-07, ADR-0181)",
+)
+async def list_installers(state: StateDep, ctx: Reader) -> BridgeInstallersOut:
+    return await bridge_releases.installers(state)
 
 
 @router.post(

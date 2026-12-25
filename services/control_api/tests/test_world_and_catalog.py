@@ -98,9 +98,11 @@ def test_catalog_is_well_formed() -> None:
         "electricals.google_picker_api_key",  # which app owners pick Google files through (ADR-0148)
         "electricals.google_picker_app_id",
     ]
-    # what owners let in to their databases (ADR-0166)
+    # what owners let in to their databases (ADR-0166), and where they fetch DCS Bridge (ADR-0181)
     addresses = [d.key for d in CATALOG if d.guarded and d.section == "wheels"]
-    assert addresses == [egress_addresses_key(code) for code, *_ in REGIONS]
+    assert sorted(addresses) == sorted(
+        ["wheels.bridge_downloads_url", *(egress_addresses_key(code) for code, *_ in REGIONS)]
+    )
     assert "electricals.oauth_amazon_app_id" in oauth_apps  # a page that takes the vendor's app ID (ADR-0137)
     assert all(SETTINGS_BY_KEY[k].is_secret for k in oauth_apps if k.endswith("_client_secret"))
 
@@ -141,6 +143,7 @@ def test_env_defaults_satisfy_the_catalog() -> None:
         ("body.terms_url", "https://example.com/terms", "https://example.com/terms"),
         ("electricals.smtp_starttls", True, True),
         ("electricals.mail_from", "Kesari <no-reply@kesari.in>", "Kesari <no-reply@kesari.in>"),
+        ("wheels.bridge_downloads_url", " https://dl.kesari.in/ ", "https://dl.kesari.in/"),
         ("trims.concierge_onboarding", "paid", "paid"),
         (
             "trims.concierge_onboarding_price",
@@ -213,6 +216,12 @@ def test_the_mapping_models_and_their_prices() -> None:
         ("body.terms_url", "javascript:alert(1)", "https://"),
         ("electricals.smtp_starttls", "yes", "true or false"),
         ("electricals.mail_from", "No Address", "Name <address"),
+        ("wheels.bridge_downloads_url", "http://downloads.example.com/bridge/", "https://"),
+        ("wheels.bridge_downloads_url", "https://downloads.example.com/bridge", "end with /"),
+        ("wheels.bridge_downloads_url", "https://me@downloads.example.com/", "plain address"),
+        ("wheels.bridge_downloads_url", "https://downloads.example.com/?at=/", "plain address"),
+        ("wheels.bridge_downloads_url", "https://[downloads/", "plain address"),
+        ("wheels.bridge_downloads_url", "https:///bridge/", "plain address"),
         ("trims.concierge_onboarding", "maybe", "one of"),
         ("trims.concierge_onboarding_price", {"JPY": "1"}, "currency"),
         ("trims.concierge_onboarding_price", {"INR": "-1"}, "between 0"),

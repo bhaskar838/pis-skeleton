@@ -10,6 +10,8 @@
   offered a release whose rollout stops, and has not changed over yet, does not any more.
 * ``GET /v1/admin/bridge/releases`` (``platform:bridge:read``): every release, the newest first, with how many machines
   run it and how the others stand with it, as counts alone: no organisation, no machine.
+* ``GET /v1/bridge/installers`` (``sources:read``; ADR-0181): what S-07 has an owner download: the installers of the
+  newest release that is offered to everyone. One still being tried on a few machines is not what a new one begins with.
 
 Nothing here reaches a machine: the relay offers a release and the agent alone judges it, with the keys built into it. A
 machine that runs a release keeps it when the rollout stops; going back is a new release with a higher version
@@ -33,13 +35,16 @@ from control_api.concierge import staff_name
 from control_api.deps import StaffContext
 from control_api.models import BridgeAgent, BridgeRelease
 from control_api.release_keys import Keys, parse_keys, signed
+from control_api.schemas import BridgeInstallersOut
 from control_api.state import AppState
 from dcs_common.problem import ProblemError, conflict, not_found
 from dcs_contracts.bridge import releases
+from dcs_contracts.bridge.v1 import bridge_pb2 as pb
 
 IMPORTED: Final = "bridge.release_imported"
 CHANGED: Final = "bridge.release_changed"
 MAX_MANIFEST: Final = 64 << 10
+DOWNLOADS: Final = "wheels.bridge_downloads_url"
 VERSION_PATTERN: Final = rf"^{releases.VERSION.pattern}$"
 
 Status = Literal["active", "paused", "withdrawn"]
@@ -89,6 +94,11 @@ class ReleaseFileOut(BaseModel):
     size_bytes: int
 
 
+class ReleaseInstallerOut(ReleaseFileOut):
+    name: str
+    kind: Literal["msi", "deb", "rpm"]
+
+
 class ReleaseOut(BaseModel):
     version: str
     replaces_from: str = Field(description="The oldest version it may replace")
@@ -97,6 +107,7 @@ class ReleaseOut(BaseModel):
     status: Status
     rollout_percent: int
     files: list[ReleaseFileOut]
+    installers: list[ReleaseInstallerOut] = Field(description="None: S-07 never offers this release")
     imported_by: str
     imported_at: datetime
     changed_at: datetime
@@ -144,12 +155,49 @@ def _out(row: BridgeRelease, running: int, standing: dict[str, int]) -> dict[str
             }
             for os, architecture, file in releases.files(manifest)
         ],
+        "installers": _installers(manifest),
         "imported_by": row.imported_by,
         "imported_at": row.imported_at,
         "changed_at": row.changed_at,
         "running": running,
         "standing": standing,
     }
+
+
+def _installers(manifest: pb.ReleaseManifest) -> list[dict[str, Any]]:
+    return [
+        {
+            "name": one.name,
+            "kind": kind,
+            "os": os,
+            "architecture": architecture,
+            "sha256": one.sha256.hex(),
+            "size_bytes": one.size_bytes,
+        }
+        for os, architecture, kind, one in releases.installers(manifest)
+    ]
+
+
+async def installers(state: AppState) -> BridgeInstallersOut:
+    """The same for every organisation: a release has no owner's data."""
+    async with state.db.platform_tx() as s:
+        rows = await s.scalars(
+            select(BridgeRelease.manifest).where(
+                BridgeRelease.status == "active", BridgeRelease.rollout_percent == 100
+            )
+        )
+        offered = [m for m in map(releases.read, rows) if m.installers]
+    if not offered:
+        return BridgeInstallersOut(version=None, released_at=None, files=[])
+    newest = max(offered, key=lambda m: releases.order(m.version))
+    base = await state.config.get_str(DOWNLOADS)
+    return BridgeInstallersOut.model_validate(
+        {
+            "version": newest.version,
+            "released_at": newest.released_at.ToDatetime(UTC),
+            "files": [{**one, "url": f"{base}{one['sha256']}/{one['name']}"} for one in _installers(newest)],
+        }
+    )
 
 
 async def _fleet(s: AsyncSession) -> tuple[dict[str, int], dict[str, dict[str, int]]]:

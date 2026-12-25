@@ -4,13 +4,34 @@
  * too, P5-T5c, ADR-0180) its owner lets DCS read, the Tally companies open there, and why a sync over the Bridge
  * stopped. A computer's addresses, folders' places and passwords are never here: only that computer knows them.
  */
-import type { BridgeAgent, BridgeResource, BridgeSource, BridgeSourceIn, TallyCompany } from "@dcs/api-client";
+import type { BridgeAgent, BridgeInstaller, BridgeResource, BridgeSource, BridgeSourceIn, TallyCompany } from "@dcs/api-client";
 
 import { SOURCE_NAME_MAX } from "./connectors";
 import { TABLE_REASONS } from "./databases";
 import { type ReasonText, reasonText, type Tone } from "./ingest";
 
 export const FIRST_DAY = "1990-01-01"; // the API takes no day before it
+
+// ---------------------------------------------------------------- its installers (P5-T6a, ADR-0181)
+
+const SYSTEMS: Record<BridgeInstaller["kind"], string> = {
+  msi: "Windows",
+  deb: "Debian or Ubuntu",
+  rpm: "Red Hat, Fedora or SUSE",
+};
+
+/** Which computer an installer is for, in words: `Windows`, `Debian or Ubuntu, ARM processor`. */
+export function installerLabel(file: Pick<BridgeInstaller, "kind" | "architecture">): string {
+  return `${SYSTEMS[file.kind] ?? file.kind}${file.architecture === "arm64" ? ", ARM processor" : ""}`;
+}
+
+/** Windows' first, as most offices need it; then Linux's, ARM last. */
+export function installersFor(files: BridgeInstaller[]): { windows: BridgeInstaller[]; linux: BridgeInstaller[] } {
+  const ordered = [...files].sort(
+    (a, b) => a.architecture.localeCompare(b.architecture) || a.kind.localeCompare(b.kind),
+  );
+  return { windows: ordered.filter((f) => f.os === "windows"), linux: ordered.filter((f) => f.os === "linux") };
+}
 
 // ---------------------------------------------------------------- the computers
 

@@ -812,6 +812,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/bridge/installers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The installers of the Bridge Agent's newest release (S-07, ADR-0181) */
+        get: operations["list_installers_v1_bridge_installers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/bridge/pairing-codes": {
         parameters: {
             query?: never;
@@ -2360,6 +2377,53 @@ export interface components {
              * @description The agent's own version
              */
             version: string;
+        };
+        /**
+         * BridgeInstallerOut
+         * @description A file that installs the Bridge Agent on one kind of machine (P5-T6a, ADR-0181).
+         */
+        BridgeInstallerOut: {
+            /**
+             * Architecture
+             * @enum {string}
+             */
+            architecture: "amd64" | "arm64";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "msi" | "deb" | "rpm";
+            /** Name */
+            name: string;
+            /**
+             * Os
+             * @enum {string}
+             */
+            os: "windows" | "linux";
+            /**
+             * Sha256
+             * @description Hexadecimal, as sha256sum and Windows' Get-FileHash write it
+             */
+            sha256: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /**
+             * Url
+             * @description Where the file is; the browser fetches it from there, not from DCS's API
+             */
+            url: string;
+        };
+        /**
+         * BridgeInstallersOut
+         * @description The installers of the newest release DCS offers to everyone; no version while there is none.
+         */
+        BridgeInstallersOut: {
+            /** Files */
+            files: components["schemas"]["BridgeInstallerOut"][];
+            /** Released At */
+            released_at: string | null;
+            /** Version */
+            version: string | null;
         };
         /**
          * BridgeMachineOut
@@ -5215,6 +5279,11 @@ export interface components {
             imported_at: string;
             /** Imported By */
             imported_by: string;
+            /**
+             * Installers
+             * @description None: S-07 never offers this release
+             */
+            installers: components["schemas"]["ReleaseInstallerOut"][];
             /** Key Id */
             key_id: string;
             /**
@@ -5267,6 +5336,24 @@ export interface components {
              */
             signature: string;
         };
+        /** ReleaseInstallerOut */
+        ReleaseInstallerOut: {
+            /** Architecture */
+            architecture: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "msi" | "deb" | "rpm";
+            /** Name */
+            name: string;
+            /** Os */
+            os: string;
+            /** Sha256 */
+            sha256: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
         /** ReleaseList */
         ReleaseList: {
             /** Releases */
@@ -5288,6 +5375,11 @@ export interface components {
             imported_at: string;
             /** Imported By */
             imported_by: string;
+            /**
+             * Installers
+             * @description None: S-07 never offers this release
+             */
+            installers: components["schemas"]["ReleaseInstallerOut"][];
             /** Key Id */
             key_id: string;
             /**
@@ -11649,6 +11741,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TallyCompaniesOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    list_installers_v1_bridge_installers_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BridgeInstallersOut"];
                 };
             };
             /** @description Bad request */

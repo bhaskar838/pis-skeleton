@@ -52,6 +52,7 @@ const RELEASE: Release = {
   status: "active",
   rollout_percent: 10,
   files: [{ os: "windows", architecture: "amd64", sha256: "00", size_bytes: 12 * 1024 * 1024 }],
+  installers: [],
   imported_by: "ops@example.com",
   imported_at: "2026-12-18T01:00:00Z",
   changed_at: "2026-12-18T01:00:00Z",
@@ -113,6 +114,14 @@ describe("M-06 releases", () => {
     expect(screen.getByText(/Windows amd64 12 MB/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Went back: 1" })).toHaveAttribute("href", "/bridge?offered=1.1.0&phase=rolled_back#computers");
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("says which installers a release brings", () => {
+    const { rerender } = render(<Releases releases={[RELEASE]} canWrite={false} />);
+    expect(screen.getByText(/No installers: only computers that have the Bridge get it\./)).toBeInTheDocument();
+    const msi = { name: "DCS-Bridge-1.1.0-x64.msi", kind: "msi" as const, os: "windows", architecture: "amd64", sha256: "01", size_bytes: 1 };
+    rerender(<Releases releases={[{ ...RELEASE, installers: [msi] }]} canWrite={false} />);
+    expect(screen.getByText(/Installers, on the Bridge page once offered to everyone: DCS-Bridge-1\.1\.0-x64\.msi\./)).toBeInTheDocument();
   });
 
   it("raises, pauses and withdraws one", async () => {

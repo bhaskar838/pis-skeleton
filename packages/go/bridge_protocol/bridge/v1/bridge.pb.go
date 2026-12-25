@@ -4676,9 +4676,11 @@ type ReleaseManifest struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Version string                 `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
 	// The oldest version this release may replace.
-	ReplacesFrom  string                 `protobuf:"bytes,2,opt,name=replaces_from,json=replacesFrom,proto3" json:"replaces_from,omitempty"`
-	ReleasedAt    *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=released_at,json=releasedAt,proto3" json:"released_at,omitempty"`
-	Files         []*ReleaseFile         `protobuf:"bytes,4,rep,name=files,proto3" json:"files,omitempty"`
+	ReplacesFrom string                 `protobuf:"bytes,2,opt,name=replaces_from,json=replacesFrom,proto3" json:"replaces_from,omitempty"`
+	ReleasedAt   *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=released_at,json=releasedAt,proto3" json:"released_at,omitempty"`
+	Files        []*ReleaseFile         `protobuf:"bytes,4,rep,name=files,proto3" json:"files,omitempty"`
+	// What a person downloads and runs: S-07 shows them (ADR-0181). The agent passes over them.
+	Installers    []*ReleaseInstaller `protobuf:"bytes,5,rep,name=installers,proto3" json:"installers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4741,6 +4743,92 @@ func (x *ReleaseManifest) GetFiles() []*ReleaseFile {
 	return nil
 }
 
+func (x *ReleaseManifest) GetInstallers() []*ReleaseInstaller {
+	if x != nil {
+		return x.Installers
+	}
+	return nil
+}
+
+// An installer that brings the release's program for one kind of machine. The system that runs it checks a signature of
+// its own: Windows the publisher's, Linux the packages'.
+type ReleaseInstaller struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Os           OperatingSystem        `protobuf:"varint,1,opt,name=os,proto3,enum=bridge.v1.OperatingSystem" json:"os,omitempty"`
+	Architecture Architecture           `protobuf:"varint,2,opt,name=architecture,proto3,enum=bridge.v1.Architecture" json:"architecture,omitempty"`
+	// The file's name, as a browser saves it. Its ending says of which kind it is.
+	Name          string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	Sha256        []byte `protobuf:"bytes,4,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	SizeBytes     uint64 `protobuf:"varint,5,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReleaseInstaller) Reset() {
+	*x = ReleaseInstaller{}
+	mi := &file_bridge_v1_bridge_proto_msgTypes[51]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReleaseInstaller) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReleaseInstaller) ProtoMessage() {}
+
+func (x *ReleaseInstaller) ProtoReflect() protoreflect.Message {
+	mi := &file_bridge_v1_bridge_proto_msgTypes[51]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReleaseInstaller.ProtoReflect.Descriptor instead.
+func (*ReleaseInstaller) Descriptor() ([]byte, []int) {
+	return file_bridge_v1_bridge_proto_rawDescGZIP(), []int{51}
+}
+
+func (x *ReleaseInstaller) GetOs() OperatingSystem {
+	if x != nil {
+		return x.Os
+	}
+	return OperatingSystem_OPERATING_SYSTEM_UNSPECIFIED
+}
+
+func (x *ReleaseInstaller) GetArchitecture() Architecture {
+	if x != nil {
+		return x.Architecture
+	}
+	return Architecture_ARCHITECTURE_UNSPECIFIED
+}
+
+func (x *ReleaseInstaller) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ReleaseInstaller) GetSha256() []byte {
+	if x != nil {
+		return x.Sha256
+	}
+	return nil
+}
+
+func (x *ReleaseInstaller) GetSizeBytes() uint64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
 // A platform's binary. No address: the agent asks its own download host for the file with this hash.
 type ReleaseFile struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -4754,7 +4842,7 @@ type ReleaseFile struct {
 
 func (x *ReleaseFile) Reset() {
 	*x = ReleaseFile{}
-	mi := &file_bridge_v1_bridge_proto_msgTypes[51]
+	mi := &file_bridge_v1_bridge_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4766,7 +4854,7 @@ func (x *ReleaseFile) String() string {
 func (*ReleaseFile) ProtoMessage() {}
 
 func (x *ReleaseFile) ProtoReflect() protoreflect.Message {
-	mi := &file_bridge_v1_bridge_proto_msgTypes[51]
+	mi := &file_bridge_v1_bridge_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4779,7 +4867,7 @@ func (x *ReleaseFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseFile.ProtoReflect.Descriptor instead.
 func (*ReleaseFile) Descriptor() ([]byte, []int) {
-	return file_bridge_v1_bridge_proto_rawDescGZIP(), []int{51}
+	return file_bridge_v1_bridge_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ReleaseFile) GetOs() OperatingSystem {
@@ -4819,7 +4907,7 @@ type WithdrawUpdate struct {
 
 func (x *WithdrawUpdate) Reset() {
 	*x = WithdrawUpdate{}
-	mi := &file_bridge_v1_bridge_proto_msgTypes[52]
+	mi := &file_bridge_v1_bridge_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4831,7 +4919,7 @@ func (x *WithdrawUpdate) String() string {
 func (*WithdrawUpdate) ProtoMessage() {}
 
 func (x *WithdrawUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_bridge_v1_bridge_proto_msgTypes[52]
+	mi := &file_bridge_v1_bridge_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4844,7 +4932,7 @@ func (x *WithdrawUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WithdrawUpdate.ProtoReflect.Descriptor instead.
 func (*WithdrawUpdate) Descriptor() ([]byte, []int) {
-	return file_bridge_v1_bridge_proto_rawDescGZIP(), []int{52}
+	return file_bridge_v1_bridge_proto_rawDescGZIP(), []int{53}
 }
 
 // How the agent stands with a release. Sent after Welcome when there is anything to say, and when it changes.
@@ -4858,7 +4946,7 @@ type UpdateStatus struct {
 
 func (x *UpdateStatus) Reset() {
 	*x = UpdateStatus{}
-	mi := &file_bridge_v1_bridge_proto_msgTypes[53]
+	mi := &file_bridge_v1_bridge_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4870,7 +4958,7 @@ func (x *UpdateStatus) String() string {
 func (*UpdateStatus) ProtoMessage() {}
 
 func (x *UpdateStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_bridge_v1_bridge_proto_msgTypes[53]
+	mi := &file_bridge_v1_bridge_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4883,7 +4971,7 @@ func (x *UpdateStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateStatus.ProtoReflect.Descriptor instead.
 func (*UpdateStatus) Descriptor() ([]byte, []int) {
-	return file_bridge_v1_bridge_proto_rawDescGZIP(), []int{53}
+	return file_bridge_v1_bridge_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *UpdateStatus) GetVersion() string {
@@ -5213,14 +5301,27 @@ const file_bridge_v1_bridge_proto_rawDesc = "" +
 	"\bmanifest\x18\x01 \x01(\fB\v\xbaH\bz\x06\x10\x01\x18\x80\x80\x04R\bmanifest\x12(\n" +
 	"\tsignature\x18\x02 \x01(\fB\n" +
 	"\xbaH\az\x05\x10\x01\x18\x80\x02R\tsignature\x12/\n" +
-	"\x06key_id\x18\x03 \x01(\tB\x18\xbaH\x15r\x132\x11^[a-z0-9-]{1,32}$R\x05keyId\"\xd5\x02\n" +
+	"\x06key_id\x18\x03 \x01(\tB\x18\xbaH\x15r\x132\x11^[a-z0-9-]{1,32}$R\x05keyId\"\x9c\x03\n" +
 	"\x0fReleaseManifest\x12[\n" +
 	"\aversion\x18\x01 \x01(\tBA\xbaH>r<2:^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}(-[0-9A-Za-z.]{1,32})?$R\aversion\x12f\n" +
 	"\rreplaces_from\x18\x02 \x01(\tBA\xbaH>r<2:^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}(-[0-9A-Za-z.]{1,32})?$R\freplacesFrom\x12C\n" +
 	"\vreleased_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\n" +
 	"releasedAt\x128\n" +
 	"\x05files\x18\x04 \x03(\v2\x16.bridge.v1.ReleaseFileB\n" +
-	"\xbaH\a\x92\x01\x04\b\x01\x10\x14R\x05files\"\xdd\x01\n" +
+	"\xbaH\a\x92\x01\x04\b\x01\x10\x14R\x05files\x12E\n" +
+	"\n" +
+	"installers\x18\x05 \x03(\v2\x1b.bridge.v1.ReleaseInstallerB\b\xbaH\x05\x92\x01\x02\x10\x14R\n" +
+	"installers\"\xac\x02\n" +
+	"\x10ReleaseInstaller\x126\n" +
+	"\x02os\x18\x01 \x01(\x0e2\x1a.bridge.v1.OperatingSystemB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x02os\x12G\n" +
+	"\farchitecture\x18\x02 \x01(\x0e2\x17.bridge.v1.ArchitectureB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\farchitecture\x12H\n" +
+	"\x04name\x18\x03 \x01(\tB4\xbaH1r/\x18d2+^[A-Za-z0-9][A-Za-z0-9._-]*\\.(msi|deb|rpm)$R\x04name\x12\x1f\n" +
+	"\x06sha256\x18\x04 \x01(\fB\a\xbaH\x04z\x02h R\x06sha256\x12,\n" +
+	"\n" +
+	"size_bytes\x18\x05 \x01(\x04B\r\xbaH\n" +
+	"2\b\x18\x80\x80\x80\x80\x02(\x01R\tsizeBytes\"\xdd\x01\n" +
 	"\vReleaseFile\x126\n" +
 	"\x02os\x18\x01 \x01(\x0e2\x1a.bridge.v1.OperatingSystemB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x02os\x12G\n" +
@@ -5365,7 +5466,7 @@ func file_bridge_v1_bridge_proto_rawDescGZIP() []byte {
 }
 
 var file_bridge_v1_bridge_proto_enumTypes = make([]protoimpl.EnumInfo, 14)
-var file_bridge_v1_bridge_proto_msgTypes = make([]protoimpl.MessageInfo, 54)
+var file_bridge_v1_bridge_proto_msgTypes = make([]protoimpl.MessageInfo, 55)
 var file_bridge_v1_bridge_proto_goTypes = []any{
 	(PairRefusalReason)(0),        // 0: bridge.v1.PairRefusalReason
 	(OperatingSystem)(0),          // 1: bridge.v1.OperatingSystem
@@ -5432,18 +5533,19 @@ var file_bridge_v1_bridge_proto_goTypes = []any{
 	(*FoundForeignKey)(nil),       // 62: bridge.v1.FoundForeignKey
 	(*UpdateOffer)(nil),           // 63: bridge.v1.UpdateOffer
 	(*ReleaseManifest)(nil),       // 64: bridge.v1.ReleaseManifest
-	(*ReleaseFile)(nil),           // 65: bridge.v1.ReleaseFile
-	(*WithdrawUpdate)(nil),        // 66: bridge.v1.WithdrawUpdate
-	(*UpdateStatus)(nil),          // 67: bridge.v1.UpdateStatus
-	(*durationpb.Duration)(nil),   // 68: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil), // 69: google.protobuf.Timestamp
+	(*ReleaseInstaller)(nil),      // 65: bridge.v1.ReleaseInstaller
+	(*ReleaseFile)(nil),           // 66: bridge.v1.ReleaseFile
+	(*WithdrawUpdate)(nil),        // 67: bridge.v1.WithdrawUpdate
+	(*UpdateStatus)(nil),          // 68: bridge.v1.UpdateStatus
+	(*durationpb.Duration)(nil),   // 69: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil), // 70: google.protobuf.Timestamp
 }
 var file_bridge_v1_bridge_proto_depIdxs = []int32{
 	18, // 0: bridge.v1.PairRequest.host:type_name -> bridge.v1.Host
 	17, // 1: bridge.v1.PairResponse.certificate:type_name -> bridge.v1.Certificate
 	0,  // 2: bridge.v1.PairRefusal.reason:type_name -> bridge.v1.PairRefusalReason
-	68, // 3: bridge.v1.PairRefusal.retry_after:type_name -> google.protobuf.Duration
-	69, // 4: bridge.v1.Certificate.not_after:type_name -> google.protobuf.Timestamp
+	69, // 3: bridge.v1.PairRefusal.retry_after:type_name -> google.protobuf.Duration
+	70, // 4: bridge.v1.Certificate.not_after:type_name -> google.protobuf.Timestamp
 	1,  // 5: bridge.v1.Host.os:type_name -> bridge.v1.OperatingSystem
 	2,  // 6: bridge.v1.Host.architecture:type_name -> bridge.v1.Architecture
 	21, // 7: bridge.v1.ConnectRequest.hello:type_name -> bridge.v1.Hello
@@ -5453,7 +5555,7 @@ var file_bridge_v1_bridge_proto_depIdxs = []int32{
 	45, // 11: bridge.v1.ConnectRequest.chunk:type_name -> bridge.v1.Chunk
 	47, // 12: bridge.v1.ConnectRequest.job_finished:type_name -> bridge.v1.JobFinished
 	29, // 13: bridge.v1.ConnectRequest.renew_certificate:type_name -> bridge.v1.RenewCertificate
-	67, // 14: bridge.v1.ConnectRequest.update_status:type_name -> bridge.v1.UpdateStatus
+	68, // 14: bridge.v1.ConnectRequest.update_status:type_name -> bridge.v1.UpdateStatus
 	23, // 15: bridge.v1.ConnectResponse.welcome:type_name -> bridge.v1.Welcome
 	24, // 16: bridge.v1.ConnectResponse.policy:type_name -> bridge.v1.Policy
 	31, // 17: bridge.v1.ConnectResponse.job:type_name -> bridge.v1.Job
@@ -5463,26 +5565,26 @@ var file_bridge_v1_bridge_proto_depIdxs = []int32{
 	17, // 21: bridge.v1.ConnectResponse.certificate:type_name -> bridge.v1.Certificate
 	63, // 22: bridge.v1.ConnectResponse.update_offer:type_name -> bridge.v1.UpdateOffer
 	30, // 23: bridge.v1.ConnectResponse.disconnect:type_name -> bridge.v1.Disconnect
-	66, // 24: bridge.v1.ConnectResponse.withdraw_update:type_name -> bridge.v1.WithdrawUpdate
+	67, // 24: bridge.v1.ConnectResponse.withdraw_update:type_name -> bridge.v1.WithdrawUpdate
 	18, // 25: bridge.v1.Hello.host:type_name -> bridge.v1.Host
 	27, // 26: bridge.v1.Hello.inventory:type_name -> bridge.v1.Inventory
 	22, // 27: bridge.v1.Hello.held_jobs:type_name -> bridge.v1.HeldJob
 	24, // 28: bridge.v1.Welcome.policy:type_name -> bridge.v1.Policy
-	69, // 29: bridge.v1.Welcome.relay_time:type_name -> google.protobuf.Timestamp
-	68, // 30: bridge.v1.Policy.heartbeat_every:type_name -> google.protobuf.Duration
+	70, // 29: bridge.v1.Welcome.relay_time:type_name -> google.protobuf.Timestamp
+	69, // 30: bridge.v1.Policy.heartbeat_every:type_name -> google.protobuf.Duration
 	25, // 31: bridge.v1.Policy.business_hours:type_name -> bridge.v1.Hours
 	25, // 32: bridge.v1.Policy.maintenance_window:type_name -> bridge.v1.Hours
-	68, // 33: bridge.v1.Policy.update_trial:type_name -> google.protobuf.Duration
-	68, // 34: bridge.v1.Policy.update_patience:type_name -> google.protobuf.Duration
+	69, // 33: bridge.v1.Policy.update_trial:type_name -> google.protobuf.Duration
+	69, // 34: bridge.v1.Policy.update_patience:type_name -> google.protobuf.Duration
 	3,  // 35: bridge.v1.Hours.days:type_name -> bridge.v1.Weekday
 	28, // 36: bridge.v1.Inventory.resources:type_name -> bridge.v1.Resource
 	4,  // 37: bridge.v1.Resource.adapter:type_name -> bridge.v1.Adapter
 	6,  // 38: bridge.v1.Resource.state:type_name -> bridge.v1.ResourceState
 	5,  // 39: bridge.v1.Resource.engine:type_name -> bridge.v1.DatabaseEngine
 	7,  // 40: bridge.v1.Disconnect.reason:type_name -> bridge.v1.DisconnectReason
-	68, // 41: bridge.v1.Disconnect.retry_after:type_name -> google.protobuf.Duration
-	69, // 42: bridge.v1.Job.deadline:type_name -> google.protobuf.Timestamp
-	69, // 43: bridge.v1.Job.hold_until:type_name -> google.protobuf.Timestamp
+	69, // 41: bridge.v1.Disconnect.retry_after:type_name -> google.protobuf.Duration
+	70, // 42: bridge.v1.Job.deadline:type_name -> google.protobuf.Timestamp
+	70, // 43: bridge.v1.Job.hold_until:type_name -> google.protobuf.Timestamp
 	32, // 44: bridge.v1.Job.list_tally_companies:type_name -> bridge.v1.ListTallyCompanies
 	33, // 45: bridge.v1.Job.export_tally:type_name -> bridge.v1.ExportTally
 	37, // 46: bridge.v1.Job.discover_tables:type_name -> bridge.v1.DiscoverTables
@@ -5492,13 +5594,13 @@ var file_bridge_v1_bridge_proto_depIdxs = []int32{
 	8,  // 50: bridge.v1.ExportTally.masters:type_name -> bridge.v1.TallyMaster
 	36, // 51: bridge.v1.ExportTally.day_book:type_name -> bridge.v1.DateRange
 	35, // 52: bridge.v1.ExportTally.unless_unchanged:type_name -> bridge.v1.TallyAlterationIds
-	68, // 53: bridge.v1.DiscoverTables.statement_timeout:type_name -> google.protobuf.Duration
+	69, // 53: bridge.v1.DiscoverTables.statement_timeout:type_name -> google.protobuf.Duration
 	39, // 54: bridge.v1.ReadTable.table:type_name -> bridge.v1.TableRef
 	41, // 55: bridge.v1.ReadTable.since:type_name -> bridge.v1.Value
 	41, // 56: bridge.v1.ReadTable.position:type_name -> bridge.v1.Value
 	40, // 57: bridge.v1.ReadTable.limits:type_name -> bridge.v1.ReadLimits
-	68, // 58: bridge.v1.ReadLimits.statement_timeout:type_name -> google.protobuf.Duration
-	68, // 59: bridge.v1.ReadLimits.lock_timeout:type_name -> google.protobuf.Duration
+	69, // 58: bridge.v1.ReadLimits.statement_timeout:type_name -> google.protobuf.Duration
+	69, // 59: bridge.v1.ReadLimits.lock_timeout:type_name -> google.protobuf.Duration
 	9,  // 60: bridge.v1.Chunk.compression:type_name -> bridge.v1.Compression
 	10, // 61: bridge.v1.JobFinished.outcome:type_name -> bridge.v1.JobOutcome
 	11, // 62: bridge.v1.JobFinished.reason:type_name -> bridge.v1.JobReason
@@ -5513,7 +5615,7 @@ var file_bridge_v1_bridge_proto_depIdxs = []int32{
 	53, // 71: bridge.v1.Part.file:type_name -> bridge.v1.FilePart
 	8,  // 72: bridge.v1.TallyExportPart.masters:type_name -> bridge.v1.TallyMaster
 	36, // 73: bridge.v1.TallyExportPart.day_book:type_name -> bridge.v1.DateRange
-	69, // 74: bridge.v1.FilePart.modified_at:type_name -> google.protobuf.Timestamp
+	70, // 74: bridge.v1.FilePart.modified_at:type_name -> google.protobuf.Timestamp
 	55, // 75: bridge.v1.TallyCompanies.companies:type_name -> bridge.v1.TallyCompany
 	34, // 76: bridge.v1.TallyCompany.company:type_name -> bridge.v1.TallyCompanyRef
 	35, // 77: bridge.v1.TallyCompany.alteration_ids:type_name -> bridge.v1.TallyAlterationIds
@@ -5526,20 +5628,23 @@ var file_bridge_v1_bridge_proto_depIdxs = []int32{
 	62, // 84: bridge.v1.FoundTable.foreign_keys:type_name -> bridge.v1.FoundForeignKey
 	12, // 85: bridge.v1.FoundColumn.cursor:type_name -> bridge.v1.CursorKind
 	39, // 86: bridge.v1.FoundForeignKey.referred_table:type_name -> bridge.v1.TableRef
-	69, // 87: bridge.v1.ReleaseManifest.released_at:type_name -> google.protobuf.Timestamp
-	65, // 88: bridge.v1.ReleaseManifest.files:type_name -> bridge.v1.ReleaseFile
-	1,  // 89: bridge.v1.ReleaseFile.os:type_name -> bridge.v1.OperatingSystem
-	2,  // 90: bridge.v1.ReleaseFile.architecture:type_name -> bridge.v1.Architecture
-	13, // 91: bridge.v1.UpdateStatus.phase:type_name -> bridge.v1.UpdatePhase
-	14, // 92: bridge.v1.PairingService.Pair:input_type -> bridge.v1.PairRequest
-	19, // 93: bridge.v1.AgentService.Connect:input_type -> bridge.v1.ConnectRequest
-	15, // 94: bridge.v1.PairingService.Pair:output_type -> bridge.v1.PairResponse
-	20, // 95: bridge.v1.AgentService.Connect:output_type -> bridge.v1.ConnectResponse
-	94, // [94:96] is the sub-list for method output_type
-	92, // [92:94] is the sub-list for method input_type
-	92, // [92:92] is the sub-list for extension type_name
-	92, // [92:92] is the sub-list for extension extendee
-	0,  // [0:92] is the sub-list for field type_name
+	70, // 87: bridge.v1.ReleaseManifest.released_at:type_name -> google.protobuf.Timestamp
+	66, // 88: bridge.v1.ReleaseManifest.files:type_name -> bridge.v1.ReleaseFile
+	65, // 89: bridge.v1.ReleaseManifest.installers:type_name -> bridge.v1.ReleaseInstaller
+	1,  // 90: bridge.v1.ReleaseInstaller.os:type_name -> bridge.v1.OperatingSystem
+	2,  // 91: bridge.v1.ReleaseInstaller.architecture:type_name -> bridge.v1.Architecture
+	1,  // 92: bridge.v1.ReleaseFile.os:type_name -> bridge.v1.OperatingSystem
+	2,  // 93: bridge.v1.ReleaseFile.architecture:type_name -> bridge.v1.Architecture
+	13, // 94: bridge.v1.UpdateStatus.phase:type_name -> bridge.v1.UpdatePhase
+	14, // 95: bridge.v1.PairingService.Pair:input_type -> bridge.v1.PairRequest
+	19, // 96: bridge.v1.AgentService.Connect:input_type -> bridge.v1.ConnectRequest
+	15, // 97: bridge.v1.PairingService.Pair:output_type -> bridge.v1.PairResponse
+	20, // 98: bridge.v1.AgentService.Connect:output_type -> bridge.v1.ConnectResponse
+	97, // [97:99] is the sub-list for method output_type
+	95, // [95:97] is the sub-list for method input_type
+	95, // [95:95] is the sub-list for extension type_name
+	95, // [95:95] is the sub-list for extension extendee
+	0,  // [0:95] is the sub-list for field type_name
 }
 
 func init() { file_bridge_v1_bridge_proto_init() }
@@ -5605,7 +5710,7 @@ func file_bridge_v1_bridge_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bridge_v1_bridge_proto_rawDesc), len(file_bridge_v1_bridge_proto_rawDesc)),
 			NumEnums:      14,
-			NumMessages:   54,
+			NumMessages:   55,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

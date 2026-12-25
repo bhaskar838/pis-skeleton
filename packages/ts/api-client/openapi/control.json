@@ -646,6 +646,107 @@
         "title": "BridgeAgentOut",
         "type": "object"
       },
+      "BridgeInstallerOut": {
+        "description": "A file that installs the Bridge Agent on one kind of machine (P5-T6a, ADR-0181).",
+        "properties": {
+          "architecture": {
+            "enum": [
+              "amd64",
+              "arm64"
+            ],
+            "title": "Architecture",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "msi",
+              "deb",
+              "rpm"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "os": {
+            "enum": [
+              "windows",
+              "linux"
+            ],
+            "title": "Os",
+            "type": "string"
+          },
+          "sha256": {
+            "description": "Hexadecimal, as sha256sum and Windows' Get-FileHash write it",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "url": {
+            "description": "Where the file is; the browser fetches it from there, not from DCS's API",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "os",
+          "architecture",
+          "size_bytes",
+          "sha256",
+          "url"
+        ],
+        "title": "BridgeInstallerOut",
+        "type": "object"
+      },
+      "BridgeInstallersOut": {
+        "description": "The installers of the newest release DCS offers to everyone; no version while there is none.",
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/BridgeInstallerOut"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "released_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Released At"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "version",
+          "released_at",
+          "files"
+        ],
+        "title": "BridgeInstallersOut",
+        "type": "object"
+      },
       "BridgeMachineOut": {
         "description": "The paired machine a source is read on, as DCS last heard of it.",
         "properties": {
@@ -7610,6 +7711,14 @@
             "title": "Imported By",
             "type": "string"
           },
+          "installers": {
+            "description": "None: S-07 never offers this release",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseInstallerOut"
+            },
+            "title": "Installers",
+            "type": "array"
+          },
           "key_id": {
             "title": "Key Id",
             "type": "string"
@@ -7663,6 +7772,7 @@
           "status",
           "rollout_percent",
           "files",
+          "installers",
           "imported_by",
           "imported_at",
           "changed_at",
@@ -7701,6 +7811,49 @@
           "key_id"
         ],
         "title": "ReleaseIn",
+        "type": "object"
+      },
+      "ReleaseInstallerOut": {
+        "properties": {
+          "architecture": {
+            "title": "Architecture",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "msi",
+              "deb",
+              "rpm"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "os": {
+            "title": "Os",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "os",
+          "architecture",
+          "sha256",
+          "size_bytes",
+          "name",
+          "kind"
+        ],
+        "title": "ReleaseInstallerOut",
         "type": "object"
       },
       "ReleaseList": {
@@ -7742,6 +7895,14 @@
             "title": "Imported By",
             "type": "string"
           },
+          "installers": {
+            "description": "None: S-07 never offers this release",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseInstallerOut"
+            },
+            "title": "Installers",
+            "type": "array"
+          },
           "key_id": {
             "title": "Key Id",
             "type": "string"
@@ -7795,6 +7956,7 @@
           "status",
           "rollout_percent",
           "files",
+          "installers",
           "imported_by",
           "imported_at",
           "changed_at",
@@ -18249,6 +18411,111 @@
           }
         },
         "summary": "The companies open in Tally on a paired machine, asked now (S-07, ADR-0164)",
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
+    "/v1/bridge/installers": {
+      "get": {
+        "operationId": "list_installers_v1_bridge_installers_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeInstallersOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "The installers of the Bridge Agent's newest release (S-07, ADR-0181)",
         "tags": [
           "bridge"
         ]

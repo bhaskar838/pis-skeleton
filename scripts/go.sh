@@ -7,7 +7,10 @@
 #   scripts/go.sh test        every module's tests with the race detector
 #   scripts/go.sh vuln        govulncheck: known vulnerabilities in what our code calls (reads vuln.go.dev)
 #   scripts/go.sh licences    every dependency's licence is one we may ship
-#   scripts/go.sh agent DIR   build the agent's programs into DIR, for Windows (with its 32-bit ODBC helper) and Linux
+#   scripts/go.sh agent DIR   build the agent's programs into DIR, for Windows (with its 32-bit ODBC helper) and Linux,
+#                             named as scripts/bridge_release.py takes them. Its environment sets what a release is built
+#                             with: DCS_BRIDGE_VERSION, DCS_BRIDGE_UPDATE_KEYS (as control-api's), DCS_BRIDGE_RELAY,
+#                             DCS_BRIDGE_DOWNLOADS
 #   scripts/go.sh baseline    keep the contract as released: later changes are checked against it (at a phase's gate)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -63,16 +66,25 @@ on_windows() { (cd bridge_agent && GOOS=windows "$@"); }
 
 # A 32-bit ODBC driver needs a 32-bit program, which the agent for Windows carries inside itself (ADR-0179).
 agent() {
-  local out helper=cmd/dcs-bridge/dcs-bridge-odbc32.exe
+  local out helper=cmd/dcs-bridge/dcs-bridge-odbc32.exe flags="-s -w" of=dcs-pis.app/bridge/agent/internal
+  local version=${DCS_BRIDGE_VERSION:-} keys=${DCS_BRIDGE_UPDATE_KEYS:-}
+  # an agent without keys takes no update, ever: a program that says it is a release has them
+  if [ -n "$version" ] && [ -z "$keys" ]; then echo "DCS_BRIDGE_UPDATE_KEYS: a release carries its keys" >&2; exit 1; fi
+  set_to() { if [ -n "$2" ]; then flags+=" -X $1=$2"; fi; }
+  set_to main.version "$version"
+  set_to "$of/update.Keys" "${keys// /}"
+  set_to "$of/config.Relay" "${DCS_BRIDGE_RELAY:-}"
+  set_to "$of/config.Downloads" "${DCS_BRIDGE_DOWNLOADS:-}"
   mkdir -p "$1"; out=$(cd "$1" && pwd)
   export CGO_ENABLED=0
   (cd bridge_agent
    GOOS=windows GOARCH=386 go build -trimpath -ldflags "-s -w" -o "$helper" ./cmd/dcs-bridge-odbc
-   GOOS=windows GOARCH=amd64 go build -trimpath -tags odbc32 -ldflags "-s -w" -o "$out/dcs-bridge.exe" ./cmd/dcs-bridge
+   GOOS=windows GOARCH=amd64 go build -trimpath -tags odbc32 -ldflags "$flags" \
+     -o "$out/dcs-bridge_windows_amd64.exe" ./cmd/dcs-bridge
    rm "$helper"
    local arch
    for arch in amd64 arm64; do
-     GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "$out/dcs-bridge-linux-$arch" ./cmd/dcs-bridge
+     GOOS=linux GOARCH=$arch go build -trimpath -ldflags "$flags" -o "$out/dcs-bridge_linux_$arch" ./cmd/dcs-bridge
    done)
 }
 
@@ -89,5 +101,5 @@ case "${1:-}" in
     on_windows "$BIN/go-licenses" check --ignore dcs-pis.app --allowed_licenses="$LICENCES" ./... ;;
   agent) agent "${2:?where to put them}" ;;
   baseline) tools; "$BIN/buf" build --path contracts/bridge --exclude-source-info -o "$BASELINE" ;;
-  *) sed -n '2,12p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,15p' "$0" >&2; exit 2 ;;
 esac

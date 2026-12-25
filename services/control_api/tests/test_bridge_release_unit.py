@@ -93,10 +93,51 @@ def test_a_release_is_made_from_its_programs(
         assert (hashlib.sha256(served).digest(), len(served)) == (file.sha256, file.size_bytes)
     assert len(list(out.iterdir())) == 3
 
+    assert not release.installers
+
     with pytest.raises(SystemExit, match="no agent would take"):
         script.main([*make, "--version", "1.0.0", "--replaces-from", "1.0.0"])
     with pytest.raises(FileExistsError):  # a key in use is never written over
         script.main(["key", "--id", "dev", "--out", str(tmp_path / "keys")])
+
+
+def test_a_releases_installers_are_named_by_the_manifest_and_served_by_name(
+    script: Any, tmp_path: Path
+) -> None:
+    programs, installers, out = tmp_path / "dist", tmp_path / "installers", tmp_path / "release"
+    programs.mkdir()
+    installers.mkdir()
+    for name in ("dcs-bridge_windows_amd64.exe", "dcs-bridge_linux_amd64", "dcs-bridge_linux_arm64"):
+        (programs / name).write_bytes(name.encode())
+    names = [f"DCS-Bridge-1.1.0-{end}" for end in ("arm64.deb", "x64.deb", "x64.msi", "x64.rpm")]
+    for name in (*names, "DCS-Bridge-1.1.0-x64.wixpdb", "SHA256SUMS"):
+        (installers / name).write_bytes(name.encode())
+    script.new_key("dev", tmp_path)
+    make = ["make", "--programs", str(programs), "--installers", str(installers), "--out", str(out)]
+    make += ["--key-id", "dev", "--key", str(tmp_path / "bridge-dev.pem"), "--replaces-from", "1.0.0"]
+    assert script.main([*make, "--version", "1.1.0"]) == 0
+
+    release = releases.read(base64.b64decode(json.loads((out / "release.json").read_text())["manifest"]))
+    made = {(os, architecture, kind): one for os, architecture, kind, one in releases.installers(release)}
+    assert {machine: one.name for machine, one in made.items()} == {
+        ("linux", "arm64", "deb"): names[0],
+        ("linux", "amd64", "deb"): names[1],
+        ("windows", "amd64", "msi"): names[2],
+        ("linux", "amd64", "rpm"): names[3],
+    }
+    for one in made.values():  # a browser saves it under its name, and DCS shows its hash beside the link
+        served = (out / one.sha256.hex() / one.name).read_bytes()
+        assert (hashlib.sha256(served).digest(), len(served)) == (one.sha256, one.size_bytes)
+    assert len(list(out.iterdir())) == 3 + 4 + 1
+
+    with pytest.raises(
+        SystemExit, match=r"DCS-Bridge-1\.1\.0-arm64\.deb is not named as an installer of 1\.2\.0"
+    ):
+        script.main([*make, "--version", "1.2.0"])
+    for name in names:
+        (installers / name).unlink()
+    with pytest.raises(SystemExit, match="holds no installer"):
+        script.main([*make, "--version", "1.1.0"])
 
 
 def test_a_signature_that_is_not_the_keys_writes_nothing(script: Any, tmp_path: Path) -> None:

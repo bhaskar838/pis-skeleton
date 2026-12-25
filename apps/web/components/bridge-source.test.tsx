@@ -1,4 +1,4 @@
-import type { BridgeAgent, BridgeSource, Source, TallyCompanies } from "@dcs/api-client";
+import type { BridgeAgent, BridgeInstaller, BridgeSource, Source, TallyCompanies } from "@dcs/api-client";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -62,6 +62,33 @@ describe("PairComputer (S-07)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.queryByTestId("pairing-code")).toBeNull();
     expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers the installers of the newest release, Windows' first, each with its SHA-256", () => {
+    const file = (kind: BridgeInstaller["kind"], architecture: BridgeInstaller["architecture"] = "amd64"): BridgeInstaller => ({
+      name: `DCS-Bridge-1.1.0-${architecture}.${kind}`,
+      kind,
+      os: kind === "msi" ? "windows" : "linux",
+      architecture,
+      size_bytes: 14 * 1024 * 1024,
+      sha256: `${kind}${architecture}`,
+      url: `https://downloads.example.com/${kind}/${architecture}`,
+    });
+    const files = [file("deb", "arm64"), file("deb"), file("rpm"), file("msi")];
+    const { rerender } = render(
+      <PairComputer create={vi.fn()} installers={{ version: "1.1.0", released_at: "2026-12-24T10:00:00Z", files }} />,
+    );
+    expect(screen.getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Download for Windows14 MB", "https://downloads.example.com/msi/amd64"],
+      ["Download for Debian or Ubuntu14 MB", "https://downloads.example.com/deb/amd64"],
+      ["Download for Red Hat, Fedora or SUSE14 MB", "https://downloads.example.com/rpm/amd64"],
+      ["Download for Debian or Ubuntu, ARM processor14 MB", "https://downloads.example.com/deb/arm64"],
+    ]);
+    expect(screen.getByText(/^Version 1\.1\.0/)).toBeInTheDocument();
+    expect(screen.getByText("msiamd64")).toBeInTheDocument();
+    rerender(<PairComputer create={vi.fn()} installers={{ version: null, released_at: null, files: [] }} />);
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByText(/Ask the DCS team for it/)).toBeInTheDocument();
   });
 
   it("says why there is no code", async () => {

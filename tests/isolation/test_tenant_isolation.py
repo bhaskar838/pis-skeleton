@@ -170,6 +170,7 @@ CONTROL_ROUTES: dict[str, str] = {
     # the Bridge (P5-T3b, ADR-0158): the caller's organisation's agents and codes; revoking B's agent from A is 404
     "POST /v1/bridge/pairing-codes": "tenant",
     "GET /v1/bridge/agents": "tenant",
+    "GET /v1/bridge/installers": "tenant",  # the same files for everyone: a release has no owner's data (ADR-0181)
     "DELETE /v1/bridge/agents/{agent_id}": "tenant",
     "POST /v1/bridge/agents/{agent_id}/companies": "tenant",
     "GET /v1/oauth/{provider}/start": "tenant",

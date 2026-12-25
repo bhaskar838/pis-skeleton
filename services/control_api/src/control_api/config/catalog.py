@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from email.utils import parseaddr
 from typing import Any, Final, Literal
+from urllib.parse import urlsplit
 
 from control_api.config.llm_models import DEFAULT_MAPPING_MODEL, DEFAULT_PRICES, MAPPING_MODELS, PRICE_KEYS
 from control_api.world import REGIONS
@@ -253,6 +254,18 @@ def _mail_from(text: str) -> str:
     _name, addr = parseaddr(text)
     if not _EMAIL.match(addr):
         raise SettingValueError('must look like "Name <address@example.com>"')
+    return text
+
+
+def _folder_url(text: str) -> str:
+    try:
+        parts = urlsplit(text)
+    except ValueError:
+        parts = urlsplit("")
+    if not parts.hostname or parts.username is not None or parts.query or parts.fragment:
+        raise SettingValueError("must be a plain address, e.g. https://downloads.example.com/bridge/")
+    if not parts.path.endswith("/"):
+        raise SettingValueError("must end with /")
     return text
 
 
@@ -1381,6 +1394,18 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         used_from="P5",
     ),
     SettingDef(
+        "wheels.bridge_downloads_url",
+        "wheels",
+        "Bridge downloads address",
+        "Where the installers and programs of the Bridge's releases are served: the folder that "
+        "scripts/bridge_release.py writes. The Bridge page links here. Agents fetch updates from the address built "
+        "into them, which this does not change.",
+        "url",
+        "https://downloads.dcs-pis.app/bridge/",
+        used_from="P5",
+        guarded=True,  # where owners fetch the program that reads their books
+    ),
+    SettingDef(
         "wheels.tally_window_days",
         "wheels",
         "Read Tally back for (days)",
@@ -1818,6 +1843,7 @@ SETTINGS_BY_KEY: Final[dict[str, SettingDef]] = {d.key: d for d in CATALOG}
 EXTRA_CHECKS: Final[dict[str, Any]] = {
     "electricals.mail_from": _mail_from,
     "electricals.tool_signing_key": _signing_key,
+    "wheels.bridge_downloads_url": _folder_url,
 }
 
 

@@ -712,6 +712,26 @@ class BridgePairingCodeOut(BaseModel):
     expires_at: datetime
 
 
+class BridgeInstallerOut(BaseModel):
+    """A file that installs the Bridge Agent on one kind of machine (P5-T6a, ADR-0181)."""
+
+    name: str
+    kind: Literal["msi", "deb", "rpm"]
+    os: Literal["windows", "linux"]
+    architecture: Literal["amd64", "arm64"]
+    size_bytes: int
+    sha256: str = Field(description="Hexadecimal, as sha256sum and Windows' Get-FileHash write it")
+    url: str = Field(description="Where the file is; the browser fetches it from there, not from DCS's API")
+
+
+class BridgeInstallersOut(BaseModel):
+    """The installers of the newest release DCS offers to everyone; no version while there is none."""
+
+    version: str | None
+    released_at: datetime | None
+    files: list[BridgeInstallerOut]
+
+
 class BridgeResourceOut(BaseModel):
     """Something on a paired machine that its owner lets DCS read. Its address, path and password stay there."""
 

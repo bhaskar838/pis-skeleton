@@ -814,16 +814,32 @@ class UpdateOffer(_message.Message):
     def __init__(self, manifest: _Optional[bytes] = ..., signature: _Optional[bytes] = ..., key_id: _Optional[str] = ...) -> None: ...
 
 class ReleaseManifest(_message.Message):
-    __slots__ = ("version", "replaces_from", "released_at", "files")
+    __slots__ = ("version", "replaces_from", "released_at", "files", "installers")
     VERSION_FIELD_NUMBER: _ClassVar[int]
     REPLACES_FROM_FIELD_NUMBER: _ClassVar[int]
     RELEASED_AT_FIELD_NUMBER: _ClassVar[int]
     FILES_FIELD_NUMBER: _ClassVar[int]
+    INSTALLERS_FIELD_NUMBER: _ClassVar[int]
     version: str
     replaces_from: str
     released_at: _timestamp_pb2.Timestamp
     files: _containers.RepeatedCompositeFieldContainer[ReleaseFile]
-    def __init__(self, version: _Optional[str] = ..., replaces_from: _Optional[str] = ..., released_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., files: _Optional[_Iterable[_Union[ReleaseFile, _Mapping]]] = ...) -> None: ...
+    installers: _containers.RepeatedCompositeFieldContainer[ReleaseInstaller]
+    def __init__(self, version: _Optional[str] = ..., replaces_from: _Optional[str] = ..., released_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., files: _Optional[_Iterable[_Union[ReleaseFile, _Mapping]]] = ..., installers: _Optional[_Iterable[_Union[ReleaseInstaller, _Mapping]]] = ...) -> None: ...
+
+class ReleaseInstaller(_message.Message):
+    __slots__ = ("os", "architecture", "name", "sha256", "size_bytes")
+    OS_FIELD_NUMBER: _ClassVar[int]
+    ARCHITECTURE_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    SHA256_FIELD_NUMBER: _ClassVar[int]
+    SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    os: OperatingSystem
+    architecture: Architecture
+    name: str
+    sha256: bytes
+    size_bytes: int
+    def __init__(self, os: _Optional[_Union[OperatingSystem, str]] = ..., architecture: _Optional[_Union[Architecture, str]] = ..., name: _Optional[str] = ..., sha256: _Optional[bytes] = ..., size_bytes: _Optional[int] = ...) -> None: ...
 
 class ReleaseFile(_message.Message):
     __slots__ = ("os", "architecture", "sha256", "size_bytes")
