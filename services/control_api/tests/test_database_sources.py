@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import insert, select, update
+from sqlalchemy import func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as upsert
 from temporalio.testing import ActivityEnvironment
 
@@ -52,6 +52,7 @@ from dcs_contracts.workflows import (
     ACQUIRE_TASK_QUEUE,
     CHECK_SOURCE_WORKFLOW,
     DISCOVER_SOURCE_WORKFLOW,
+    MAKE_KEY_PAIR_WORKFLOW,
     SERVER_CERTIFICATE_PURPOSE,
     SERVER_CERTIFICATE_WORKFLOW,
     SOURCE_DISCOVERY_PURPOSE,
@@ -61,6 +62,8 @@ from dcs_contracts.workflows import (
     CheckSourceResult,
     DiscoverSourceInput,
     DiscoverSourceResult,
+    MakeKeyPairInput,
+    MakeKeyPairResult,
     ServerCertificateInput,
     ServerCertificateResult,
     StoreCredentialInput,
@@ -129,6 +132,12 @@ WAREHOUSE: dict[str, Any] = {  # asked over its vendor's HTTPS address (ADR-0173
         "snippet": {"language": "shell", "text": "gcloud projects list"},
     },
 }
+KEYED: dict[str, Any] = {  # DCS makes the key it signs in with (ADR-0174)
+    **WAREHOUSE,
+    "connector": "icehouse",
+    "auth": [{"type": "generated_key_pair", "algorithm": "rsa_2048", "help": "Run the snippet."}],
+    "database": WAREHOUSE["database"] | {"engine": "snowflake"},
+}
 API: dict[str, Any] = {
     "connector_spec_version": "1.0",
     "connector": "pebbly",
@@ -184,6 +193,31 @@ class Worker:
     fields: list[dict[str, Any]] = field(default_factory=list)
     hosts: list[str | None] = field(default_factory=list)  # those each credential came sealed for
     looks: list[DiscoverSourceInput] = field(default_factory=list)
+    pairs: list[MakeKeyPairInput] = field(default_factory=list)
+
+    async def make_pair(self, inp: MakeKeyPairInput) -> MakeKeyPairResult:
+        self.pairs.append(inp)
+        aad = build_aad(inp.tenant_id, "source_auth", inp.source_id)
+        stmt = upsert(Credential).values(
+            org_id=uuid.UUID(inp.org_id),
+            source_id=uuid.UUID(inp.source_id),
+            kind="source_auth",
+            ciphertext=b"sealed",
+            nonce=b"n" * 12,
+            aad=aad,
+        )
+        async with self.control.state.db.platform_tx() as s:
+            rotated = await s.scalar(
+                select(Credential.id).where(Credential.source_id == uuid.UUID(inp.source_id))
+            )
+            at = await s.scalar(
+                stmt.on_conflict_do_update(
+                    index_elements=[Credential.source_id, Credential.kind],
+                    index_where=Credential.source_id.isnot(None),
+                    set_={"rotated_at": datetime.now(UTC)},
+                ).returning(func.coalesce(Credential.rotated_at, Credential.created_at))
+            )
+        return MakeKeyPairResult(f"PUBLIC{len(self.pairs)}", at.isoformat(), rotated is not None)
 
     async def store(self, inp: StoreCredentialInput) -> StoreCredentialResult:
         aad = build_aad(inp.tenant_id, inp.kind, inp.source_id)
@@ -251,11 +285,17 @@ async def worker(control: Any, cluster: Any) -> AsyncIterator[Worker]:
     await seed_connector(cluster, SPEC)
     await seed_connector(cluster, API)
     await seed_connector(cluster, WAREHOUSE)
+    await seed_connector(cluster, KEYED)
     db = Database(cluster.control("dcs_control_acquire"), pool_size=1)
     w = Worker(control, db)
-    control.state.workflows.handlers |= {STORE_CREDENTIAL_WORKFLOW: w.store, DISCOVER_SOURCE_WORKFLOW: w.look}
+    handlers = {
+        STORE_CREDENTIAL_WORKFLOW: w.store,
+        DISCOVER_SOURCE_WORKFLOW: w.look,
+        MAKE_KEY_PAIR_WORKFLOW: w.make_pair,
+    }
+    control.state.workflows.handlers |= handlers
     yield w
-    for name in (STORE_CREDENTIAL_WORKFLOW, DISCOVER_SOURCE_WORKFLOW):
+    for name in handlers:
         control.state.workflows.handlers.pop(name, None)
     await db.dispose()
 
@@ -344,6 +384,7 @@ async def test_a_database_is_connected_looked_into_and_its_tables_synced(
         "tls": {"mode": "public", "check_name": True, "certificates": []},
         "credential": True,
         "credential_updated_at": src["database"]["credential_updated_at"],
+        "public_key": None,  # only a source whose key DCS made has one (ADR-0174)
     }
     assert src["schedule"]["every_minutes"] == src["schedule"]["default_minutes"] == 360
     assert worker.fields == [{"user": "dcs_reader", "password": PASSWORD}]
@@ -844,6 +885,131 @@ async def test_the_certificate_a_server_shows_is_compared_before_it_is_pinned(
     assert read == [{"ok": True, "reason": None}] * 4 + [{"ok": False, "reason": "unreachable"}]
 
 
+# ------------------------------------------------------------------------------------- a key pair DCS makes (ADR-0174)
+def keyed(**over: Any) -> dict[str, Any]:
+    settings = {"project": "shop"}
+    return (
+        body(
+            connector="icehouse",
+            auth_type="generated_key_pair",
+            settings=settings,
+            credentials={},
+            name="Cold store",
+        )
+        | over
+    )
+
+
+async def test_dcs_makes_the_key_of_a_source_that_signs_in_with_one(
+    control: Any, org: dict[str, Any], worker: Worker
+) -> None:
+    form = (await control.client.get("/v1/connectors/icehouse", headers=org["headers"])).json()["auth"]
+    assert [(a["type"], a["fields"], a["help"]) for a in form] == [
+        ("generated_key_pair", [], "Run the snippet.")
+    ]
+    r = await control.client.post(
+        "/v1/sources", json=keyed(credentials={"private_key": "mine"}), headers=org["headers"]
+    )
+    assert r.status_code == 422 and r.json()["errors"] == [
+        "/credentials: DCS makes this source's key pair itself"
+    ]
+    assert worker.pairs == []
+
+    r = await control.client.post("/v1/sources", json=keyed(), headers=org["headers"])
+    assert r.status_code == 201, r.text
+    src, first = r.json(), r.json()["database"]
+    assert (src["status"], first["credential"], first["public_key"]) == ("active", True, "PUBLIC1")
+    asked = [
+        (wid, queue)
+        for name, _, wid, queue in control.state.workflows.started
+        if name == MAKE_KEY_PAIR_WORKFLOW and org["tenant"] in wid  # other tests ask too, in any order
+    ]
+    # one ID per source: two who ask at once get one pair
+    assert asked == [(f"wf:key-pair:{org['tenant']}:{src['id']}", ACQUIRE_TASK_QUEUE)]
+
+    url = f"/v1/sources/{src['id']}/key-pair"
+    r = await control.client.post(url, headers=org["headers"])
+    assert r.status_code == 200 and r.json()["database"]["public_key"] == "PUBLIC2", r.text
+    for sent in ({}, {"private_key": "mine"}):  # its owner sends none, ever
+        r = await patch(control, org, src, {"credentials": sent})
+        assert r.status_code == 422 and r.json()["errors"] == [
+            "/credentials: DCS makes this source's key pair itself"
+        ]
+    assert len(worker.pairs) == 2 and worker.fields == []
+    kept = [d for a, d in await audit_of(control, org["id"]) if a == "source.credential_stored"]
+    assert kept == [
+        {"kind": "source_auth", "fields": 1, "rotated": False},
+        {"kind": "source_auth", "fields": 1, "rotated": True},
+    ]
+
+
+async def test_only_the_key_dcs_holds_is_shown(control: Any, org: dict[str, Any], worker: Worker) -> None:
+    src = (await control.client.post("/v1/sources", json=keyed(), headers=org["headers"])).json()
+    url = f"/v1/sources/{src['id']}"
+    handlers = control.state.workflows.handlers
+
+    async def lost(inp: MakeKeyPairInput) -> None:  # made and stored, but its answer came too late
+        await worker.make_pair(inp)
+
+    handlers[MAKE_KEY_PAIR_WORKFLOW] = lost
+    r = await control.client.post(f"{url}/key-pair", headers=org["headers"])
+    assert r.status_code == 503 and r.json()["type"].endswith("/key-pair-not-made")
+    shown = (await control.client.get(url, headers=org["headers"])).json()["database"]
+    assert (shown["public_key"], shown["credential"]) == (None, True)
+
+    answers: list[MakeKeyPairResult] = []
+
+    async def late(
+        inp: MakeKeyPairInput,
+    ) -> MakeKeyPairResult:  # another pair is made before this answer is kept
+        answers.extend([await worker.make_pair(inp), await worker.make_pair(inp)])
+        async with control.state.db.platform_tx() as s:
+            source = await s.get(Source, uuid.UUID(inp.source_id))
+            newest = {"public_key": answers[1].public_key, "stored_at": answers[1].stored_at}
+            source.config = source.config | {"key_pair": newest}
+        return answers[0]
+
+    handlers[MAKE_KEY_PAIR_WORKFLOW] = late
+    r = await control.client.post(f"{url}/key-pair", headers=org["headers"])
+    assert r.status_code == 200 and r.json()["database"]["public_key"] == answers[1].public_key
+
+
+async def test_a_source_whose_key_was_not_made_is_withdrawn(
+    control: Any, org: dict[str, Any], worker: Worker
+) -> None:
+    control.state.workflows.handlers.pop(MAKE_KEY_PAIR_WORKFLOW)
+    r = await control.client.post("/v1/sources", json=keyed(), headers=org["headers"])
+    assert r.status_code == 503 and r.json()["type"].endswith("/key-pair-not-made")
+    listed = await control.client.get("/v1/sources", params={"channel": "database"}, headers=org["headers"])
+    assert listed.json() == []
+    control.state.workflows.handlers[MAKE_KEY_PAIR_WORKFLOW] = worker.make_pair
+    r = await control.client.post(
+        "/v1/sources", json=keyed(), headers=org["headers"]
+    )  # its name is free again
+    assert r.status_code == 201, r.text
+
+
+async def test_a_new_key_lets_a_source_run_again(control: Any, org: dict[str, Any], worker: Worker) -> None:
+    plain = await connected(control, org)
+    r = await control.client.post(f"/v1/sources/{plain['id']}/key-pair", headers=org["headers"])
+    assert r.status_code == 409 and r.json()["type"].endswith("/no-key-pair")
+    src = (await control.client.post("/v1/sources", json=keyed(), headers=org["headers"])).json()
+
+    async def be(status: str) -> None:
+        async with control.state.db.platform_tx() as s:
+            await s.execute(update(Source).where(Source.id == uuid.UUID(src["id"])).values(status=status))
+
+    url = f"/v1/sources/{src['id']}/key-pair"
+    await be("needs_reauth")
+    r = await control.client.post(url, headers=org["headers"])
+    assert r.status_code == 200 and r.json()["status"] == "active", r.text
+    assert (await audit_of(control, org["id"]))[-1] == ("source.updated", {"status": "active"})
+    await be("paused")
+    r = await control.client.post(url, headers=org["headers"])
+    assert r.status_code == 200 and r.json()["status"] == "paused"
+    assert len(worker.pairs) == 3
+
+
 async def test_the_form_names_the_addresses_to_let_in(
     control: Any, org: dict[str, Any], worker: Worker
 ) -> None:
@@ -878,6 +1044,7 @@ async def test_who_may_look_into_a_database_and_who_may_read_its_tables(
         ("GET", "/tables/day_book", "sources:read"),
         ("POST", "/discover", "sources:read"),
         ("POST", "/certificate", "sources:write"),
+        ("POST", "/key-pair", "sources:write"),
         ("PATCH", "", "sources:write"),
     ):
         sent = {"tables": []} if method == "PATCH" else None
@@ -905,6 +1072,7 @@ async def test_another_organisation_sees_nothing_of_a_database(
         ("PATCH", "", {"tables": [{"stream": "salary_slips"}]}),
         ("POST", "/discover", None),
         ("POST", "/certificate", None),
+        ("POST", "/key-pair", None),
         ("PATCH", "", {"tls": {"mode": "public"}}),
         ("POST", "/check", None),
         ("POST", "/sync", None),

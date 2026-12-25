@@ -15,13 +15,14 @@ from typing import Any
 
 from sqlalchemy import Column, ColumnElement, MetaData, Table, column, or_
 
-from dcs_connector_bigquery.client import Answer, Cells, Client, documented
+from dcs_connector_bigquery.client import Answer, Cells, Client
 from dcs_connector_bigquery.values import KINDS, PYTHON, Field, Typed, repeated, row, type_of
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.sql import statements
 from dcs_connector_sdk.sql.nested import keyed
 from dcs_connector_sdk.sql.reading import Chunk, Cursor, PageSize, Position, bound
 from dcs_connector_sdk.sql.values import Scalar
+from dcs_connector_sdk.sql.warehouse import documented
 from dcs_connector_sdk.types import StreamSelection
 
 TABLE = "TABLE"

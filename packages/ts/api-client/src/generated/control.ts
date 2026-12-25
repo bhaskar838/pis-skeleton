@@ -1695,6 +1695,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sources/{source_id}/key-pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A new key pair for a source DCS makes the key of (ADR-0174); its public half is in the answer */
+        post: operations["make_key_pair_v1_sources__source_id__key_pair_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sources/{source_id}/picker": {
         parameters: {
             query?: never;
@@ -3056,7 +3073,7 @@ export interface components {
             awaiting_approval?: boolean | null;
             /**
              * Fields
-             * @description Empty for oauth2
+             * @description Empty for oauth2 and generated_key_pair
              */
             fields?: components["schemas"]["ConnectorAuthFieldOut"][];
             /** Help */
@@ -3068,7 +3085,7 @@ export interface components {
             provider?: string | null;
             /**
              * Type
-             * @description api_key | api_key_pair | basic | bearer_token | oauth2
+             * @description api_key | api_key_pair | basic | bearer_token | oauth2 | generated_key_pair (DCS makes the source's key and shows its public half)
              */
             type: string;
         };
@@ -3436,6 +3453,11 @@ export interface components {
              * @description When the credential was stored or last replaced
              */
             credential_updated_at: string | null;
+            /**
+             * Public Key
+             * @description generated_key_pair: the public half of the key DCS signs in with, in one line, for the owner's server (ADR-0174); null while DCS cannot say which key it holds: make a new one
+             */
+            public_key?: string | null;
             /**
              * Settings
              * @description Values of the connector's config_schema (never secrets)
@@ -15946,6 +15968,90 @@ export interface operations {
                 "application/json": components["schemas"]["DriveFilesIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    make_key_pair_v1_sources__source_id__key_pair_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

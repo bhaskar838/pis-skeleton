@@ -724,6 +724,30 @@ class StoreCredentialResult:
     fields: int = 0
 
 
+# A key pair DCS makes for a source (P5-T1f, ADR-0174; the spec's ``generated_key_pair``): control-api waits for this
+# workflow on queue ``acquire``. The worker makes the pair, seals the private half as the source's ``source_auth``
+# credential, replacing an earlier one, and answers the public half, which the owner gives their server. One ID per
+# source, so two who ask at once get the same pair.
+MAKE_KEY_PAIR_WORKFLOW = "MakeKeyPairWorkflow"
+
+
+@dataclass(frozen=True)
+class MakeKeyPairInput:
+    org_id: str
+    tenant_id: str
+    source_id: str
+
+
+@dataclass(frozen=True)
+class MakeKeyPairResult:
+    """``public_key``: in one line, as the engine takes it; ``stored_at`` (ISO 8601): when the credential holding its
+    private half was written, which says whose public half it is."""
+
+    public_key: str
+    stored_at: str
+    rotated: bool = False
+
+
 # A source's sign-in tried now (P4-T5a, ADR-0118): control-api waits for this workflow on queue ``acquire``; the worker
 # opens the source's credential and runs the connector's ``check`` (one cheap request) behind the egress guard. The
 # result is a ``CheckReason`` code, never the vendor's words.

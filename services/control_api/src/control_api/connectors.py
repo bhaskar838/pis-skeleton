@@ -10,7 +10,8 @@ both.
 - **Checks** (422 ``invalid-source``, pointers into the body with the rule broken, never a value): the auth type is
   one of the spec's auths, ``settings`` fit its ``config_schema``, each chosen stream is one of its streams, and
   ``credentials`` are a key auth's fields, each within its length and pattern; an OAuth source sends none: its tokens
-  come from the vendor's sign-in.
+  come from the vendor's sign-in. Nor does one with a generated key pair (ADR-0174): the worker makes the pair and
+  keeps its private half, and the source shows the public half, for the owner's server.
 - **Secrets** never rest here (plan D4): the fields are encrypted to the acquire worker's transit key the moment they
   are checked (``dcs_vault.transit``, P-384 ECDH, HKDF, AES-256-GCM, for ``dcs:v1:<tenant>:source_auth:<source>``)
   and passed to ``StoreCredentialWorkflow``, whose worker opens them, checks them again and seals them with the
@@ -97,6 +98,7 @@ from dcs_contracts.connector_spec import (
     ConnectorSpec,
     credential_errors,
     credential_hosts,
+    generated_auth,
     is_database,
     is_warehouse,
     key_auth,
@@ -108,6 +110,7 @@ from dcs_contracts.workflows import (
     ACQUIRE_TASK_QUEUE,
     BRIDGE_CHANNEL,
     CHECK_SOURCE_WORKFLOW,
+    MAKE_KEY_PAIR_WORKFLOW,
     READ_CHANNELS,
     SOURCE_AUTH_KIND,
     STORE_CREDENTIAL_WORKFLOW,
@@ -117,6 +120,8 @@ from dcs_contracts.workflows import (
     WEBHOOK_SECRET_KIND,
     CheckSourceInput,
     CheckSourceResult,
+    MakeKeyPairInput,
+    MakeKeyPairResult,
     StoreCredentialInput,
     StoreCredentialResult,
     SyncSourceInput,
@@ -180,7 +185,7 @@ def config_problems(
 ) -> list[str]:
     """Where a source's auth type, settings and streams break the spec (pointers and rules, never a value)."""
     problems: list[str] = []
-    if key_auth(spec, auth_type) is None and not (auth_type == "oauth2" and oauth_auth(spec) is not None):
+    if auth_type not in {a["type"] for a in spec["auth"]}:
         problems.append("/auth_type: not one of the connector's auths")
     if len(json.dumps(settings, ensure_ascii=False).encode()) > MAX_SETTINGS_BYTES:
         problems.append(f"/settings: larger than {MAX_SETTINGS_BYTES} bytes")
@@ -226,12 +231,23 @@ def sent_elsewhere(spec: ConnectorSpec, before: Mapping[str, Any], after: Mappin
     ]
 
 
-def credential_problems(spec: ConnectorSpec, auth_type: str, fields: dict[str, Any]) -> list[str]:
+def credential_problems(spec: ConnectorSpec, auth_type: str, fields: dict[str, Any] | None) -> list[str]:
+    """What is wrong with the fields sent; ``None``: none were."""
+    if key_auth(spec, auth_type) is not None:
+        return credential_errors(spec, auth_type, fields or {})
+    if fields is None:
+        return []
     if auth_type == "oauth2" and oauth_auth(spec) is not None:
-        return ["/credentials: an OAuth source signs in at the vendor, never with fields"] if fields else []
-    if key_auth(spec, auth_type) is None:
-        return []  # config_problems says so
-    return credential_errors(spec, auth_type, fields)
+        return ["/credentials: an OAuth source signs in at the vendor, never with fields"]
+    if generates(spec, auth_type):
+        return ["/credentials: DCS makes this source's key pair itself"]
+    return []  # config_problems says so
+
+
+def generates(spec: ConnectorSpec, auth_type: str) -> bool:
+    """Whether DCS makes the source's sign-in itself (ADR-0174)."""
+    auth = generated_auth(spec)
+    return auth is not None and auth["type"] == auth_type
 
 
 async def store_credential(
@@ -267,6 +283,45 @@ async def store_credential(
             detail="DCS could not store the credential just now. Try again in a minute: sending it again is safe.",
         )
     return result
+
+
+async def _new_key_pair(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> MakeKeyPairResult:
+    """A pair made by the acquire worker, which keeps its private half (ADR-0174). Two who ask at once join one
+    workflow and get the same pair."""
+    try:
+        made = await state.workflows.join(
+            MAKE_KEY_PAIR_WORKFLOW,
+            MakeKeyPairInput(str(ctx.org_id), ctx.tenant_id, str(source_id)),
+            workflow_id=workflow_id("key-pair", ctx.tenant_id, str(source_id)),
+            task_queue=ACQUIRE_TASK_QUEUE,
+            result_type=MakeKeyPairResult,
+            wait=CREDENTIAL_WAIT,
+            execution_timeout=CREDENTIAL_WAIT,
+        )
+    except WorkflowUnavailableError:
+        made = None
+    if made is None:
+        raise ProblemError(
+            503,
+            slug="key-pair-not-made",
+            detail="DCS could not make the key just now. Try again in a minute.",
+        )
+    return made
+
+
+async def _keep_public_key(
+    session: AsyncSession, ctx: OrgContext, source: Source, made: MakeKeyPairResult
+) -> None:
+    """The pair's public half beside the source, unless a newer pair's is there. ``stored_at`` says whose it is: a
+    source shows it only while DCS holds that very pair (``sources.public_key_of``)."""
+    before = (source.config.get("key_pair") or {}).get("stored_at")
+    if before is None or datetime.fromisoformat(before) <= datetime.fromisoformat(made.stored_at):
+        source.config = source.config | {
+            "key_pair": {"public_key": made.public_key, "stored_at": made.stored_at}
+        }
+        source.updated_at = _now()
+        await session.flush()
+    await _audit_stored(session, ctx, source.id, StoreCredentialResult(True, rotated=made.rotated, fields=1))
 
 
 async def _audit_stored(
@@ -324,7 +379,7 @@ async def create(state: AppState, ctx: OrgContext, body: NewSource) -> SourceOut
                 {"streams": body.streams} if isinstance(body, ApiSourceIn) else {"tables": []}
             )
             problems = config_problems(spec, body.auth_type, body.settings, chosen.get("streams", []))
-            problems += credential_problems(spec, body.auth_type, body.credentials)
+            problems += credential_problems(spec, body.auth_type, body.credentials or None)
             if isinstance(body, DatabaseSourceIn):
                 problems += tls_problems(spec, body.tls)
             if problems:
@@ -375,15 +430,22 @@ async def create(state: AppState, ctx: OrgContext, body: NewSource) -> SourceOut
             )[0]
         await source_schedules.ask(state.workflows, (ctx.org_id, ctx.tenant_id))  # its schedule (ADR-0125)
         return out
+    pair = result = None
     try:
-        hosts = credential_hosts(spec, body.settings)
-        result = await store_credential(state, ctx, source_id, body.credentials, hosts=hosts)
+        if generates(spec, body.auth_type):
+            pair = await _new_key_pair(state, ctx, source_id)
+        else:
+            hosts = credential_hosts(spec, body.settings)
+            result = await store_credential(state, ctx, source_id, body.credentials, hosts=hosts)
     except ProblemError:
         await _withdraw(state, ctx, source_id)
         raise
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
-        await _audit_stored(session, ctx, source_id, result)
-        source = await _source(session, ctx, source_id)
+        source = await _source(session, ctx, source_id, lock=True)
+        if pair is not None:
+            await _keep_public_key(session, ctx, source, pair)
+        elif result is not None:
+            await _audit_stored(session, ctx, source_id, result)
         out = (
             await _summaries(session, ctx.org_id, [source], policy, hook_base=state.settings.webhook_base_url)
         )[0]
@@ -737,6 +799,48 @@ async def check(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> Sourc
             details={"ok": result.ok, "reason": result.reason},
         )
     return SourceCheckOut(ok=result.ok, reason=result.reason)
+
+
+async def make_key_pair(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> SourceOut:
+    """A new key pair for a source that signs in with its own (ADR-0174), at once in place of the old one: DCS signs in
+    again once the owner has given their server the new public key. As a password sent again, it lets a source that
+    could not sign in run again."""
+    _active(ctx)
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        source = await _read_source(session, ctx, source_id)
+        version = await released(session, source.catalog_id or "")
+        if version is None:
+            raise _not_shipped()
+        if not generates(cast(ConnectorSpec, version.spec), str(source.config.get("auth_type") or "")):
+            raise ProblemError(
+                409, slug="no-key-pair", detail="This source does not sign in with a key DCS makes."
+            )
+        if source.status not in EDITABLE | MENDABLE:
+            raise _not_editable()
+    made = await _new_key_pair(state, ctx, source_id)
+    policy = await source_schedules.policy_of(state.config)
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        source = await _source(session, ctx, source_id, lock=True)
+        mended = source.status in MENDABLE
+        if mended:
+            source.status = "active"
+        await _keep_public_key(session, ctx, source, made)
+        if mended:
+            await audit.emit(
+                session,
+                actor=ctx.actor,
+                action="source.updated",
+                org_id=ctx.org_id,
+                target_type="source",
+                target_id=str(source_id),
+                details={"status": "active"},
+            )
+        out = (
+            await _summaries(session, ctx.org_id, [source], policy, hook_base=state.settings.webhook_base_url)
+        )[0]
+    if mended:  # its schedule runs again (ADR-0125)
+        await source_schedules.ask(state.workflows, (ctx.org_id, ctx.tenant_id))
+    return out
 
 
 async def server_certificate(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> ServerCertificateOut:

@@ -57,6 +57,7 @@ with workflow.unsafe.imports_passed_through():
         EXTRACT_ACTIVITY,
         FINISH_ACTIVITY,
         INTERNAL_ERROR,
+        MAKE_KEY_PAIR_ACTIVITY,
         PROBE_TOKEN_ACTIVITY,
         REFRESH_TOKEN_ACTIVITY,
         REFUSED,
@@ -95,6 +96,7 @@ with workflow.unsafe.imports_passed_through():
         INGEST_FILE_WORKFLOW,
         INGEST_TASK_QUEUE,
         LIST_COMPANIES_WORKFLOW,
+        MAKE_KEY_PAIR_WORKFLOW,
         MAPPING_TASK_QUEUE,
         MAPPING_WORKFLOW,
         NEEDS_REAUTH_ACTIVITY,
@@ -121,6 +123,8 @@ with workflow.unsafe.imports_passed_through():
         ExchangeCodeResult,
         ListCompaniesInput,
         ListCompaniesResult,
+        MakeKeyPairInput,
+        MakeKeyPairResult,
         MappingInput,
         NeedsReauthInput,
         ProfileBatchInput,
@@ -444,6 +448,27 @@ class StoreCredentialWorkflow:
             inp,
             result_type=StoreCredentialResult,
             start_to_close_timeout=timedelta(seconds=30),
+            retry_policy=RetryPolicy(
+                initial_interval=timedelta(seconds=1),
+                maximum_attempts=3,
+                non_retryable_error_types=[SYNC_REFUSED],
+            ),
+        )
+        return result
+
+
+@workflow.defn(name=MAKE_KEY_PAIR_WORKFLOW)
+class MakeKeyPairWorkflow:
+    """A key pair made for a source (P5-T1f, ADR-0174); control-api waits for it. An attempt after one that broke makes
+    another pair, whose private half replaces the first one's: the answer is the pair DCS holds."""
+
+    @workflow.run
+    async def run(self, inp: MakeKeyPairInput) -> MakeKeyPairResult:
+        result: MakeKeyPairResult = await workflow.execute_activity(
+            MAKE_KEY_PAIR_ACTIVITY,
+            inp,
+            result_type=MakeKeyPairResult,
+            start_to_close_timeout=timedelta(seconds=10),
             retry_policy=RetryPolicy(
                 initial_interval=timedelta(seconds=1),
                 maximum_attempts=3,
@@ -799,6 +824,7 @@ class TokenWorkflow:
 WORKFLOWS = [
     SyncSourceWorkflow,
     StoreCredentialWorkflow,
+    MakeKeyPairWorkflow,
     CheckSourceWorkflow,
     DiscoverSourceWorkflow,
     ServerCertificateWorkflow,

@@ -36,6 +36,7 @@ from dcs_connector_sdk.sql.base import TableConnector
 from dcs_contracts.workflows import (
     CHECK_SOURCE_WORKFLOW,
     DISCOVER_SOURCE_WORKFLOW,
+    MAKE_KEY_PAIR_WORKFLOW,
     STORE_CREDENTIAL_WORKFLOW,
     SYNC_SOURCE_WORKFLOW,
     DecideInput,
@@ -132,6 +133,7 @@ async def workers_for(
 
     waited = {
         STORE_CREDENTIAL_WORKFLOW: activity(secret.store_credential),
+        MAKE_KEY_PAIR_WORKFLOW: activity(secret.make_key_pair),
         CHECK_SOURCE_WORKFLOW: activity(sync.check_source),
         DISCOVER_SOURCE_WORKFLOW: activity(DiscoveryActivities(sync).discover_source),
     }

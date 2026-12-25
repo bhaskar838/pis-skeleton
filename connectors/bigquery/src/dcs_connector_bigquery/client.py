@@ -9,7 +9,6 @@ from __future__ import annotations
 import time
 import uuid
 from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
@@ -21,7 +20,7 @@ from sqlalchemy.sql.compiler import IdentifierPreparer
 from dcs_connector_bigquery.values import parameter
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.sql.reading import PageSize
-from dcs_connector_sdk.sql.warehouse import Quoted, WarehouseCompiler, render
+from dcs_connector_sdk.sql.warehouse import Quoted, WarehouseCompiler, documented, render
 from dcs_connector_sdk.types import ResolvedConfig
 
 if TYPE_CHECKING:
@@ -53,15 +52,6 @@ class GoogleSQL(DefaultDialect):
 
 
 GOOGLE_SQL = GoogleSQL()
-
-
-@contextmanager
-def documented() -> Iterator[None]:
-    """An answer that is not what BigQuery documents is the vendor's fault, not ours."""
-    try:
-        yield
-    except (KeyError, IndexError, TypeError, ValueError, AttributeError, OverflowError):
-        raise ConnectorError("vendor_error") from None
 
 
 @dataclass(frozen=True)
@@ -194,4 +184,4 @@ def _billed(page: Mapping[str, Any]) -> int:
     return max(int(page.get("totalBytesProcessed") or 0), LEAST_BILLED)
 
 
-__all__ = ["GOOGLE_SQL", "Answer", "Cells", "Client", "Listed", "documented"]
+__all__ = ["GOOGLE_SQL", "Answer", "Cells", "Client", "Listed"]

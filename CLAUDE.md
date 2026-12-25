@@ -121,7 +121,8 @@ Commit format: conventional commits.
   engine without SQL is a `TableConnector` (ADR-0172). `nested.keyed` gives each item of a row's lists `_key` and
   `_parent_key`, the same in every read; `database_manifest` names `_key` as such a table's key. `warehouse.Warehouse`
   (ADR-0173) is a `TableConnector` over the vendor's HTTPS API: it is given a guarded `requests` session as an API's
-  connector is, `render` writes a statement of `statements` in its dialect, `signed` signs a JWT;
+  connector is, `render` writes a statement of `statements` in its dialect, `signed` signs a JWT (`fingerprint`: its
+  key's name), `documented` makes an answer that is not as documented the vendor's fault;
   `OpenTable.enforced` (does the engine hold rows to the key) and `.mark` (unchanged since: not asked for). Its tests
   run on SQLite (`sql/testing.py`'s `Lite`). `sql/contract_test.py` (ADR-0153) is the database contract suite, which each engine's
   integration tests call once with a `Fixture` on the real engine. import-linter: the contracts, dlt, requests,
@@ -186,7 +187,9 @@ Commit format: conventional commits.
   `tests/mongo_wire.py` is a stand-in server, and the profiler says what DCS did (`Fixture.wrote`). `bigquery`
   (ADR-0173): a table is read as it lies (`tabledata.list`, free), its changes by a query that says the most it may be
   billed (`Limits.max_scan_bytes`, `cost_limit`); tables sharded by day are one stream (`Days`); `tests/bigquery_api.py`
-  is Google's stand-in, on SQLite
+  is Google's stand-in, on SQLite. `snowflake` (ADR-0174): its SQL API; one statement a table (no order where a sync
+  reads it whole: sorting is billed), cancelled when nobody waits for it; date-times asked for in one fixed form
+  (`values.Typed`); its names are in capitals, so its streams end in a hash; `tests/snowflake_api.py`
 - `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
   (catalog entry v1; internal data, not a contract) and against each other (the ID is the file's name; no name for
   two systems), shipped in the image (`DCS_CATALOG_DIR`) and loaded by bootstrap at every deploy. The seeds are the
@@ -314,7 +317,9 @@ Commit format: conventional commits.
     spec's `hosts` names changes only with the credential typed again (`sent_elsewhere`), and the hosts are sealed with it
     (`connector_spec.credential_hosts`): the worker's `given_for` refuses it for any other, so a test that seals a
     credential for Postgres, Odoo or WooCommerce adds `CREDENTIAL_HOSTS`. `certificates_testing` issues certificates and
-    serves TLS
+    serves TLS. A source whose spec says `generated_key_pair` (ADR-0174) sends no credential: `POST /v1/sources` and
+    `POST /v1/sources/{id}/key-pair` have the worker make its pair (`MakeKeyPairWorkflow`), and `database.public_key` is
+    the public half, shown only while its `stored_at` is that of the credential DCS holds (`sources.public_key_of`)
   - `oauth.py` + `routers/oauth.py` — the OAuth broker (ADR-0122): an `oauth2` source is created without fields,
     `needs_reauth`; `GET /v1/oauth/{provider}/start` keeps an `oauth_state` (migration 0020: ten minutes, single use,
     bound to org, person, source and provider), signs it (HMAC under `oauth_state_secret`) and seals the PKCE verifier
@@ -465,7 +470,8 @@ Commit format: conventional commits.
   `dcs_control_acquire` (migration 0019): its sources, runs, cursors and their own credentials only; no tenant DB, no
   model gateway, neither `control_api.tenant_rw` nor `registry` (import-linter). `credentials.py`:
   `acquire.store_credential` opens control-api's box with the private transit key and seals the fields with the
-  tenant's key (ADR-0118); `acquire.check_source` runs a connector's `check` with the stored credential. `oauth.py`:
+  tenant's key (ADR-0118); `acquire.make_key_pair` makes a source's own pair (`key_pair`; only its public half leaves,
+  ADR-0174); `acquire.check_source` runs a connector's `check` with the stored credential. `oauth.py`:
   `acquire.exchange_code` opens the code's and verifier's boxes, exchanges the code with Authlib behind the egress
   guard (the token host only) with the panel's app, whose secret this login alone reads (migration 0020's policy; a
   `ConfigRegistry` with `secret_prefix`), and seals the `TokenSet` as the `oauth_token` credential (ADR-0122). With

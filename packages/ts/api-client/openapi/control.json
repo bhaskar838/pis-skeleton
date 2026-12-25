@@ -2541,7 +2541,7 @@
             "title": "Awaiting Approval"
           },
           "fields": {
-            "description": "Empty for oauth2",
+            "description": "Empty for oauth2 and generated_key_pair",
             "items": {
               "$ref": "#/components/schemas/ConnectorAuthFieldOut"
             },
@@ -2572,7 +2572,7 @@
             "title": "Provider"
           },
           "type": {
-            "description": "api_key | api_key_pair | basic | bearer_token | oauth2",
+            "description": "api_key | api_key_pair | basic | bearer_token | oauth2 | generated_key_pair (DCS makes the source's key and shows its public half)",
             "title": "Type",
             "type": "string"
           }
@@ -3340,6 +3340,18 @@
             ],
             "description": "When the credential was stored or last replaced",
             "title": "Credential Updated At"
+          },
+          "public_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "generated_key_pair: the public half of the key DCS signs in with, in one line, for the owner's server (ADR-0174); null while DCS cannot say which key it holds: make a new one",
+            "title": "Public Key"
           },
           "settings": {
             "additionalProperties": true,
@@ -24326,6 +24338,121 @@
           }
         },
         "summary": "Replace a drive source's picked files (ADR-0147)",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/v1/sources/{source_id}/key-pair": {
+      "post": {
+        "operationId": "make_key_pair_v1_sources__source_id__key_pair_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Source Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "A new key pair for a source DCS makes the key of (ADR-0174); its public half is in the answer",
         "tags": [
           "sources"
         ]

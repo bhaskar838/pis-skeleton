@@ -11,8 +11,10 @@ alone (``OpenTable.mark``), and what a statement may cost is bounded by the engi
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
-from contextlib import AbstractContextManager
+import base64
+import hashlib
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, ClassVar
@@ -79,16 +81,35 @@ def render(statement: Select[Any], dialect: DefaultDialect) -> Rendered:
 def signed(private_key: str, claims: Mapping[str, Any]) -> str:
     """``claims`` as a JWT signed with an RSA key (RS256), which the key's owner keeps the public half of: what a
     warehouse takes for a sign-in. ``ConnectorError("invalid_settings")`` for anything but an RSA private key."""
+    return jwt.encode({"alg": "RS256", "typ": "JWT"}, dict(claims), _rsa(private_key), algorithms=["RS256"])
+
+
+def fingerprint(private_key: str) -> str:
+    """What names an RSA key by its public half (``SHA256:...``): Snowflake shows it as ``RSA_PUBLIC_KEY_FP``."""
+    spki = _rsa(private_key).as_der(private=False)
+    return "SHA256:" + base64.b64encode(hashlib.sha256(spki).digest()).decode()
+
+
+def _rsa(private_key: str) -> RSAKey:
     try:
         key = RSAKey.import_key(private_key)
     except (JoseError, ValueError):
         raise ConnectorError("invalid_settings") from None
     if not key.is_private:
         raise ConnectorError("invalid_settings")
-    return jwt.encode({"alg": "RS256", "typ": "JWT"}, dict(claims), key, algorithms=["RS256"])
+    return key
 
 
 # -------------------------------------------------------------------------------------------------------- the connector
+@contextmanager
+def documented() -> Iterator[None]:
+    """An answer that is not what the vendor documents is the vendor's fault, not ours."""
+    try:
+        yield
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError, OverflowError):
+        raise ConnectorError("vendor_error") from None
+
+
 def _no_server(cfg: ResolvedConfig) -> AbstractContextManager[Target]:
     """A warehouse shows its vendor's certificate: there is none of the owner's to look at."""
     raise ConnectorError("invalid_settings")
@@ -156,4 +177,14 @@ class Warehouse(TableConnector):
         return "timed_out" if isinstance(exc, requests.ReadTimeout) else "unreachable"
 
 
-__all__ = ["LOADED_AT", "Quoted", "Rendered", "Warehouse", "WarehouseCompiler", "render", "signed"]
+__all__ = [
+    "LOADED_AT",
+    "Quoted",
+    "Rendered",
+    "Warehouse",
+    "WarehouseCompiler",
+    "documented",
+    "fingerprint",
+    "render",
+    "signed",
+]

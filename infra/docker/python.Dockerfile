@@ -68,6 +68,7 @@ COPY connectors/mysql/pyproject.toml connectors/mysql/pyproject.toml
 COPY connectors/mariadb/pyproject.toml connectors/mariadb/pyproject.toml
 COPY connectors/mongodb/pyproject.toml connectors/mongodb/pyproject.toml
 COPY connectors/bigquery/pyproject.toml connectors/bigquery/pyproject.toml
+COPY connectors/snowflake/pyproject.toml connectors/snowflake/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-workspace
 COPY packages/py packages/py
 COPY services/control_api services/control_api
@@ -120,6 +121,7 @@ COPY connectors/mysql/src connectors/mysql/src
 COPY connectors/mariadb/src connectors/mariadb/src
 COPY connectors/mongodb/src connectors/mongodb/src
 COPY connectors/bigquery/src connectors/bigquery/src
+COPY connectors/snowflake/src connectors/snowflake/src
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
 # The embedding model, pinned to one revision and checked file by file against its SHA-256 (mapping_worker.embeddings)

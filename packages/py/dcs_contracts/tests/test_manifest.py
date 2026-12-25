@@ -267,3 +267,13 @@ def test_a_credential_travels_as_a_box_only() -> None:
         "box",
     ]
     assert StoreCredentialResult(True) == StoreCredentialResult(True, False, 0)
+
+
+def test_a_key_pair_answers_its_public_half_only() -> None:
+    from dataclasses import fields
+
+    from dcs_contracts.workflows import MAKE_KEY_PAIR_WORKFLOW, MakeKeyPairInput, MakeKeyPairResult
+
+    assert MAKE_KEY_PAIR_WORKFLOW == "MakeKeyPairWorkflow"
+    assert [f.name for f in fields(MakeKeyPairInput)] == ["org_id", "tenant_id", "source_id"]
+    assert [f.name for f in fields(MakeKeyPairResult)] == ["public_key", "stored_at", "rotated"]

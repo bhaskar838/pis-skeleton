@@ -21,14 +21,14 @@ from typing import Any
 
 import requests
 
-from dcs_connector_bigquery.client import Client, documented
+from dcs_connector_bigquery.client import Client
 from dcs_connector_bigquery.tables import DAY, DAY_ROW, TABLE, Days, Stored, declared_key, fields_of
 from dcs_connector_bigquery.values import KINDS, type_of
 from dcs_connector_sdk.rest import REQUEST_TIMEOUT_S, ConnectorError
 from dcs_connector_sdk.sql.discovery import MAX_TABLES, Discovery, candidates
 from dcs_connector_sdk.sql.naming import clashing, stream_name
 from dcs_connector_sdk.sql.reading import OpenTable
-from dcs_connector_sdk.sql.warehouse import LOADED_AT, Warehouse, signed
+from dcs_connector_sdk.sql.warehouse import LOADED_AT, Warehouse, documented, signed
 from dcs_connector_sdk.types import (
     CheckReason,
     ColumnInfo,

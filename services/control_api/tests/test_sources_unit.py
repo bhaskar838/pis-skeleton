@@ -255,10 +255,11 @@ def test_config_problems() -> None:
     ]
     assert credential_problems(spec, "api_key", {"api_key": "k"}) == []
     assert credential_problems(spec, "api_key", {}) == ["/credentials/api_key: required"]
-    assert credential_problems(spec, "oauth2", {}) == []
-    assert credential_problems(spec, "oauth2", {"api_key": "k"}) == [
-        "/credentials: an OAuth source signs in at the vendor, never with fields"
-    ]
+    assert credential_problems(spec, "oauth2", None) == []
+    for sent in ({"api_key": "k"}, {}):  # nothing typed is not a sign-in to store either
+        assert credential_problems(spec, "oauth2", sent) == [
+            "/credentials: an OAuth source signs in at the vendor, never with fields"
+        ]
     assert credential_problems(no_oauth, "oauth2", {"api_key": "k"}) == []  # config_problems says it
     assert credential_problems(spec, "basic", {"user": "k"}) == []  # config_problems says it
 

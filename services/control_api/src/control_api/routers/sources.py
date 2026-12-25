@@ -136,6 +136,15 @@ async def server_certificate(source_id: uuid.UUID, state: StateDep, ctx: Writer)
     return await connectors.server_certificate(state, ctx, source_id)
 
 
+@router.post(
+    "/{source_id}/key-pair",
+    response_model=SourceOut,
+    summary="A new key pair for a source DCS makes the key of (ADR-0174); its public half is in the answer",
+)
+async def make_key_pair(source_id: uuid.UUID, state: StateDep, ctx: Writer) -> SourceOut:
+    return await connectors.make_key_pair(state, ctx, source_id)
+
+
 @router.get(
     "/{source_id}/tables",
     response_model=SourceTablesOut,

@@ -42,6 +42,7 @@ members = [
     "dcs-connector-salesforce",
     "dcs-connector-sdk",
     "dcs-connector-shopify",
+    "dcs-connector-snowflake",
     "dcs-connector-stripe",
     "dcs-connector-woocommerce",
     "dcs-connector-xero",
@@ -1190,6 +1191,17 @@ requires-dist = [
 ]
 
 [[package]]
+name = "dcs-connector-snowflake"
+version = "1.0.0"
+source = { editable = "connectors/snowflake" }
+dependencies = [
+    { name = "dcs-connector-sdk" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" }]
+
+[[package]]
 name = "dcs-connector-stripe"
 version = "1.0.0"
 source = { editable = "connectors/stripe" }
@@ -1638,6 +1650,7 @@ dependencies = [
     { name = "dcs-connector-salesforce" },
     { name = "dcs-connector-sdk" },
     { name = "dcs-connector-shopify" },
+    { name = "dcs-connector-snowflake" },
     { name = "dcs-connector-stripe" },
     { name = "dcs-connector-woocommerce" },
     { name = "dcs-connector-xero" },
@@ -1726,6 +1739,7 @@ requires-dist = [
     { name = "dcs-connector-salesforce", editable = "connectors/salesforce" },
     { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
     { name = "dcs-connector-shopify", editable = "connectors/shopify" },
+    { name = "dcs-connector-snowflake", editable = "connectors/snowflake" },
     { name = "dcs-connector-stripe", editable = "connectors/stripe" },
     { name = "dcs-connector-woocommerce", editable = "connectors/woocommerce" },
     { name = "dcs-connector-xero", editable = "connectors/xero" },

@@ -1,10 +1,12 @@
 """``acquire.store_credential`` (P4-T5a, ADR-0118) on a real Control DB, as ``dcs_control_acquire``: behind
 control-api's ``POST /v1/sources`` and ``PATCH``, the credential the route sends is sealed with the tenant's key under
 the source's purpose, as the sync opens it, and a new one replaces it; every box that is not for this worker, this
-source or this auth type is refused in words that name no value."""
+source or this auth type is refused in words that name no value. And ``acquire.make_key_pair`` (P5-T1f, ADR-0174): the
+pair made here, its private half sealed the same way, its public half on the source."""
 
 from __future__ import annotations
 
+import base64
 import json
 import uuid
 from collections.abc import AsyncIterator
@@ -12,13 +14,21 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.serialization import (
+    Encoding,
+    PublicFormat,
+    load_pem_private_key,
+    load_ssh_private_key,
+    load_ssh_public_key,
+)
 from pydantic import SecretStr
 from sqlalchemy import select, update
 from temporalio.exceptions import ApplicationError
 
 from acquire_worker.connectors import ConnectorRegistry
 from acquire_worker.contracts import SYNC_REFUSED
-from acquire_worker.credentials import CredentialActivities, transit_key
+from acquire_worker.credentials import CredentialActivities, key_pair, transit_key
 from acquire_worker.testing import SHOP_KEY, Shop
 from acquire_worker.worker import record_versions
 from control_api.db import Database
@@ -27,8 +37,16 @@ from control_api.models import Credential, Org, Source, TenantKey
 from control_api.state import WorkflowUnavailableError
 from control_api.testing import TRANSIT_PUBLIC
 from dcs_connector_postgres import Postgres
+from dcs_connector_snowflake import Snowflake
 from dcs_contracts.connector_spec import CREDENTIAL_HOSTS
-from dcs_contracts.workflows import STORE_CREDENTIAL_WORKFLOW, StoreCredentialInput, StoreCredentialResult
+from dcs_contracts.workflows import (
+    MAKE_KEY_PAIR_WORKFLOW,
+    STORE_CREDENTIAL_WORKFLOW,
+    MakeKeyPairInput,
+    MakeKeyPairResult,
+    StoreCredentialInput,
+    StoreCredentialResult,
+)
 from dcs_vault import Sealed, Vault, build_aad
 from dcs_vault import TenantKey as VaultTenantKey
 from dcs_vault.transit import load_public, new_key_pair, seal_to
@@ -54,7 +72,7 @@ async def worker(control: Any, cluster: Any) -> AsyncIterator[CredentialActiviti
     url = cluster.control("dcs_control_acquire")
     settings = control.settings.model_copy(update={"control_db_url": SecretStr(url)})
     db = Database(url, pool_size=2)
-    registry = ConnectorRegistry({"shop": Shop}, {"postgres": Postgres})
+    registry = ConnectorRegistry({"shop": Shop}, {"postgres": Postgres, "snowflake": Snowflake})
     await record_versions(
         db, registry
     )  # what the worker does when it starts: control-api reads the spec there
@@ -68,9 +86,17 @@ async def worker(control: Any, cluster: Any) -> AsyncIterator[CredentialActiviti
         except ApplicationError as exc:
             raise WorkflowUnavailableError(STORE_CREDENTIAL_WORKFLOW) from exc
 
-    control.state.workflows.handlers[STORE_CREDENTIAL_WORKFLOW] = run
+    async def make(inp: MakeKeyPairInput) -> MakeKeyPairResult:
+        try:
+            return await acts.make_key_pair(inp)
+        except ApplicationError as exc:
+            raise WorkflowUnavailableError(MAKE_KEY_PAIR_WORKFLOW) from exc
+
+    handlers = control.state.workflows.handlers
+    handlers |= {STORE_CREDENTIAL_WORKFLOW: run, MAKE_KEY_PAIR_WORKFLOW: make}
     yield acts
-    control.state.workflows.handlers.pop(STORE_CREDENTIAL_WORKFLOW, None)
+    for name in (STORE_CREDENTIAL_WORKFLOW, MAKE_KEY_PAIR_WORKFLOW):
+        handlers.pop(name, None)
     await db.dispose()
 
 
@@ -206,6 +232,86 @@ async def test_a_webhook_secret_box_holds_its_one_field_only(
     await refused(worker, secret_box({"secret": "short"}), "do not fit")
     stored = await worker.store_credential(secret_box({"secret": "w" * 40}))
     assert stored.stored and stored.fields == 1
+
+
+# --------------------------------------------------------------------------------- a key pair made here (ADR-0174)
+def warehouse(**over: Any) -> dict[str, Any]:
+    return {
+        "channel": "database",
+        "connector": "snowflake",
+        "name": f"Warehouse {uuid.uuid4().hex[:6]}",
+        "auth_type": "generated_key_pair",
+        "settings": {"account": "acme-shop01", "database": "ANALYTICS", "user": "DCS_READER"},
+    } | over
+
+
+def public_half(private: str) -> str:
+    key = load_pem_private_key(private.encode(), None)
+    assert isinstance(key, rsa.RSAPrivateKey) and key.key_size == 2048
+    spki = key.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)
+    return base64.b64encode(spki).decode()
+
+
+async def test_a_source_s_key_is_made_here_and_only_its_public_half_is_shown(
+    control: Any, org: dict[str, Any], worker: CredentialActivities, caplog: pytest.LogCaptureFixture
+) -> None:
+    r = await control.client.post("/v1/sources", json=warehouse(), headers=org["headers"])
+    assert r.status_code == 201, r.text
+    src, shown = r.json()["id"], r.json()["database"]
+    fields, cred = await opened(control, org, src)
+    assert (
+        set(fields) == {"private_key"} and cred.rotated_at is None
+    )  # Snowflake is at its own address: no host
+    assert shown["public_key"] == public_half(fields["private_key"]) and shown["credential"] is True
+    assert cred.aad == build_aad(org["tenant"], "source_auth", src)
+    assert "PRIVATE KEY" not in r.text and fields["private_key"].splitlines()[3] not in caplog.text
+
+    again = await control.client.post(f"/v1/sources/{src}/key-pair", headers=org["headers"])
+    assert again.status_code == 200, again.text
+    newer, replaced = await opened(control, org, src)
+    assert newer != fields and replaced.id == cred.id and replaced.rotated_at is not None
+    assert again.json()["database"]["public_key"] == public_half(newer["private_key"]) != shown["public_key"]
+    assert "PRIVATE KEY" not in again.text
+
+    # a pair the worker made whose answer never came back: DCS no longer says the old public half is the one
+    await worker.make_key_pair(MakeKeyPairInput(org["id"], org["tenant"], src))
+    r = await control.client.get(f"/v1/sources/{src}", headers=org["headers"])
+    assert r.json()["database"]["public_key"] is None and r.json()["database"]["credential"] is True
+
+
+async def test_a_key_pair_is_made_only_for_a_source_that_signs_in_with_one(
+    control: Any, org: dict[str, Any], worker: CredentialActivities, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def no_pair(source_id: str, match: str, of: dict[str, Any] = org) -> None:
+        with pytest.raises(ApplicationError, match=match) as err:
+            await worker.make_key_pair(MakeKeyPairInput(of["id"], of["tenant"], source_id))
+        assert err.value.type == SYNC_REFUSED and err.value.non_retryable
+
+    shop = await connected(control, org)
+    await no_pair(shop, "a key pair of its own")
+    assert (await opened(control, org, shop))[0] == {"api_key": SHOP_KEY}
+    src = (await control.client.post("/v1/sources", json=warehouse(), headers=org["headers"])).json()["id"]
+    before = await opened(control, org, src)
+    await refused(worker, box_for(org, src, {"private_key": "secret-value"}), "do not fit the auth type")
+    _, other = await control.signup("Other Key Co", "IN")
+    await no_pair(src, "not this organisation's", {"id": other["id"], "tenant": other["tenant_id"]})
+    await no_pair(src, "do not match", org | {"tenant": other["tenant_id"]})
+    await set_source(control, src, config={"auth_type": "basic", "settings": {}})
+    await no_pair(src, "a key pair of its own")
+    await set_source(control, src, status="deleted")
+    await no_pair(src, "this worker syncs")
+    monkeypatch.setattr(worker, "connectors", ConnectorRegistry({}))
+    await no_pair(shop, "connector is not shipped")
+    assert (await opened(control, org, src))[0] == before[0]
+
+
+def test_the_public_half_is_in_the_form_its_server_takes() -> None:
+    private, public = key_pair("rsa_2048")
+    assert public == public_half(private) and "\n" not in public
+    private, public = key_pair("ed25519")  # an SSH server's, one line of its authorized_keys
+    key = load_ssh_private_key(private.encode(), None)
+    assert public.startswith("ssh-ed25519 ") and "\n" not in public
+    assert load_ssh_public_key(public.encode()) == key.public_key()
 
 
 # ------------------------------------------------------------------------------------------------ refusals

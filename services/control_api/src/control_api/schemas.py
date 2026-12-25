@@ -1101,6 +1101,11 @@ class DatabaseSourceOut(BaseModel):
     credential_updated_at: datetime | None = Field(
         description="When the credential was stored or last replaced"
     )
+    public_key: str | None = Field(
+        default=None,
+        description="generated_key_pair: the public half of the key DCS signs in with, in one line, for the owner's "
+        "server (ADR-0174); null while DCS cannot say which key it holds: make a new one",
+    )
 
 
 class TallyCompanyRef(BaseModel):
@@ -1470,8 +1475,13 @@ class ConnectorAuthFieldOut(BaseModel):
 
 
 class ConnectorAuthOut(BaseModel):
-    type: str = Field(description="api_key | api_key_pair | basic | bearer_token | oauth2")
-    fields: list[ConnectorAuthFieldOut] = Field(default_factory=list, description="Empty for oauth2")
+    type: str = Field(
+        description="api_key | api_key_pair | basic | bearer_token | oauth2 | generated_key_pair (DCS makes the "
+        "source's key and shows its public half)"
+    )
+    fields: list[ConnectorAuthFieldOut] = Field(
+        default_factory=list, description="Empty for oauth2 and generated_key_pair"
+    )
     help: str | None = None
     provider: str | None = Field(default=None, description="oauth2: the OAuth provider")
     awaiting_approval: bool | None = Field(

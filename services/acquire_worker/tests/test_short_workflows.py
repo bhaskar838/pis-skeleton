@@ -20,6 +20,7 @@ from acquire_worker.contracts import (
     BROWSE_DRIVE_ACTIVITY,
     CHECK_SOURCE_ACTIVITY,
     DISCOVER_SOURCE_ACTIVITY,
+    MAKE_KEY_PAIR_ACTIVITY,
     SERVER_CERTIFICATE_ACTIVITY,
     STORE_CREDENTIAL_ACTIVITY,
     SYNC_REFUSED,
@@ -31,6 +32,7 @@ from dcs_contracts.workflows import (
     CHECK_SOURCE_WORKFLOW,
     DISCOVER_SOURCE_WORKFLOW,
     LIST_COMPANIES_WORKFLOW,
+    MAKE_KEY_PAIR_WORKFLOW,
     SERVER_CERTIFICATE_WORKFLOW,
     STORE_CREDENTIAL_WORKFLOW,
     BrowseDriveInput,
@@ -41,6 +43,8 @@ from dcs_contracts.workflows import (
     DiscoverSourceResult,
     ListCompaniesInput,
     ListCompaniesResult,
+    MakeKeyPairInput,
+    MakeKeyPairResult,
     ServerCertificateInput,
     ServerCertificateResult,
     StoreCredentialInput,
@@ -94,6 +98,23 @@ async def test_a_refused_credential_fails_at_once(env: WorkflowEnvironment) -> N
     with pytest.raises(WorkflowFailureError):
         await run(env, STORE_CREDENTIAL_WORKFLOW, STORE, StoreCredentialResult, [store])
     assert attempts == [1]
+
+
+async def test_a_key_pair_is_the_last_attempt_s(env: WorkflowEnvironment) -> None:
+    """ADR-0174: an attempt after one that broke makes another pair, which replaced the first one's private half."""
+    asked = MakeKeyPairInput(str(uuid.uuid4()), "t_abcdefghij", str(uuid.uuid4()))
+    attempts: list[int] = []
+
+    @activity.defn(name=MAKE_KEY_PAIR_ACTIVITY)
+    async def make(inp: MakeKeyPairInput) -> MakeKeyPairResult:
+        assert inp == asked
+        attempts.append(activity.info().attempt)
+        if len(attempts) == 1:
+            raise RuntimeError("the vault was unreachable")
+        return MakeKeyPairResult(f"PUBLIC{len(attempts)}", "2026-12-25T04:00:00+00:00", True)
+
+    out = await run(env, MAKE_KEY_PAIR_WORKFLOW, asked, MakeKeyPairResult, [make])
+    assert out == MakeKeyPairResult("PUBLIC2", "2026-12-25T04:00:00+00:00", True) and attempts == [1, 2]
 
 
 CHECK = CheckSourceInput(str(uuid.uuid4()), "t_abcdefghij", str(uuid.uuid4()))

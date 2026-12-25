@@ -383,7 +383,17 @@ def database_view(source: Source, held: dict[uuid.UUID, datetime]) -> DatabaseSo
         tls=tls_view(config),
         credential=source.id in held,
         credential_updated_at=held.get(source.id),
+        public_key=public_key_of(config, held.get(source.id)),
     )
+
+
+def public_key_of(config: Mapping[str, Any], held_at: datetime | None) -> str | None:
+    """The public half of the pair DCS holds for the source (ADR-0174). One kept for another pair is not shown: its
+    owner would give their server a key DCS cannot sign with."""
+    pair = config.get("key_pair")
+    if pair is None or held_at is None or datetime.fromisoformat(pair["stored_at"]) != held_at:
+        return None
+    return str(pair["public_key"])
 
 
 def bridge_view(

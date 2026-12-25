@@ -252,6 +252,7 @@ def test_a_database_sources_view_holds_no_credential() -> None:
         "tls": {"mode": "public", "check_name": True, "certificates": []},
         "credential": True,
         "credential_updated_at": at,
+        "public_key": None,
     }
     assert choices_of(None) == []
     assert database_view(source, {}).credential is False

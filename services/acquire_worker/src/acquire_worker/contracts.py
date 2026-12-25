@@ -17,6 +17,7 @@ COMMIT_ACTIVITY = "acquire.commit"
 COMMIT_FILES_ACTIVITY = "acquire.commit_files"  # a drive's fetched versions (ADR-0147)
 FINISH_ACTIVITY = "acquire.finish"
 STORE_CREDENTIAL_ACTIVITY = "acquire.store_credential"
+MAKE_KEY_PAIR_ACTIVITY = "acquire.make_key_pair"  # a source's own, its private half kept here (ADR-0174)
 CHECK_SOURCE_ACTIVITY = "acquire.check_source"
 DISCOVER_SOURCE_ACTIVITY = "acquire.discover_source"  # what a database holds (ADR-0154)
 SERVER_CERTIFICATE_ACTIVITY = "acquire.server_certificate"  # what its server shows (ADR-0166)

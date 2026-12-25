@@ -1,0 +1,71 @@
+{
+  "connector_spec_version": "2.0",
+  "connector": "snowflake",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "generated_key_pair",
+      "algorithm": "rsa_2048",
+      "help": "DCS makes a key pair for this source and keeps its private half sealed. The statements give Snowflake the public half: there is no password, and the user they make can sign in only with this key."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "account": {
+        "type": "string",
+        "title": "Account identifier",
+        "description": "As Snowflake shows it under your name, Account, View account details: ACME-ANALYTICS. The account's address (acme-analytics.snowflakecomputing.com) does as well.",
+        "pattern": "^(https://)?[A-Za-z0-9][A-Za-z0-9_.-]{0,200}/?$",
+        "maxLength": 220
+      },
+      "database": {
+        "type": "string",
+        "title": "Database",
+        "description": "The database to read. DCS reads one per source.",
+        "maxLength": 255
+      },
+      "user": {
+        "type": "string",
+        "title": "User",
+        "description": "The user the statements make for DCS, which may only read.",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_$]{0,99}$",
+        "maxLength": 100,
+        "default": "DCS_READER"
+      },
+      "warehouse": {
+        "type": "string",
+        "title": "Warehouse",
+        "description": "Only where DCS should not use the one the statements make, the smallest there is, which stops a minute after DCS is done. What it costs to run is yours to pay.",
+        "maxLength": 255
+      }
+    },
+    "required": [
+      "account",
+      "database",
+      "user"
+    ],
+    "additionalProperties": false
+  },
+  "streams": [],
+  "rate_limit": {
+    "strategy": "fixed",
+    "default_rps": 10
+  },
+  "database": {
+    "engine": "snowflake",
+    "namespace": "schema",
+    "default_namespaces": [
+      "PUBLIC"
+    ],
+    "transport": "https",
+    "networks": [
+      "direct"
+    ],
+    "snippet": {
+      "language": "sql",
+      "text": "USE ROLE ACCOUNTADMIN;\nCREATE ROLE IF NOT EXISTS {{user}};\nCREATE WAREHOUSE IF NOT EXISTS {{user}} WAREHOUSE_SIZE = XSMALL AUTO_SUSPEND = 60 AUTO_RESUME = TRUE INITIALLY_SUSPENDED = TRUE;\nGRANT USAGE ON WAREHOUSE {{user}} TO ROLE {{user}};\nGRANT USAGE ON DATABASE {{database}} TO ROLE {{user}};\nGRANT USAGE ON ALL SCHEMAS IN DATABASE {{database}} TO ROLE {{user}};\nGRANT USAGE ON FUTURE SCHEMAS IN DATABASE {{database}} TO ROLE {{user}};\nGRANT SELECT ON ALL TABLES IN DATABASE {{database}} TO ROLE {{user}};\nGRANT SELECT ON FUTURE TABLES IN DATABASE {{database}} TO ROLE {{user}};\nGRANT SELECT ON ALL VIEWS IN DATABASE {{database}} TO ROLE {{user}};\nGRANT SELECT ON FUTURE VIEWS IN DATABASE {{database}} TO ROLE {{user}};\nCREATE USER IF NOT EXISTS {{user}} TYPE = SERVICE DEFAULT_ROLE = {{user}} DEFAULT_WAREHOUSE = {{user}};\nGRANT ROLE {{user}} TO USER {{user}};\nALTER USER {{user}} SET RSA_PUBLIC_KEY = '{{public_key}}';",
+      "help": "Run them in a worksheet as an account administrator, all together. DCS may then read every table and view of the database; to let it read some alone, leave the four GRANT SELECT lines out and grant SELECT on those tables to the same role."
+    }
+  }
+}

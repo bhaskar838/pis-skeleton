@@ -6,8 +6,8 @@ database (a warehouse: the session its requests go through, ADR-0173), one table
 which moves that cursor on some rows as the database's owner. The cases:
 
 * ``spec``: the spec keeps to Connector Spec v2 and has a database block.
-* ``check``: the check passes; a wrong secret (or access token) fails it with ``unauthorized`` or ``forbidden``, and a
-  closed port with ``unreachable`` or ``timed_out``, each a reason code, never an exception.
+* ``check``: the check passes; a wrong secret (access token, private key) fails it with ``unauthorized`` or
+  ``forbidden``, and a closed port with ``unreachable`` or ``timed_out``, each a reason code, never an exception.
 * ``discover``: the same tables, keys and cursor candidates twice; every name a valid stream name; the fixture's table
   found with a key and its cursor among the candidates.
 * ``values``: every table discovery found reads, and every value is text, a whole number, a boolean or null (in the
@@ -36,6 +36,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import requests
+from joserfc.jwk import RSAKey
 from requests.adapters import BaseAdapter
 from sqlalchemy import Column, Connection, Integer, MetaData, Table, delete, false, insert, select, update
 from sqlalchemy.schema import CreateTable
@@ -179,9 +180,14 @@ class _Suite:
         secrets = [f["name"] for a in auths if a["type"] in KEY_AUTH for f in a["fields"] if f["secret"]]  # type: ignore[typeddict-item]
         if cfg.auth_type == "oauth2":
             secrets = ["access_token"]
-        for name in sorted(set(secrets) & set(cfg.credentials)):
-            wrong = replace(cfg, credentials={**cfg.credentials, name: cfg.credentials[name] + "-wrong"})
-            self.refused("check", wrong, ("unauthorized", "forbidden"), f"a wrong {name}")
+        wrong = {
+            name: cfg.credentials[name] + "-wrong" for name in sorted(set(secrets) & set(cfg.credentials))
+        }
+        if cfg.auth_type == "generated_key_pair":  # a key, but not the one whose public half was handed over
+            wrong = {"private_key": RSAKey.generate_key(2048).as_pem(private=True).decode()}
+        for name, value in wrong.items():
+            with_it = replace(cfg, credentials={**cfg.credentials, name: value})
+            self.refused("check", with_it, ("unauthorized", "forbidden"), f"a wrong {name}")
         self.refused("check", cfg, ("unreachable", "timed_out"), "a closed port", reach=self.nowhere())
 
     def refused(
