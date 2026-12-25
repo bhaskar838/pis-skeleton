@@ -154,7 +154,8 @@ class Server:
 
     @contextmanager
     def reach(self, cfg: ResolvedConfig) -> Iterator[Target]:
-        yield Target(self.host, self.host, self.port, Tls("none"))  # as in a tunnel
+        # as in a tunnel; and one address, as the worker gives: of a name with two the driver tries the second as well
+        yield Target(self.host, socket.gethostbyname(self.host), self.port, Tls("none"))
 
 
 @dataclass(frozen=True)

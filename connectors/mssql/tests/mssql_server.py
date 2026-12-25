@@ -74,16 +74,30 @@ IN_THE_SHOP = [
          geometry::Point(1, 2, 0), '{"a":1,"b":null}')""",
     "INSERT INTO awkward (id) VALUES (2)",
     """CREATE TABLE variants (id int NOT NULL PRIMARY KEY, v sql_variant)""",
-    """INSERT INTO variants VALUES (1, CAST('2026-03-02T09:30:00.123' AS datetime)), (2, 0x00FF), (3, N'नम'),
-         (4, CAST(0.1 AS float)), (5, CAST('2026-03-02' AS date)), (6, CAST(1234.56 AS money)), (7, 42),
-         (8, CAST('2026-03-02T09:30:00.25+05:30' AS datetimeoffset(7)))""",
+    # one at a time: the values of one list are all made one type first
+    *(
+        f"INSERT INTO variants VALUES ({number}, {value})"
+        for number, value in enumerate(
+            (
+                "CAST('2026-03-02T09:30:00.123' AS datetime)",
+                "0x00FF",
+                "N'नम'",
+                "CAST(0.1 AS float)",
+                "CAST('2026-03-02' AS date)",
+                "CAST(1234.56 AS money)",
+                "42",
+                "CAST('2026-03-02T09:30:00.25+05:30' AS datetimeoffset(7))",
+            ),
+            start=1,
+        )
+    ),
     "CREATE TABLE [Order Lines] ([Line No] int NOT NULL PRIMARY KEY, [discount %] int, [we'ird?] varchar(9), "
     "[select] int, [brac]]ket] int)",
     "INSERT INTO [Order Lines] VALUES (1, 10, 'a', 1, 1), (2, 20, 'b', 2, 2), (3, 30, 'c', 3, 3)",
-    """CREATE TABLE stages (at datetime2(7) NOT NULL, old datetime NOT NULL, off datetimeoffset(7) NOT NULL,
+    """CREATE TABLE stages (at datetime2(7) NOT NULL, old datetime NOT NULL, [off] datetimeoffset(7) NOT NULL,
          clock time(7) NOT NULL, code char(3) NOT NULL, word nvarchar(9) NOT NULL, tag varbinary(4) NOT NULL,
          share_ float NOT NULL, guid uniqueidentifier NOT NULL, flag bit NOT NULL,
-         CONSTRAINT stages_key PRIMARY KEY (at, old, off, clock, code, word, tag, share_, guid, flag))""",
+         CONSTRAINT stages_key PRIMARY KEY (at, old, [off], clock, code, word, tag, share_, guid, flag))""",
     """INSERT INTO stages SELECT * FROM
          (VALUES ('2026-03-02T09:30:00.1234567'), ('2026-03-02T09:30:00.1234568')) AS a (v) CROSS JOIN
          (VALUES ('2026-03-02T09:30:00.123'), ('2026-03-02T09:30:00.127')) AS b (v) CROSS JOIN
