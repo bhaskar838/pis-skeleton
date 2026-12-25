@@ -37,6 +37,7 @@ from dcs_connector_sdk.sql.discovery import (
     discover,
     identifies,
     python_type,
+    view_names,
 )
 from dcs_connector_sdk.sql.naming import clashing, stream_name
 from dcs_connector_sdk.sql.reading import STREAM_ROWS, Chunk, Cursor, Limits, PageSize, Position, bound
@@ -183,10 +184,7 @@ class DatabaseConnector(TableConnector):
         found: dict[str, tuple[str | None, str]] = {}
         names: list[str] = []
         for namespace in self.namespaces(conn, cfg):
-            for table in [
-                *inspector.get_table_names(schema=namespace),
-                *inspector.get_view_names(schema=namespace),
-            ]:
+            for table in [*inspector.get_table_names(schema=namespace), *view_names(inspector, namespace)]:
                 name = stream_name(namespace, table, defaults)
                 names.append(name)
                 found[name] = (namespace, table)

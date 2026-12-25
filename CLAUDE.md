@@ -668,6 +668,11 @@ Commit format: conventional commits.
   release in `<data_dir>/update/`, checks signature and hash before every start, goes back when a release does not connect;
   its words with the agent never change), `Updater` (in the agent: follows the relay's offer, downloads, waits for the
   update hours), `trust.go` (`Keys`, set by the build); `start.go` alone may start a program (`forbidigo`).
+  `internal/database` (ADR-0177): a database in the office (PostgreSQL; an `engine` each for the others to come), in one
+  read-only transaction and pages held in memory; its statements (`statements.go`) are the connectors' own, which
+  `contracts/examples/bridge/read_plans.json` holds both to (`test_sql_read_plans.py` writes it with `DCS_UPDATE_GOLDEN=1`),
+  and `tests/bridge/test_databases.py` compares every value with the Postgres connector's on a real server. `internal/lan`:
+  addresses of the office only, checked when connecting; Tally's reader uses it too.
   `internal/folder` (ADR-0168): a folder's new and changed files, for both kinds of folder: each once it holds still, the
   oldest first; `ledger.go` remembers what was sent and by which job, and counts only a job DCS says it kept; no file name in
   a log; `share_windows.go` signs in to a share.

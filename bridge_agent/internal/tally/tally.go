@@ -12,8 +12,6 @@ import (
 	"io"
 	"log/slog"
 	"net"
-	"net/netip"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +19,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"dcs-pis.app/bridge/agent/internal/lan"
 	"dcs-pis.app/bridge/agent/internal/settings"
 	"dcs-pis.app/bridge/agent/internal/work"
 	bridgev1 "dcs-pis.app/bridge/protocol/bridge/v1"
@@ -90,8 +89,6 @@ func (*Tally) Form() work.Form {
 	}
 }
 
-var hostName = regexp.MustCompile(`^[A-Za-z0-9_]([A-Za-z0-9._-]{0,251}[A-Za-z0-9_])?$`)
-
 // Offer is Adapter's.
 func (*Tally) Offer(values map[string]string) (settings.Resource, error) {
 	computer, port := strings.TrimSpace(values["computer"]), strings.TrimSpace(values["port"])
@@ -101,11 +98,10 @@ func (*Tally) Offer(values map[string]string) (settings.Resource, error) {
 	if port == "" {
 		port = usualPort
 	}
-	if ip, err := netip.ParseAddr(computer); err == nil {
-		if !near(ip) {
-			return settings.Resource{}, settings.Wrong("DCS Bridge reads Tally on this computer or in the office's own network only.")
-		}
-	} else if !hostName.MatchString(computer) {
+	switch err := lan.Check(computer); {
+	case errors.Is(err, lan.ErrFar):
+		return settings.Resource{}, settings.Wrong("DCS Bridge reads Tally on this computer or in the office's own network only.")
+	case err != nil:
 		return settings.Resource{}, settings.Wrong("Give the name or the IP address of the computer that runs Tally, such as localhost.")
 	}
 	number, err := strconv.ParseUint(port, 10, 16)

@@ -66,10 +66,17 @@ const FOLDERS = {
     "cannot be opened. On Windows, give “NT SERVICE\\DCSBridge” the right to read it (the folder's Properties, Security); on Linux the user “dcs-bridge”. A shared folder may need a sign-in: remove it here and add it again with one.",
 };
 
-const isFolder = (adapter) => adapter === "ADAPTER_FILES" || adapter === "ADAPTER_REPORT_SPOOL";
+// And for a database.
+const DATABASES = {
+  RESOURCE_STATE_UNREACHABLE:
+    "does not answer. Is its computer on, does the database accept connections from this one, and are the port and the database's name right?",
+  RESOURCE_STATE_UNAUTHORIZED: "refuses the user or the password. Remove it here and add it again with the right ones.",
+};
+
+const OWN_WORDS = { ADAPTER_FILES: FOLDERS, ADAPTER_REPORT_SPOOL: FOLDERS, ADAPTER_SQL: DATABASES };
 
 function standing(one) {
-  return (isFolder(one.adapter) && FOLDERS[one.state]) || RESOURCES[one.state] || "";
+  return (OWN_WORDS[one.adapter] || {})[one.state] || RESOURCES[one.state] || "";
 }
 
 function words(error) {

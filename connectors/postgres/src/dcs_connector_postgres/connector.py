@@ -33,11 +33,11 @@ from typing import Any
 
 import certifi
 import psycopg
-from psycopg.types.datetime import DateLoader, TimestampLoader, TimestamptzLoader
+from psycopg.types.datetime import DateLoader, TimeLoader, TimestampLoader, TimestamptzLoader, TimetzLoader
 from psycopg.types.json import set_json_loads
 from psycopg.types.string import TextLoader
 from sqlalchemy import Column, Connection, text
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, DOMAIN
 from sqlalchemy.dialects.postgresql.ranges import AbstractRange
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -113,6 +113,14 @@ class _Timestamptz(_KeepsEdges, TimestamptzLoader):
     pass
 
 
+class _Time(_KeepsEdges, TimeLoader):  # 24:00, the end of a day
+    pass
+
+
+class _Timetz(_KeepsEdges, TimetzLoader):
+    pass
+
+
 def _json(data: bytes | str) -> Any:  # psycopg hands over bytes, never a view
     return json.loads(data, parse_float=Decimal)
 
@@ -161,6 +169,8 @@ class Postgres(DatabaseConnector):
         adapters.register_loader("date", _Date)
         adapters.register_loader("timestamp", _Timestamp)
         adapters.register_loader("timestamptz", _Timestamptz)
+        adapters.register_loader("time", _Time)
+        adapters.register_loader("timetz", _Timetz)
         for name in AS_TEXT:
             adapters.register_loader(name, TextLoader)
         set_json_loads(_json, conn)
@@ -195,9 +205,11 @@ class Postgres(DatabaseConnector):
         return Hints(hidden=frozenset(str(p) for p in partitions))  # read through their parent
 
     def untouched(self, column: Column[Any]) -> bool:
-        """Ranges, alone or in an array: kept as the server's text, which SQLAlchemy would read as its ``Range``."""
-        kind = column.type.item_type if isinstance(column.type, ARRAY) else column.type
-        return isinstance(kind, AbstractRange)
+        """Kept as the server's text: ranges, alone or in an array, which SQLAlchemy would read as its ``Range``; and
+        an array of a domain, which psycopg does not know for an array: SQLAlchemy would make a list of its letters."""
+        if isinstance(column.type, ARRAY):
+            return isinstance(column.type.item_type, AbstractRange | DOMAIN)
+        return isinstance(column.type, AbstractRange)
 
     def reason_for(self, exc: SQLAlchemyError) -> CheckReason:
         orig = getattr(exc, "orig", None)

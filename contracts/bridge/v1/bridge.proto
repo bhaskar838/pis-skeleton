@@ -788,6 +788,7 @@ message FoundTable {
   TableRef table = 1 [(buf.validate.field).required = true];
   bool is_view = 2;
   repeated FoundColumn columns = 3;
+  // What tells its rows apart: the primary key, else a unique key none of whose columns can be empty.
   repeated string primary_key = 4 [(buf.validate.field).repeated.max_items = 32];
   repeated FoundForeignKey foreign_keys = 5;
   optional uint64 estimated_rows = 6;
@@ -802,6 +803,8 @@ message FoundColumn {
   bool nullable = 3;
   // How values in it are put in order, when changes can be read by it.
   CursorKind cursor = 4 [(buf.validate.field).enum.defined_only = true];
+  // The first column of an index: reading by it costs the database little.
+  bool indexed = 5;
 }
 
 enum CursorKind {

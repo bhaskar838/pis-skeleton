@@ -15,6 +15,7 @@ import (
 
 	"dcs-pis.app/bridge/agent/internal/agent"
 	"dcs-pis.app/bridge/agent/internal/config"
+	"dcs-pis.app/bridge/agent/internal/database"
 	"dcs-pis.app/bridge/agent/internal/folder"
 	"dcs-pis.app/bridge/agent/internal/link"
 	"dcs-pis.app/bridge/agent/internal/logfile"
@@ -47,7 +48,7 @@ const (
 
 // adapters are the kinds of software this agent reads. own are its folders.
 func adapters(files *vault.Vault, own []string, log *slog.Logger) []work.Adapter {
-	return []work.Adapter{tally.New(log), folder.Files(files, own, log), folder.Reports(files, own, log)}
+	return []work.Adapter{tally.New(log), database.New(), folder.Files(files, own, log), folder.Reports(files, own, log)}
 }
 
 // keep keeps an agent running, until ctx ends: this program again, or a release that has taken its place (package update).

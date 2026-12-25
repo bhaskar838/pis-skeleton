@@ -10,11 +10,10 @@ import (
 	"mime"
 	"net"
 	"net/http"
-	"net/netip"
-	"syscall"
 	"time"
 	"unicode/utf16"
 
+	"dcs-pis.app/bridge/agent/internal/lan"
 	bridgev1 "dcs-pis.app/bridge/protocol/bridge/v1"
 )
 
@@ -27,28 +26,8 @@ const (
 // client speaks HTTP/1.1 with Tally: one connection a question, straight there, and nowhere else.
 type client struct{ http *http.Client }
 
-var errFar = errors.New("not on this computer nor in the office's own network")
-
-// carrier is 100.64.0.0/10, which office VPNs use.
-var carrier = netip.MustParsePrefix("100.64.0.0/10")
-
-// near says whether ip is this machine or in the office's own network. What Tally says is not encrypted.
-func near(ip netip.Addr) bool {
-	ip = ip.Unmap()
-	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || carrier.Contains(ip)
-}
-
 func newClient(silence time.Duration) *client {
-	dialer := &net.Dialer{Timeout: dialling, Control: func(_, address string, _ syscall.RawConn) error {
-		at, err := netip.ParseAddrPort(address) // what the name was found to be
-		if err != nil {
-			return err
-		}
-		if !near(at.Addr()) {
-			return errFar
-		}
-		return nil
-	}}
+	dialer := lan.Dialer(dialling) // what Tally says is not encrypted
 	return &client{&http.Client{
 		Transport: &http.Transport{
 			DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {

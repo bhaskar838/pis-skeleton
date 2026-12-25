@@ -39,6 +39,7 @@ NOW = datetime(2026, 12, 24, 12, 0, tzinfo=UTC)
 
 SHOP = """
 CREATE TYPE mood AS ENUM ('sad', 'ok', 'happy');
+CREATE DOMAIN rupees AS numeric(14, 2);
 CREATE TABLE public.orders (
   id bigint PRIMARY KEY,
   amount numeric(14, 2) NOT NULL,
@@ -54,7 +55,8 @@ CREATE TABLE public.awkward (
   at_tz timestamptz, clock time, clock_tz timetz, span interval, uid uuid, address inet, network cidr, mac macaddr,
   raw bytea, doc jsonb, doc_json json, tags text[], numbers numeric[], ids int4range, stay tstzrange, many int4range[],
   spans int4multirange, waits interval[], feeling mood,
-  bits bit varying(8), spot point, words tsvector, page xml, flag boolean
+  bits bit varying(8), spot point, words tsvector, page xml, flag boolean, closes time, closes_tz timetz,
+  price rupees, prices rupees[]
 );
 INSERT INTO public.awkward VALUES (
   1, 123456789012345678901234567890.123456789, 'NaN', 'Infinity', 1234.56, 'infinity', '0044-03-15 00:00:00 BC',
@@ -63,7 +65,7 @@ INSERT INTO public.awkward VALUES (
   '{"amount": 1999.90, "n": [1, 2.5]}', '{"x":1}', ARRAY['a', 'b,c'], ARRAY[1.10, 2.0], '[1,5)',
   '[2026-01-01 00:00:00+00, 2026-02-01 00:00:00+00)', '{"[1,5)","[7,9)"}', '{[1,3),[5,8)}',
   ARRAY[interval '1 month'], 'happy', B'101', '(1,2)', 'a b'::tsvector,
-  '<a>1</a>', true
+  '<a>1</a>', true, '24:00', '24:00+05:30', 99.5, ARRAY[1.5, 2]::rupees[]
 );
 INSERT INTO public.awkward (id) VALUES (2);
 CREATE SCHEMA "Sales";
@@ -81,6 +83,7 @@ CREATE UNIQUE INDEX one_active ON public.members (email) WHERE active;
 CREATE UNIQUE INDEX per_note ON public.members (email, lower(note));
 INSERT INTO public.members VALUES ('a@x', '1', true), ('a@x', '2', false), ('a@x', '3', false);
 CREATE VIEW public.big_orders AS SELECT id, amount FROM public.orders WHERE amount > 200;
+CREATE MATERIALIZED VIEW public.totals AS SELECT count(*) AS orders, sum(amount) AS amount FROM public.orders;
 ANALYZE;
 """
 TRAPS = """
@@ -209,7 +212,7 @@ def test_discovery_reads_the_catalog(shop: Shop) -> None:
     assert found["orders"].estimated_rows == 25
     assert found["orders"].cursor_candidates == ("updated_at",)
     assert found["events"].primary_key == ("id", "day")
-    assert found["big_orders"].kind == "view"
+    assert (found["big_orders"].kind, found["totals"].kind) == ("view", "view")
     assert found[lines].namespace == "Sales" and found[lines].table == "Order Lines"
 
 
@@ -219,6 +222,7 @@ def test_a_partitioned_table_and_a_quoted_name_read_whole(shop: Shop) -> None:
     lines = read(pg, shop.reader, stream_name("Sales", "Order Lines", ["public"]))
     assert sorted(r["Line Note"] for r in lines) == ["a", "b", "c"]
     assert len(read(pg, shop.reader, "log")) == 2  # no key: one streamed statement
+    assert read(pg, shop.reader, "totals") == [{"orders": 25, "amount": "3412.50"}]  # a materialised view
 
 
 def test_an_index_that_does_not_tell_every_row_apart_is_no_key(shop: Shop) -> None:
@@ -260,6 +264,10 @@ def test_awkward_values_keep_what_the_server_holds(shop: Shop) -> None:
         "words": "'a' 'b'",
         "page": "<a>1</a>",
         "flag": True,
+        "closes": "24:00:00",
+        "closes_tz": "24:00:00+05:30",
+        "price": "99.50",
+        "prices": "{1.50,2.00}",
     }
     assert {k: row[k] for k in expected} == expected
     assert "1,234.56" in row["cash"]

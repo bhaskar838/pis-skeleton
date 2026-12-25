@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -29,7 +30,7 @@ from sqlalchemy.engine.interfaces import (
     ReflectedPrimaryKeyConstraint,
     ReflectedUniqueConstraint,
 )
-from sqlalchemy.engine.reflection import ObjectKind
+from sqlalchemy.engine.reflection import Inspector, ObjectKind
 
 from dcs_connector_sdk.sql.naming import clashing, stream_name
 from dcs_connector_sdk.state import CursorKind
@@ -155,6 +156,16 @@ def _key(
     return min(usable, key=lambda u: (len(u), u)) if usable else ()
 
 
+def view_names(catalogue: Catalogue, namespace: str | None) -> list[str]:
+    """A namespace's views. A materialised one is a view too: SQLAlchemy names those apart, for the engines that have
+    them."""
+    names = list(catalogue.get_view_names(schema=namespace))
+    if isinstance(catalogue, Inspector):
+        with suppress(NotImplementedError):
+            names += catalogue.get_materialized_view_names(schema=namespace)
+    return names
+
+
 def discover(
     conn: Connection,
     *,
@@ -169,7 +180,7 @@ def discover(
     defaults = tuple(default_namespaces)
     found: list[StreamDescriptor] = []
     for namespace in namespaces:
-        views = set(inspector.get_view_names(schema=namespace))
+        views = set(view_names(inspector, namespace))
         columns = inspector.get_multi_columns(schema=namespace, kind=ObjectKind.ANY)
         primary = inspector.get_multi_pk_constraint(schema=namespace, kind=ObjectKind.ANY)
         uniques = inspector.get_multi_unique_constraints(schema=namespace)

@@ -1,0 +1,1135 @@
+{
+  "note": "How a table is read, one statement each, as dcs_connector_sdk.sql.statements writes it. Made by packages/py/dcs_connector_sdk/tests/test_sql_read_plans.py (DCS_UPDATE_GOLDEN=1); the Bridge Agent's tests check that it writes the same. ? is where a value is bound, in the order of `values`.",
+  "tables": [
+    {
+      "table": {
+        "namespace": "sales",
+        "name": "orders",
+        "columns": [
+          "region",
+          "id",
+          "updated_at",
+          "note"
+        ]
+      },
+      "reads": [
+        {
+          "read": {
+            "what": "page",
+            "order": [
+              "region",
+              "id"
+            ],
+            "limit": 1000
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT \"sales\".\"orders\".\"region\", \"sales\".\"orders\".\"id\", \"sales\".\"orders\".\"updated_at\", \"sales\".\"orders\".\"note\" FROM \"sales\".\"orders\" ORDER BY \"sales\".\"orders\".\"region\" ASC, \"sales\".\"orders\".\"id\" ASC LIMIT ?",
+              "values": [
+                1000
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT `sales`.`orders`.`region`, `sales`.`orders`.`id`, `sales`.`orders`.`updated_at`, `sales`.`orders`.`note` FROM `sales`.`orders` ORDER BY `sales`.`orders`.`region` ASC, `sales`.`orders`.`id` ASC LIMIT ?",
+              "values": [
+                1000
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT TOP 1000 [sales].[orders].[region], [sales].[orders].[id], [sales].[orders].[updated_at], [sales].[orders].[note] FROM [sales].[orders] ORDER BY [sales].[orders].[region] ASC, [sales].[orders].[id] ASC",
+              "values": []
+            },
+            "oracle": {
+              "statement": "SELECT \"sales\".\"orders\".\"region\", \"sales\".\"orders\".\"id\", \"sales\".\"orders\".\"updated_at\", \"sales\".\"orders\".\"note\" FROM \"sales\".\"orders\" ORDER BY \"sales\".\"orders\".\"region\" ASC, \"sales\".\"orders\".\"id\" ASC FETCH FIRST 1000 ROWS ONLY",
+              "values": []
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "page",
+            "order": [
+              "id"
+            ],
+            "position": [
+              41
+            ],
+            "limit": 500
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT \"sales\".\"orders\".\"region\", \"sales\".\"orders\".\"id\", \"sales\".\"orders\".\"updated_at\", \"sales\".\"orders\".\"note\" FROM \"sales\".\"orders\" WHERE \"sales\".\"orders\".\"id\" > ? ORDER BY \"sales\".\"orders\".\"id\" ASC LIMIT ?",
+              "values": [
+                41,
+                500
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT `sales`.`orders`.`region`, `sales`.`orders`.`id`, `sales`.`orders`.`updated_at`, `sales`.`orders`.`note` FROM `sales`.`orders` WHERE `sales`.`orders`.`id` > ? ORDER BY `sales`.`orders`.`id` ASC LIMIT ?",
+              "values": [
+                41,
+                500
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT TOP 500 [sales].[orders].[region], [sales].[orders].[id], [sales].[orders].[updated_at], [sales].[orders].[note] FROM [sales].[orders] WHERE [sales].[orders].[id] > ? ORDER BY [sales].[orders].[id] ASC",
+              "values": [
+                41
+              ]
+            },
+            "oracle": {
+              "statement": "SELECT \"sales\".\"orders\".\"region\", \"sales\".\"orders\".\"id\", \"sales\".\"orders\".\"updated_at\", \"sales\".\"orders\".\"note\" FROM \"sales\".\"orders\" WHERE \"sales\".\"orders\".\"id\" > ? ORDER BY \"sales\".\"orders\".\"id\" ASC FETCH FIRST 500 ROWS ONLY",
+              "values": [
+                41
+              ]
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "page",
+            "order": [
+              "region",
+              "id"
+            ],
+            "position": [
+              "eu",
+              41
+            ],
+            "limit": 50000
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT \"sales\".\"orders\".\"region\", \"sales\".\"orders\".\"id\", \"sales\".\"orders\".\"updated_at\", \"sales\".\"orders\".\"note\" FROM \"sales\".\"orders\" WHERE \"sales\".\"orders\".\"region\" > ? OR \"sales\".\"orders\".\"region\" = ? AND \"sales\".\"orders\".\"id\" > ? ORDER BY \"sales\".\"orders\".\"region\" ASC, \"sales\".\"orders\".\"id\" ASC LIMIT ?",
+              "values": [
+                "eu",
+                "eu",
+                41,
+                50000
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT `sales`.`orders`.`region`, `sales`.`orders`.`id`, `sales`.`orders`.`updated_at`, `sales`.`orders`.`note` FROM `sales`.`orders` WHERE `sales`.`orders`.`region` > ? OR `sales`.`orders`.`region` = ? AND `sales`.`orders`.`id` > ? ORDER BY `sales`.`orders`.`region` ASC, `sales`.`orders`.`id` ASC LIMIT ?",
+              "values": [
+                "eu",
+                "eu",
+                41,
+                50000
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT TOP 50000 [sales].[orders].[region], [sales].[orders].[id], [sales].[orders].[updated_at], [sales].[orders].[note] FROM [sales].[orders] WHERE [sales].[orders].[region] > ? OR [sales].[orders].[region] = ? AND [sales].[orders].[id] > ? ORDER BY [sales].[orders].[region] ASC, [sales].[orders].[id] ASC",
+              "values": [
+                "eu",
+                "eu",
+                41
+              ]
+            },
+            "oracle": {
+              "statement": "SELECT \"sales\".\"orders\".\"region\", \"sales\".\"orders\".\"id\", \"sales\".\"orders\".\"updated_at\", \"sales\".\"orders\".\"note\" FROM \"sales\".\"orders\" WHERE \"sales\".\"orders\".\"region\" > ? OR \"sales\".\"orders\".\"region\" = ? AND \"sales\".\"orders\".\"id\" > ? ORDER BY \"sales\".\"orders\".\"region\" ASC, \"sales\".\"orders\".\"id\" ASC FETCH FIRST 50000 ROWS ONLY",
+              "values": [
+                "eu",
+                "eu",
+                41
+              ]
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "page",
+            "order": [
+              "updated_at",
+              "region",
+              "id"
+            ],
+            "since": "2026-04-01T00:00:00+00:00",
+            "limit": 1000
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT \"sales\".\"orders\".\"region\", \"sales\".\"orders\".\"id\", \"sales\".\"orders\".\"updated_at\", \"sales\".\"orders\".\"note\" FROM \"sales\".\"orders\" WHERE \"sales\".\"orders\".\"updated_at\" >= ? ORDER BY \"sales\".\"orders\".\"updated_at\" ASC, \"sales\".\"orders\".\"region\" ASC, \"sales\".\"orders\".\"id\" ASC LIMIT ?",
+              "values": [
+                "2026-04-01T00:00:00+00:00",
+                1000
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT `sales`.`orders`.`region`, `sales`.`orders`.`id`, `sales`.`orders`.`updated_at`, `sales`.`orders`.`note` FROM `sales`.`orders` WHERE `sales`.`orders`.`updated_at` >= ? ORDER BY `sales`.`orders`.`updated_at` ASC, `sales`.`orders`.`region` ASC, `sales`.`orders`.`id` ASC LIMIT ?",
+              "values": [
+                "2026-04-01T00:00:00+00:00",
+                1000
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT TOP 1000 [sales].[orders].[region], [sales].[orders].[id], [sales].[orders].[updated_at], [sales].[orders].[note] FROM [sales].[orders] WHERE [sales].[orders].[updated_at] >= ? ORDER BY [sales].[orders].[updated_at] ASC, [sales].[orders].[region] ASC, [sales].[orders].[id] ASC",
+              "values": [
+                "2026-04-01T00:00:00+00:00"
+              ]
+            },
+            "oracle": {
+              "statement": "SELECT \"sales\".\"orders\".\"region\", \"sales\".\"orders\".\"id\", \"sales\".\"orders\".\"updated_at\", \"sales\".\"orders\".\"note\" FROM \"sales\".\"orders\" WHERE \"sales\".\"orders\".\"updated_at\" >= ? ORDER BY \"sales\".\"orders\".\"updated_at\" ASC, \"sales\".\"orders\".\"region\" ASC, \"sales\".\"orders\".\"id\" ASC FETCH FIRST 1000 ROWS ONLY",
+              "values": [
+                "2026-04-01T00:00:00+00:00"
+              ]
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "page",
+            "order": [
+              "updated_at",
+              "region",
+              "id"
+            ],
+            "since": "2026-04-01T00:00:00+00:00",
+            "position": [
+              "2026-04-02T09:30:00.250000+00:00",
+              "eu",
+              41
+            ],
+            "limit": 1000
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT \"sales\".\"orders\".\"region\", \"sales\".\"orders\".\"id\", \"sales\".\"orders\".\"updated_at\", \"sales\".\"orders\".\"note\" FROM \"sales\".\"orders\" WHERE \"sales\".\"orders\".\"updated_at\" >= ? AND (\"sales\".\"orders\".\"updated_at\" > ? OR \"sales\".\"orders\".\"updated_at\" = ? AND \"sales\".\"orders\".\"region\" > ? OR \"sales\".\"orders\".\"updated_at\" = ? AND \"sales\".\"orders\".\"region\" = ? AND \"sales\".\"orders\".\"id\" > ?) ORDER BY \"sales\".\"orders\".\"updated_at\" ASC, \"sales\".\"orders\".\"region\" ASC, \"sales\".\"orders\".\"id\" ASC LIMIT ?",
+              "values": [
+                "2026-04-01T00:00:00+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                41,
+                1000
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT `sales`.`orders`.`region`, `sales`.`orders`.`id`, `sales`.`orders`.`updated_at`, `sales`.`orders`.`note` FROM `sales`.`orders` WHERE `sales`.`orders`.`updated_at` >= ? AND (`sales`.`orders`.`updated_at` > ? OR `sales`.`orders`.`updated_at` = ? AND `sales`.`orders`.`region` > ? OR `sales`.`orders`.`updated_at` = ? AND `sales`.`orders`.`region` = ? AND `sales`.`orders`.`id` > ?) ORDER BY `sales`.`orders`.`updated_at` ASC, `sales`.`orders`.`region` ASC, `sales`.`orders`.`id` ASC LIMIT ?",
+              "values": [
+                "2026-04-01T00:00:00+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                41,
+                1000
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT TOP 1000 [sales].[orders].[region], [sales].[orders].[id], [sales].[orders].[updated_at], [sales].[orders].[note] FROM [sales].[orders] WHERE [sales].[orders].[updated_at] >= ? AND ([sales].[orders].[updated_at] > ? OR [sales].[orders].[updated_at] = ? AND [sales].[orders].[region] > ? OR [sales].[orders].[updated_at] = ? AND [sales].[orders].[region] = ? AND [sales].[orders].[id] > ?) ORDER BY [sales].[orders].[updated_at] ASC, [sales].[orders].[region] ASC, [sales].[orders].[id] ASC",
+              "values": [
+                "2026-04-01T00:00:00+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                41
+              ]
+            },
+            "oracle": {
+              "statement": "SELECT \"sales\".\"orders\".\"region\", \"sales\".\"orders\".\"id\", \"sales\".\"orders\".\"updated_at\", \"sales\".\"orders\".\"note\" FROM \"sales\".\"orders\" WHERE \"sales\".\"orders\".\"updated_at\" >= ? AND (\"sales\".\"orders\".\"updated_at\" > ? OR \"sales\".\"orders\".\"updated_at\" = ? AND \"sales\".\"orders\".\"region\" > ? OR \"sales\".\"orders\".\"updated_at\" = ? AND \"sales\".\"orders\".\"region\" = ? AND \"sales\".\"orders\".\"id\" > ?) ORDER BY \"sales\".\"orders\".\"updated_at\" ASC, \"sales\".\"orders\".\"region\" ASC, \"sales\".\"orders\".\"id\" ASC FETCH FIRST 1000 ROWS ONLY",
+              "values": [
+                "2026-04-01T00:00:00+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                41
+              ]
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "whole",
+            "limit": 10000001
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT \"sales\".\"orders\".\"region\", \"sales\".\"orders\".\"id\", \"sales\".\"orders\".\"updated_at\", \"sales\".\"orders\".\"note\" FROM \"sales\".\"orders\" LIMIT ?",
+              "values": [
+                10000001
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT `sales`.`orders`.`region`, `sales`.`orders`.`id`, `sales`.`orders`.`updated_at`, `sales`.`orders`.`note` FROM `sales`.`orders` LIMIT ?",
+              "values": [
+                10000001
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT TOP 10000001 [sales].[orders].[region], [sales].[orders].[id], [sales].[orders].[updated_at], [sales].[orders].[note] FROM [sales].[orders]",
+              "values": []
+            },
+            "oracle": {
+              "statement": "SELECT \"sales\".\"orders\".\"region\", \"sales\".\"orders\".\"id\", \"sales\".\"orders\".\"updated_at\", \"sales\".\"orders\".\"note\" FROM \"sales\".\"orders\" FETCH FIRST 10000001 ROWS ONLY",
+              "values": []
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "high_water",
+            "cursor": "updated_at"
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT max(\"sales\".\"orders\".\"updated_at\") AS max_1 FROM \"sales\".\"orders\"",
+              "values": []
+            },
+            "mysql": {
+              "statement": "SELECT max(`sales`.`orders`.`updated_at`) AS max_1 FROM `sales`.`orders`",
+              "values": []
+            },
+            "mssql": {
+              "statement": "SELECT max([sales].[orders].[updated_at]) AS max_1 FROM [sales].[orders]",
+              "values": []
+            },
+            "oracle": {
+              "statement": "SELECT max(\"sales\".\"orders\".\"updated_at\") AS max_1 FROM \"sales\".\"orders\"",
+              "values": []
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "not_a_key",
+            "key": [
+              "region",
+              "id"
+            ]
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT ? AS anon_1 FROM \"sales\".\"orders\" GROUP BY \"sales\".\"orders\".\"region\", \"sales\".\"orders\".\"id\" HAVING count(*) > ? OR count(\"sales\".\"orders\".\"region\") = ? OR count(\"sales\".\"orders\".\"id\") = ? LIMIT ?",
+              "values": [
+                1,
+                1,
+                0,
+                0,
+                1
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT ? AS anon_1 FROM `sales`.`orders` GROUP BY `sales`.`orders`.`region`, `sales`.`orders`.`id` HAVING count(*) > ? OR count(`sales`.`orders`.`region`) = ? OR count(`sales`.`orders`.`id`) = ? LIMIT ?",
+              "values": [
+                1,
+                1,
+                0,
+                0,
+                1
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT TOP 1 ? AS anon_1 FROM [sales].[orders] GROUP BY [sales].[orders].[region], [sales].[orders].[id] HAVING count(*) > ? OR count([sales].[orders].[region]) = ? OR count([sales].[orders].[id]) = ?",
+              "values": [
+                1,
+                1,
+                0,
+                0
+              ]
+            },
+            "oracle": {
+              "statement": "SELECT ? AS anon_1 FROM \"sales\".\"orders\" GROUP BY \"sales\".\"orders\".\"region\", \"sales\".\"orders\".\"id\" HAVING count(*) > ? OR count(\"sales\".\"orders\".\"region\") = ? OR count(\"sales\".\"orders\".\"id\") = ? FETCH FIRST 1 ROWS ONLY",
+              "values": [
+                1,
+                1,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "probe"
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT ? AS anon_1",
+              "values": [
+                1
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT ? AS anon_1",
+              "values": [
+                1
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT ? AS anon_1",
+              "values": [
+                1
+              ]
+            },
+            "oracle": {
+              "statement": "SELECT ? AS anon_1 FROM DUAL",
+              "values": [
+                1
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "table": {
+        "namespace": "Head Office",
+        "name": "Bills \"2026\" `old`]; --",
+        "columns": [
+          "region",
+          "id",
+          "updated_at",
+          "100% [paid]"
+        ]
+      },
+      "reads": [
+        {
+          "read": {
+            "what": "page",
+            "order": [
+              "region",
+              "id"
+            ],
+            "limit": 1000
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"100% [paid]\" FROM \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\" ORDER BY \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\" ASC, \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\" ASC LIMIT ?",
+              "values": [
+                1000
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT `Head Office`.`Bills \"2026\" ``old``]; --`.`region`, `Head Office`.`Bills \"2026\" ``old``]; --`.`id`, `Head Office`.`Bills \"2026\" ``old``]; --`.`updated_at`, `Head Office`.`Bills \"2026\" ``old``]; --`.`100% [paid]` FROM `Head Office`.`Bills \"2026\" ``old``]; --` ORDER BY `Head Office`.`Bills \"2026\" ``old``]; --`.`region` ASC, `Head Office`.`Bills \"2026\" ``old``]; --`.`id` ASC LIMIT ?",
+              "values": [
+                1000
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT TOP 1000 [Head Office].[Bills \"2026\" `old`]]; --].[region], [Head Office].[Bills \"2026\" `old`]]; --].[id], [Head Office].[Bills \"2026\" `old`]]; --].[updated_at], [Head Office].[Bills \"2026\" `old`]]; --].[100% [paid]]] FROM [Head Office].[Bills \"2026\" `old`]]; --] ORDER BY [Head Office].[Bills \"2026\" `old`]]; --].[region] ASC, [Head Office].[Bills \"2026\" `old`]]; --].[id] ASC",
+              "values": []
+            },
+            "oracle": {
+              "statement": "SELECT \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"100% [paid]\" FROM \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\" ORDER BY \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\" ASC, \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\" ASC FETCH FIRST 1000 ROWS ONLY",
+              "values": []
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "page",
+            "order": [
+              "id"
+            ],
+            "position": [
+              41
+            ],
+            "limit": 500
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"100% [paid]\" FROM \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\" WHERE \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\" > ? ORDER BY \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\" ASC LIMIT ?",
+              "values": [
+                41,
+                500
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT `Head Office`.`Bills \"2026\" ``old``]; --`.`region`, `Head Office`.`Bills \"2026\" ``old``]; --`.`id`, `Head Office`.`Bills \"2026\" ``old``]; --`.`updated_at`, `Head Office`.`Bills \"2026\" ``old``]; --`.`100% [paid]` FROM `Head Office`.`Bills \"2026\" ``old``]; --` WHERE `Head Office`.`Bills \"2026\" ``old``]; --`.`id` > ? ORDER BY `Head Office`.`Bills \"2026\" ``old``]; --`.`id` ASC LIMIT ?",
+              "values": [
+                41,
+                500
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT TOP 500 [Head Office].[Bills \"2026\" `old`]]; --].[region], [Head Office].[Bills \"2026\" `old`]]; --].[id], [Head Office].[Bills \"2026\" `old`]]; --].[updated_at], [Head Office].[Bills \"2026\" `old`]]; --].[100% [paid]]] FROM [Head Office].[Bills \"2026\" `old`]]; --] WHERE [Head Office].[Bills \"2026\" `old`]]; --].[id] > ? ORDER BY [Head Office].[Bills \"2026\" `old`]]; --].[id] ASC",
+              "values": [
+                41
+              ]
+            },
+            "oracle": {
+              "statement": "SELECT \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"100% [paid]\" FROM \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\" WHERE \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\" > ? ORDER BY \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\" ASC FETCH FIRST 500 ROWS ONLY",
+              "values": [
+                41
+              ]
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "page",
+            "order": [
+              "region",
+              "id"
+            ],
+            "position": [
+              "eu",
+              41
+            ],
+            "limit": 50000
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"100% [paid]\" FROM \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\" WHERE \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\" > ? OR \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\" = ? AND \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\" > ? ORDER BY \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\" ASC, \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\" ASC LIMIT ?",
+              "values": [
+                "eu",
+                "eu",
+                41,
+                50000
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT `Head Office`.`Bills \"2026\" ``old``]; --`.`region`, `Head Office`.`Bills \"2026\" ``old``]; --`.`id`, `Head Office`.`Bills \"2026\" ``old``]; --`.`updated_at`, `Head Office`.`Bills \"2026\" ``old``]; --`.`100% [paid]` FROM `Head Office`.`Bills \"2026\" ``old``]; --` WHERE `Head Office`.`Bills \"2026\" ``old``]; --`.`region` > ? OR `Head Office`.`Bills \"2026\" ``old``]; --`.`region` = ? AND `Head Office`.`Bills \"2026\" ``old``]; --`.`id` > ? ORDER BY `Head Office`.`Bills \"2026\" ``old``]; --`.`region` ASC, `Head Office`.`Bills \"2026\" ``old``]; --`.`id` ASC LIMIT ?",
+              "values": [
+                "eu",
+                "eu",
+                41,
+                50000
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT TOP 50000 [Head Office].[Bills \"2026\" `old`]]; --].[region], [Head Office].[Bills \"2026\" `old`]]; --].[id], [Head Office].[Bills \"2026\" `old`]]; --].[updated_at], [Head Office].[Bills \"2026\" `old`]]; --].[100% [paid]]] FROM [Head Office].[Bills \"2026\" `old`]]; --] WHERE [Head Office].[Bills \"2026\" `old`]]; --].[region] > ? OR [Head Office].[Bills \"2026\" `old`]]; --].[region] = ? AND [Head Office].[Bills \"2026\" `old`]]; --].[id] > ? ORDER BY [Head Office].[Bills \"2026\" `old`]]; --].[region] ASC, [Head Office].[Bills \"2026\" `old`]]; --].[id] ASC",
+              "values": [
+                "eu",
+                "eu",
+                41
+              ]
+            },
+            "oracle": {
+              "statement": "SELECT \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"100% [paid]\" FROM \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\" WHERE \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\" > ? OR \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\" = ? AND \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\" > ? ORDER BY \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\" ASC, \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\" ASC FETCH FIRST 50000 ROWS ONLY",
+              "values": [
+                "eu",
+                "eu",
+                41
+              ]
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "page",
+            "order": [
+              "updated_at",
+              "region",
+              "id"
+            ],
+            "since": "2026-04-01T00:00:00+00:00",
+            "limit": 1000
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"100% [paid]\" FROM \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\" WHERE \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\" >= ? ORDER BY \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\" ASC, \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\" ASC, \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\" ASC LIMIT ?",
+              "values": [
+                "2026-04-01T00:00:00+00:00",
+                1000
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT `Head Office`.`Bills \"2026\" ``old``]; --`.`region`, `Head Office`.`Bills \"2026\" ``old``]; --`.`id`, `Head Office`.`Bills \"2026\" ``old``]; --`.`updated_at`, `Head Office`.`Bills \"2026\" ``old``]; --`.`100% [paid]` FROM `Head Office`.`Bills \"2026\" ``old``]; --` WHERE `Head Office`.`Bills \"2026\" ``old``]; --`.`updated_at` >= ? ORDER BY `Head Office`.`Bills \"2026\" ``old``]; --`.`updated_at` ASC, `Head Office`.`Bills \"2026\" ``old``]; --`.`region` ASC, `Head Office`.`Bills \"2026\" ``old``]; --`.`id` ASC LIMIT ?",
+              "values": [
+                "2026-04-01T00:00:00+00:00",
+                1000
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT TOP 1000 [Head Office].[Bills \"2026\" `old`]]; --].[region], [Head Office].[Bills \"2026\" `old`]]; --].[id], [Head Office].[Bills \"2026\" `old`]]; --].[updated_at], [Head Office].[Bills \"2026\" `old`]]; --].[100% [paid]]] FROM [Head Office].[Bills \"2026\" `old`]]; --] WHERE [Head Office].[Bills \"2026\" `old`]]; --].[updated_at] >= ? ORDER BY [Head Office].[Bills \"2026\" `old`]]; --].[updated_at] ASC, [Head Office].[Bills \"2026\" `old`]]; --].[region] ASC, [Head Office].[Bills \"2026\" `old`]]; --].[id] ASC",
+              "values": [
+                "2026-04-01T00:00:00+00:00"
+              ]
+            },
+            "oracle": {
+              "statement": "SELECT \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"100% [paid]\" FROM \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\" WHERE \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\" >= ? ORDER BY \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\" ASC, \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\" ASC, \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\" ASC FETCH FIRST 1000 ROWS ONLY",
+              "values": [
+                "2026-04-01T00:00:00+00:00"
+              ]
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "page",
+            "order": [
+              "updated_at",
+              "region",
+              "id"
+            ],
+            "since": "2026-04-01T00:00:00+00:00",
+            "position": [
+              "2026-04-02T09:30:00.250000+00:00",
+              "eu",
+              41
+            ],
+            "limit": 1000
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"100% [paid]\" FROM \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\" WHERE \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\" >= ? AND (\"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\" > ? OR \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\" = ? AND \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\" > ? OR \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\" = ? AND \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\" = ? AND \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\" > ?) ORDER BY \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\" ASC, \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\" ASC, \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\" ASC LIMIT ?",
+              "values": [
+                "2026-04-01T00:00:00+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                41,
+                1000
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT `Head Office`.`Bills \"2026\" ``old``]; --`.`region`, `Head Office`.`Bills \"2026\" ``old``]; --`.`id`, `Head Office`.`Bills \"2026\" ``old``]; --`.`updated_at`, `Head Office`.`Bills \"2026\" ``old``]; --`.`100% [paid]` FROM `Head Office`.`Bills \"2026\" ``old``]; --` WHERE `Head Office`.`Bills \"2026\" ``old``]; --`.`updated_at` >= ? AND (`Head Office`.`Bills \"2026\" ``old``]; --`.`updated_at` > ? OR `Head Office`.`Bills \"2026\" ``old``]; --`.`updated_at` = ? AND `Head Office`.`Bills \"2026\" ``old``]; --`.`region` > ? OR `Head Office`.`Bills \"2026\" ``old``]; --`.`updated_at` = ? AND `Head Office`.`Bills \"2026\" ``old``]; --`.`region` = ? AND `Head Office`.`Bills \"2026\" ``old``]; --`.`id` > ?) ORDER BY `Head Office`.`Bills \"2026\" ``old``]; --`.`updated_at` ASC, `Head Office`.`Bills \"2026\" ``old``]; --`.`region` ASC, `Head Office`.`Bills \"2026\" ``old``]; --`.`id` ASC LIMIT ?",
+              "values": [
+                "2026-04-01T00:00:00+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                41,
+                1000
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT TOP 1000 [Head Office].[Bills \"2026\" `old`]]; --].[region], [Head Office].[Bills \"2026\" `old`]]; --].[id], [Head Office].[Bills \"2026\" `old`]]; --].[updated_at], [Head Office].[Bills \"2026\" `old`]]; --].[100% [paid]]] FROM [Head Office].[Bills \"2026\" `old`]]; --] WHERE [Head Office].[Bills \"2026\" `old`]]; --].[updated_at] >= ? AND ([Head Office].[Bills \"2026\" `old`]]; --].[updated_at] > ? OR [Head Office].[Bills \"2026\" `old`]]; --].[updated_at] = ? AND [Head Office].[Bills \"2026\" `old`]]; --].[region] > ? OR [Head Office].[Bills \"2026\" `old`]]; --].[updated_at] = ? AND [Head Office].[Bills \"2026\" `old`]]; --].[region] = ? AND [Head Office].[Bills \"2026\" `old`]]; --].[id] > ?) ORDER BY [Head Office].[Bills \"2026\" `old`]]; --].[updated_at] ASC, [Head Office].[Bills \"2026\" `old`]]; --].[region] ASC, [Head Office].[Bills \"2026\" `old`]]; --].[id] ASC",
+              "values": [
+                "2026-04-01T00:00:00+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                41
+              ]
+            },
+            "oracle": {
+              "statement": "SELECT \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"100% [paid]\" FROM \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\" WHERE \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\" >= ? AND (\"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\" > ? OR \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\" = ? AND \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\" > ? OR \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\" = ? AND \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\" = ? AND \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\" > ?) ORDER BY \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\" ASC, \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\" ASC, \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\" ASC FETCH FIRST 1000 ROWS ONLY",
+              "values": [
+                "2026-04-01T00:00:00+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                41
+              ]
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "whole",
+            "limit": 10000001
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"100% [paid]\" FROM \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\" LIMIT ?",
+              "values": [
+                10000001
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT `Head Office`.`Bills \"2026\" ``old``]; --`.`region`, `Head Office`.`Bills \"2026\" ``old``]; --`.`id`, `Head Office`.`Bills \"2026\" ``old``]; --`.`updated_at`, `Head Office`.`Bills \"2026\" ``old``]; --`.`100% [paid]` FROM `Head Office`.`Bills \"2026\" ``old``]; --` LIMIT ?",
+              "values": [
+                10000001
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT TOP 10000001 [Head Office].[Bills \"2026\" `old`]]; --].[region], [Head Office].[Bills \"2026\" `old`]]; --].[id], [Head Office].[Bills \"2026\" `old`]]; --].[updated_at], [Head Office].[Bills \"2026\" `old`]]; --].[100% [paid]]] FROM [Head Office].[Bills \"2026\" `old`]]; --]",
+              "values": []
+            },
+            "oracle": {
+              "statement": "SELECT \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"100% [paid]\" FROM \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\" FETCH FIRST 10000001 ROWS ONLY",
+              "values": []
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "high_water",
+            "cursor": "updated_at"
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT max(\"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\") AS max_1 FROM \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\"",
+              "values": []
+            },
+            "mysql": {
+              "statement": "SELECT max(`Head Office`.`Bills \"2026\" ``old``]; --`.`updated_at`) AS max_1 FROM `Head Office`.`Bills \"2026\" ``old``]; --`",
+              "values": []
+            },
+            "mssql": {
+              "statement": "SELECT max([Head Office].[Bills \"2026\" `old`]]; --].[updated_at]) AS max_1 FROM [Head Office].[Bills \"2026\" `old`]]; --]",
+              "values": []
+            },
+            "oracle": {
+              "statement": "SELECT max(\"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"updated_at\") AS max_1 FROM \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\"",
+              "values": []
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "not_a_key",
+            "key": [
+              "region",
+              "id"
+            ]
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT ? AS anon_1 FROM \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\" GROUP BY \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\" HAVING count(*) > ? OR count(\"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\") = ? OR count(\"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\") = ? LIMIT ?",
+              "values": [
+                1,
+                1,
+                0,
+                0,
+                1
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT ? AS anon_1 FROM `Head Office`.`Bills \"2026\" ``old``]; --` GROUP BY `Head Office`.`Bills \"2026\" ``old``]; --`.`region`, `Head Office`.`Bills \"2026\" ``old``]; --`.`id` HAVING count(*) > ? OR count(`Head Office`.`Bills \"2026\" ``old``]; --`.`region`) = ? OR count(`Head Office`.`Bills \"2026\" ``old``]; --`.`id`) = ? LIMIT ?",
+              "values": [
+                1,
+                1,
+                0,
+                0,
+                1
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT TOP 1 ? AS anon_1 FROM [Head Office].[Bills \"2026\" `old`]]; --] GROUP BY [Head Office].[Bills \"2026\" `old`]]; --].[region], [Head Office].[Bills \"2026\" `old`]]; --].[id] HAVING count(*) > ? OR count([Head Office].[Bills \"2026\" `old`]]; --].[region]) = ? OR count([Head Office].[Bills \"2026\" `old`]]; --].[id]) = ?",
+              "values": [
+                1,
+                1,
+                0,
+                0
+              ]
+            },
+            "oracle": {
+              "statement": "SELECT ? AS anon_1 FROM \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\" GROUP BY \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\", \"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\" HAVING count(*) > ? OR count(\"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"region\") = ? OR count(\"Head Office\".\"Bills \"\"2026\"\" `old`]; --\".\"id\") = ? FETCH FIRST 1 ROWS ONLY",
+              "values": [
+                1,
+                1,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "probe"
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT ? AS anon_1",
+              "values": [
+                1
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT ? AS anon_1",
+              "values": [
+                1
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT ? AS anon_1",
+              "values": [
+                1
+              ]
+            },
+            "oracle": {
+              "statement": "SELECT ? AS anon_1 FROM DUAL",
+              "values": [
+                1
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "table": {
+        "namespace": "",
+        "name": "orders",
+        "columns": [
+          "region",
+          "id",
+          "updated_at"
+        ]
+      },
+      "reads": [
+        {
+          "read": {
+            "what": "page",
+            "order": [
+              "region",
+              "id"
+            ],
+            "limit": 1000
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT \"orders\".\"region\", \"orders\".\"id\", \"orders\".\"updated_at\" FROM \"orders\" ORDER BY \"orders\".\"region\" ASC, \"orders\".\"id\" ASC LIMIT ?",
+              "values": [
+                1000
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT `orders`.`region`, `orders`.`id`, `orders`.`updated_at` FROM `orders` ORDER BY `orders`.`region` ASC, `orders`.`id` ASC LIMIT ?",
+              "values": [
+                1000
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT TOP 1000 [orders].[region], [orders].[id], [orders].[updated_at] FROM [orders] ORDER BY [orders].[region] ASC, [orders].[id] ASC",
+              "values": []
+            },
+            "oracle": {
+              "statement": "SELECT \"orders\".\"region\", \"orders\".\"id\", \"orders\".\"updated_at\" FROM \"orders\" ORDER BY \"orders\".\"region\" ASC, \"orders\".\"id\" ASC FETCH FIRST 1000 ROWS ONLY",
+              "values": []
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "page",
+            "order": [
+              "id"
+            ],
+            "position": [
+              41
+            ],
+            "limit": 500
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT \"orders\".\"region\", \"orders\".\"id\", \"orders\".\"updated_at\" FROM \"orders\" WHERE \"orders\".\"id\" > ? ORDER BY \"orders\".\"id\" ASC LIMIT ?",
+              "values": [
+                41,
+                500
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT `orders`.`region`, `orders`.`id`, `orders`.`updated_at` FROM `orders` WHERE `orders`.`id` > ? ORDER BY `orders`.`id` ASC LIMIT ?",
+              "values": [
+                41,
+                500
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT TOP 500 [orders].[region], [orders].[id], [orders].[updated_at] FROM [orders] WHERE [orders].[id] > ? ORDER BY [orders].[id] ASC",
+              "values": [
+                41
+              ]
+            },
+            "oracle": {
+              "statement": "SELECT \"orders\".\"region\", \"orders\".\"id\", \"orders\".\"updated_at\" FROM \"orders\" WHERE \"orders\".\"id\" > ? ORDER BY \"orders\".\"id\" ASC FETCH FIRST 500 ROWS ONLY",
+              "values": [
+                41
+              ]
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "page",
+            "order": [
+              "region",
+              "id"
+            ],
+            "position": [
+              "eu",
+              41
+            ],
+            "limit": 50000
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT \"orders\".\"region\", \"orders\".\"id\", \"orders\".\"updated_at\" FROM \"orders\" WHERE \"orders\".\"region\" > ? OR \"orders\".\"region\" = ? AND \"orders\".\"id\" > ? ORDER BY \"orders\".\"region\" ASC, \"orders\".\"id\" ASC LIMIT ?",
+              "values": [
+                "eu",
+                "eu",
+                41,
+                50000
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT `orders`.`region`, `orders`.`id`, `orders`.`updated_at` FROM `orders` WHERE `orders`.`region` > ? OR `orders`.`region` = ? AND `orders`.`id` > ? ORDER BY `orders`.`region` ASC, `orders`.`id` ASC LIMIT ?",
+              "values": [
+                "eu",
+                "eu",
+                41,
+                50000
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT TOP 50000 [orders].[region], [orders].[id], [orders].[updated_at] FROM [orders] WHERE [orders].[region] > ? OR [orders].[region] = ? AND [orders].[id] > ? ORDER BY [orders].[region] ASC, [orders].[id] ASC",
+              "values": [
+                "eu",
+                "eu",
+                41
+              ]
+            },
+            "oracle": {
+              "statement": "SELECT \"orders\".\"region\", \"orders\".\"id\", \"orders\".\"updated_at\" FROM \"orders\" WHERE \"orders\".\"region\" > ? OR \"orders\".\"region\" = ? AND \"orders\".\"id\" > ? ORDER BY \"orders\".\"region\" ASC, \"orders\".\"id\" ASC FETCH FIRST 50000 ROWS ONLY",
+              "values": [
+                "eu",
+                "eu",
+                41
+              ]
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "page",
+            "order": [
+              "updated_at",
+              "region",
+              "id"
+            ],
+            "since": "2026-04-01T00:00:00+00:00",
+            "limit": 1000
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT \"orders\".\"region\", \"orders\".\"id\", \"orders\".\"updated_at\" FROM \"orders\" WHERE \"orders\".\"updated_at\" >= ? ORDER BY \"orders\".\"updated_at\" ASC, \"orders\".\"region\" ASC, \"orders\".\"id\" ASC LIMIT ?",
+              "values": [
+                "2026-04-01T00:00:00+00:00",
+                1000
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT `orders`.`region`, `orders`.`id`, `orders`.`updated_at` FROM `orders` WHERE `orders`.`updated_at` >= ? ORDER BY `orders`.`updated_at` ASC, `orders`.`region` ASC, `orders`.`id` ASC LIMIT ?",
+              "values": [
+                "2026-04-01T00:00:00+00:00",
+                1000
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT TOP 1000 [orders].[region], [orders].[id], [orders].[updated_at] FROM [orders] WHERE [orders].[updated_at] >= ? ORDER BY [orders].[updated_at] ASC, [orders].[region] ASC, [orders].[id] ASC",
+              "values": [
+                "2026-04-01T00:00:00+00:00"
+              ]
+            },
+            "oracle": {
+              "statement": "SELECT \"orders\".\"region\", \"orders\".\"id\", \"orders\".\"updated_at\" FROM \"orders\" WHERE \"orders\".\"updated_at\" >= ? ORDER BY \"orders\".\"updated_at\" ASC, \"orders\".\"region\" ASC, \"orders\".\"id\" ASC FETCH FIRST 1000 ROWS ONLY",
+              "values": [
+                "2026-04-01T00:00:00+00:00"
+              ]
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "page",
+            "order": [
+              "updated_at",
+              "region",
+              "id"
+            ],
+            "since": "2026-04-01T00:00:00+00:00",
+            "position": [
+              "2026-04-02T09:30:00.250000+00:00",
+              "eu",
+              41
+            ],
+            "limit": 1000
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT \"orders\".\"region\", \"orders\".\"id\", \"orders\".\"updated_at\" FROM \"orders\" WHERE \"orders\".\"updated_at\" >= ? AND (\"orders\".\"updated_at\" > ? OR \"orders\".\"updated_at\" = ? AND \"orders\".\"region\" > ? OR \"orders\".\"updated_at\" = ? AND \"orders\".\"region\" = ? AND \"orders\".\"id\" > ?) ORDER BY \"orders\".\"updated_at\" ASC, \"orders\".\"region\" ASC, \"orders\".\"id\" ASC LIMIT ?",
+              "values": [
+                "2026-04-01T00:00:00+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                41,
+                1000
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT `orders`.`region`, `orders`.`id`, `orders`.`updated_at` FROM `orders` WHERE `orders`.`updated_at` >= ? AND (`orders`.`updated_at` > ? OR `orders`.`updated_at` = ? AND `orders`.`region` > ? OR `orders`.`updated_at` = ? AND `orders`.`region` = ? AND `orders`.`id` > ?) ORDER BY `orders`.`updated_at` ASC, `orders`.`region` ASC, `orders`.`id` ASC LIMIT ?",
+              "values": [
+                "2026-04-01T00:00:00+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                41,
+                1000
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT TOP 1000 [orders].[region], [orders].[id], [orders].[updated_at] FROM [orders] WHERE [orders].[updated_at] >= ? AND ([orders].[updated_at] > ? OR [orders].[updated_at] = ? AND [orders].[region] > ? OR [orders].[updated_at] = ? AND [orders].[region] = ? AND [orders].[id] > ?) ORDER BY [orders].[updated_at] ASC, [orders].[region] ASC, [orders].[id] ASC",
+              "values": [
+                "2026-04-01T00:00:00+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                41
+              ]
+            },
+            "oracle": {
+              "statement": "SELECT \"orders\".\"region\", \"orders\".\"id\", \"orders\".\"updated_at\" FROM \"orders\" WHERE \"orders\".\"updated_at\" >= ? AND (\"orders\".\"updated_at\" > ? OR \"orders\".\"updated_at\" = ? AND \"orders\".\"region\" > ? OR \"orders\".\"updated_at\" = ? AND \"orders\".\"region\" = ? AND \"orders\".\"id\" > ?) ORDER BY \"orders\".\"updated_at\" ASC, \"orders\".\"region\" ASC, \"orders\".\"id\" ASC FETCH FIRST 1000 ROWS ONLY",
+              "values": [
+                "2026-04-01T00:00:00+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                "2026-04-02T09:30:00.250000+00:00",
+                "eu",
+                41
+              ]
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "whole",
+            "limit": 10000001
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT \"orders\".\"region\", \"orders\".\"id\", \"orders\".\"updated_at\" FROM \"orders\" LIMIT ?",
+              "values": [
+                10000001
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT `orders`.`region`, `orders`.`id`, `orders`.`updated_at` FROM `orders` LIMIT ?",
+              "values": [
+                10000001
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT TOP 10000001 [orders].[region], [orders].[id], [orders].[updated_at] FROM [orders]",
+              "values": []
+            },
+            "oracle": {
+              "statement": "SELECT \"orders\".\"region\", \"orders\".\"id\", \"orders\".\"updated_at\" FROM \"orders\" FETCH FIRST 10000001 ROWS ONLY",
+              "values": []
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "high_water",
+            "cursor": "updated_at"
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT max(\"orders\".\"updated_at\") AS max_1 FROM \"orders\"",
+              "values": []
+            },
+            "mysql": {
+              "statement": "SELECT max(`orders`.`updated_at`) AS max_1 FROM `orders`",
+              "values": []
+            },
+            "mssql": {
+              "statement": "SELECT max([orders].[updated_at]) AS max_1 FROM [orders]",
+              "values": []
+            },
+            "oracle": {
+              "statement": "SELECT max(\"orders\".\"updated_at\") AS max_1 FROM \"orders\"",
+              "values": []
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "not_a_key",
+            "key": [
+              "region",
+              "id"
+            ]
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT ? AS anon_1 FROM \"orders\" GROUP BY \"orders\".\"region\", \"orders\".\"id\" HAVING count(*) > ? OR count(\"orders\".\"region\") = ? OR count(\"orders\".\"id\") = ? LIMIT ?",
+              "values": [
+                1,
+                1,
+                0,
+                0,
+                1
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT ? AS anon_1 FROM `orders` GROUP BY `orders`.`region`, `orders`.`id` HAVING count(*) > ? OR count(`orders`.`region`) = ? OR count(`orders`.`id`) = ? LIMIT ?",
+              "values": [
+                1,
+                1,
+                0,
+                0,
+                1
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT TOP 1 ? AS anon_1 FROM [orders] GROUP BY [orders].[region], [orders].[id] HAVING count(*) > ? OR count([orders].[region]) = ? OR count([orders].[id]) = ?",
+              "values": [
+                1,
+                1,
+                0,
+                0
+              ]
+            },
+            "oracle": {
+              "statement": "SELECT ? AS anon_1 FROM \"orders\" GROUP BY \"orders\".\"region\", \"orders\".\"id\" HAVING count(*) > ? OR count(\"orders\".\"region\") = ? OR count(\"orders\".\"id\") = ? FETCH FIRST 1 ROWS ONLY",
+              "values": [
+                1,
+                1,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "read": {
+            "what": "probe"
+          },
+          "written": {
+            "postgres": {
+              "statement": "SELECT ? AS anon_1",
+              "values": [
+                1
+              ]
+            },
+            "mysql": {
+              "statement": "SELECT ? AS anon_1",
+              "values": [
+                1
+              ]
+            },
+            "mssql": {
+              "statement": "SELECT ? AS anon_1",
+              "values": [
+                1
+              ]
+            },
+            "oracle": {
+              "statement": "SELECT ? AS anon_1 FROM DUAL",
+              "values": [
+                1
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

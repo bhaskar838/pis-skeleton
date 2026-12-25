@@ -8,7 +8,7 @@ import socket
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -20,7 +20,7 @@ import pytest
 from psycopg.adapt import AdaptersMap
 from psycopg.pq import Format
 from sqlalchemy import Column
-from sqlalchemy.dialects.postgresql import ARRAY, INT4RANGE, TEXT, TIMESTAMP, TSTZMULTIRANGE
+from sqlalchemy.dialects.postgresql import ARRAY, DOMAIN, INT4RANGE, NUMERIC, TEXT, TIMESTAMP, TSTZMULTIRANGE
 from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
 
 from acquire_worker.egress import database_reach
@@ -209,6 +209,8 @@ def test_each_connection_keeps_the_values_python_cannot_hold_as_text(monkeypatch
     assert loader(types["date"].oid, Format.TEXT) is module._Date
     assert loader(types["timestamp"].oid, Format.TEXT) is module._Timestamp
     assert loader(types["timestamptz"].oid, Format.TEXT) is module._Timestamptz
+    assert loader(types["time"].oid, Format.TEXT) is module._Time
+    assert loader(types["timetz"].oid, Format.TEXT) is module._Timetz
     for name in module.AS_TEXT:  # psycopg swaps in its C TextLoader
         found = loader(types[name].oid, Format.TEXT)
         assert found is not None and found.__name__ == "TextLoader", name
@@ -227,6 +229,9 @@ def test_each_connection_keeps_the_values_python_cannot_hold_as_text(monkeypatch
         (module._Timestamp, b"2026-03-02 09:30:00", datetime(2026, 3, 2, 9, 30)),  # noqa: DTZ001 - a naive column
         (module._Timestamp, b"-infinity", "-infinity"),
         (module._Timestamptz, b"infinity", "infinity"),
+        (module._Time, b"23:59:59.5", time(23, 59, 59, 500000)),
+        (module._Time, b"24:00:00", "24:00:00"),
+        (module._Timetz, b"24:00:00+05:30", "24:00:00+05:30"),
     ],
 )
 def test_dates_python_cannot_hold_keep_the_servers_text(loader: Any, data: bytes, value: Any) -> None:
@@ -283,10 +288,14 @@ def test_every_transaction_is_read_only_with_the_panels_timeouts() -> None:
         (TSTZMULTIRANGE(), True),
         (ARRAY(INT4RANGE()), True),
         (ARRAY(TEXT()), False),
+        (ARRAY(DOMAIN("rupees", NUMERIC())), True),
+        (DOMAIN("rupees", NUMERIC()), False),
         (TIMESTAMP(timezone=True), False),
     ],
 )
-def test_ranges_are_read_past_sqlalchemys_own_type(column_type: Any, untouched: bool) -> None:
+def test_ranges_and_lists_of_domains_are_read_past_sqlalchemys_own_types(
+    column_type: Any, untouched: bool
+) -> None:
     assert postgres().untouched(Column("x", column_type)) is untouched
 
 

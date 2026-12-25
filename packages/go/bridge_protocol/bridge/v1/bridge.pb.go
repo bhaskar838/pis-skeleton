@@ -4387,13 +4387,14 @@ func (x *TableCatalog) GetLeftOut() uint32 {
 }
 
 type FoundTable struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Table         *TableRef              `protobuf:"bytes,1,opt,name=table,proto3" json:"table,omitempty"`
-	IsView        bool                   `protobuf:"varint,2,opt,name=is_view,json=isView,proto3" json:"is_view,omitempty"`
-	Columns       []*FoundColumn         `protobuf:"bytes,3,rep,name=columns,proto3" json:"columns,omitempty"`
-	PrimaryKey    []string               `protobuf:"bytes,4,rep,name=primary_key,json=primaryKey,proto3" json:"primary_key,omitempty"`
-	ForeignKeys   []*FoundForeignKey     `protobuf:"bytes,5,rep,name=foreign_keys,json=foreignKeys,proto3" json:"foreign_keys,omitempty"`
-	EstimatedRows *uint64                `protobuf:"varint,6,opt,name=estimated_rows,json=estimatedRows,proto3,oneof" json:"estimated_rows,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Table   *TableRef              `protobuf:"bytes,1,opt,name=table,proto3" json:"table,omitempty"`
+	IsView  bool                   `protobuf:"varint,2,opt,name=is_view,json=isView,proto3" json:"is_view,omitempty"`
+	Columns []*FoundColumn         `protobuf:"bytes,3,rep,name=columns,proto3" json:"columns,omitempty"`
+	// What tells its rows apart: the primary key, else a unique key none of whose columns can be empty.
+	PrimaryKey    []string           `protobuf:"bytes,4,rep,name=primary_key,json=primaryKey,proto3" json:"primary_key,omitempty"`
+	ForeignKeys   []*FoundForeignKey `protobuf:"bytes,5,rep,name=foreign_keys,json=foreignKeys,proto3" json:"foreign_keys,omitempty"`
+	EstimatedRows *uint64            `protobuf:"varint,6,opt,name=estimated_rows,json=estimatedRows,proto3,oneof" json:"estimated_rows,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4476,7 +4477,9 @@ type FoundColumn struct {
 	DeclaredType string                 `protobuf:"bytes,2,opt,name=declared_type,json=declaredType,proto3" json:"declared_type,omitempty"` // as the engine names it, for people
 	Nullable     bool                   `protobuf:"varint,3,opt,name=nullable,proto3" json:"nullable,omitempty"`
 	// How values in it are put in order, when changes can be read by it.
-	Cursor        CursorKind `protobuf:"varint,4,opt,name=cursor,proto3,enum=bridge.v1.CursorKind" json:"cursor,omitempty"`
+	Cursor CursorKind `protobuf:"varint,4,opt,name=cursor,proto3,enum=bridge.v1.CursorKind" json:"cursor,omitempty"`
+	// The first column of an index: reading by it costs the database little.
+	Indexed       bool `protobuf:"varint,5,opt,name=indexed,proto3" json:"indexed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4537,6 +4540,13 @@ func (x *FoundColumn) GetCursor() CursorKind {
 		return x.Cursor
 	}
 	return CursorKind_CURSOR_KIND_UNSPECIFIED
+}
+
+func (x *FoundColumn) GetIndexed() bool {
+	if x != nil {
+		return x.Indexed
+	}
+	return false
 }
 
 type FoundForeignKey struct {
@@ -5187,13 +5197,14 @@ const file_bridge_v1_bridge_proto_rawDesc = "" +
 	"primaryKey\x12=\n" +
 	"\fforeign_keys\x18\x05 \x03(\v2\x1a.bridge.v1.FoundForeignKeyR\vforeignKeys\x12*\n" +
 	"\x0eestimated_rows\x18\x06 \x01(\x04H\x00R\restimatedRows\x88\x01\x01B\x11\n" +
-	"\x0f_estimated_rows\"\xb1\x01\n" +
+	"\x0f_estimated_rows\"\xcb\x01\n" +
 	"\vFoundColumn\x12\x1e\n" +
 	"\x04name\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\xff\x01R\x04name\x12-\n" +
 	"\rdeclared_type\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\xff\x01R\fdeclaredType\x12\x1a\n" +
 	"\bnullable\x18\x03 \x01(\bR\bnullable\x127\n" +
-	"\x06cursor\x18\x04 \x01(\x0e2\x15.bridge.v1.CursorKindB\b\xbaH\x05\x82\x01\x02\x10\x01R\x06cursor\"\xae\x01\n" +
+	"\x06cursor\x18\x04 \x01(\x0e2\x15.bridge.v1.CursorKindB\b\xbaH\x05\x82\x01\x02\x10\x01R\x06cursor\x12\x18\n" +
+	"\aindexed\x18\x05 \x01(\bR\aindexed\"\xae\x01\n" +
 	"\x0fFoundForeignKey\x12\"\n" +
 	"\acolumns\x18\x01 \x03(\tB\b\xbaH\x05\x92\x01\x02\b\x01R\acolumns\x12B\n" +
 	"\x0ereferred_table\x18\x02 \x01(\v2\x13.bridge.v1.TableRefB\x06\xbaH\x03\xc8\x01\x01R\rreferredTable\x123\n" +
