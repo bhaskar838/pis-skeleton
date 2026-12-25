@@ -424,7 +424,10 @@ MOMENT = datetime(2026, 3, 2, 9, 30, 0, 500000)  # noqa: DTZ001
         ("datetime", "datetime", MOMENT, "2026-03-02T09:30:00.500", "CONVERT(datetime, @P1)"),
         ("smalldatetime", "smalldatetime", MOMENT, "2026-03-02T09:30:00", "CONVERT(smalldatetime, @P1)"),
         ("datetime2(7)", "datetime2", MOMENT, "2026-03-02T09:30:00.500000", "CONVERT(datetime2(7), @P1)"),
-        # as fine as the server keeps it, when a page ended there
+        # as fine as the server keeps it, when a page ended there, and as its old types take it
+        ("datetime", "datetime", "2026-03-02T09:30:00.123000", "2026-03-02T09:30:00.123", "CONVERT(datetime, @P1)"),
+        ("smalldatetime", "smalldatetime", "2026-03-02T09:30:00.500000", "2026-03-02T09:30:00",
+         "CONVERT(smalldatetime, @P1)"),
         ("datetime2(7)", "datetime2", "2026-03-02T09:30:00.1234567", "2026-03-02T09:30:00.1234567",
          "CONVERT(datetime2(7), @P1)"),
         ("datetimeoffset(7)", "datetimeoffset", MOMENT.replace(tzinfo=UTC), "2026-03-02T09:30:00.500000+00:00",

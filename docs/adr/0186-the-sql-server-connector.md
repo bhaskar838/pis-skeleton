@@ -147,7 +147,7 @@ for `not_found` say both.
   Keyset pages need no common moment.
 
 ## What the first real server showed
-The tests ran on SQL Server 2025 for the first time in CI, after the connector was in the main branch. Five things were
+The tests ran on SQL Server 2025 for the first time in CI, after the connector was in the main branch. Six things were
 not as the stand-in had them:
 
 1. A statement longer than a packet (4,096 bytes) broke the connection: §2. The stand-in now hangs up as well.
@@ -155,6 +155,8 @@ not as the stand-in had them:
 3. A connection that was over came back from the pool with the settings it had: §3.
 4. A `datetime` inside a `sql_variant` was made a `datetime2` first, which added digits its owner never wrote.
 5. The style that writes every digit of a `float` is known to servers since 2016 only; DCS reads older ones.
+6. A page that ended at a `datetime` of a key could not be gone on from: DCS keeps such a value with six digits of a
+   second, and that type takes three at the most. A value between two syncs was right already, and so was the agent's.
 
 ## Tests
 - `connectors/mssql/tests/test_gate.py`: Microsoft's own driver through the gate, against a stand-in server that speaks

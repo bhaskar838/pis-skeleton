@@ -105,6 +105,8 @@ MOVED: Final = "timestamp"  # ``rowversion``'s older name, and the catalog's
 KEPT_AS: Final = "binary(8)"  # what one is anywhere but in its own column
 ROW_START: Final = 1  # a temporal table's: when the transaction that wrote the row began
 SEVENTHS: Final = re.compile(r"\.(\d{1,7})")
+# the digits of a second they take
+OLDER: Final = {"datetime": ("milliseconds", 3), "smalldatetime": ("seconds", 0)}
 LONGEST: Final[ColumnElement[Any]] = literal_column("nvarchar(max)")
 ISO: Final[ColumnElement[Any]] = literal_column("126")
 
@@ -173,9 +175,17 @@ class Declared(dictionary.Declared):
     def bind_processor(self, dialect: Any) -> Callable[[Any], Any] | None:
         if READ_AS[self.kind] is not datetime:
             return None
-        # to the third of a second's thousandth, which the server's oldest type keeps, or as fine as Python's
-        to = {"datetime": "milliseconds", "smalldatetime": "seconds"}.get(self.kind, "microseconds")
-        return lambda value: value.isoformat(timespec=to) if isinstance(value, datetime) else value
+        # as fine as Python's, but for the two old types, which take a longer fraction for no date at all
+        to, digits = OLDER.get(self.kind, ("microseconds", 7))
+
+        def written(value: Any) -> Any:
+            if isinstance(value, datetime):
+                return value.isoformat(timespec=to)
+            if isinstance(value, str):  # as ``iso`` made it, when a page ended there
+                return SEVENTHS.sub(lambda found: found[0][: digits + 1] if digits else "", value)
+            return value
+
+        return written
 
     def result_processor(self, dialect: Any, coltype: Any) -> Callable[[Any], Any] | None:
         read = iso if READ_AS[self.kind] is datetime or self.kind == "time" else None
