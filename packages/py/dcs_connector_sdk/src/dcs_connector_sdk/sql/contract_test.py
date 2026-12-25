@@ -12,7 +12,8 @@ which moves that cursor on some rows as the database's owner. The cases:
   found with a key and its cursor among the candidates.
 * ``values``: every table discovery found reads, and every value is text, a whole number, a boolean or null (in the
   objects and lists of an engine that holds documents, every leaf).
-* ``pages``: keyset pages reach the end: two rows a page reads what one page does, no row twice.
+* ``pages``: keyset pages reach the end: two rows a page reads what one page does, no row twice; and so does a table
+  whose pages end at a row for their size in bytes, however many were asked for.
 * ``resume``: under a row guard of two rows, a snapshot goes on across syncs from where it stopped and ends with every
   row read once.
 * ``increment``: after the snapshot, an increment reads the rows ``touch`` moved and those at the cursor only, the
@@ -242,13 +243,15 @@ class _Suite:
     def pages(self, table: StreamDescriptor) -> set[tuple[Any, ...]]:
         selection = StreamSelection(table.name, cursor=self.fixture.cursor)
         whole = self.keys(table, _read(self.connector(), self.fixture.cfg, selection).records)
-        paged = self.keys(table, _read(self.connector(page_rows=2), self.fixture.cfg, selection).records)
-        if len(set(paged)) != len(paged):
-            self.note("pages", table.name, "a row was read twice")
-        if set(paged) != set(whole) or len(whole) < 3:
-            self.note(
-                "pages", table.name, "pages of two rows did not read what one page does (or under 3 rows)"
-            )
+        ways = {"of two rows": self.connector(page_rows=2), "that end at a row": self.connector(page_bytes=1)}
+        for what, connector in ways.items():
+            paged = self.keys(table, _read(connector, self.fixture.cfg, selection).records)
+            if len(set(paged)) != len(paged):
+                self.note("pages", table.name, "a row was read twice")
+            if set(paged) != set(whole) or len(whole) < 3:
+                self.note(
+                    "pages", table.name, f"pages {what} did not read what one page does (or under 3 rows)"
+                )
         return set(whole)
 
     def resume(self, table: StreamDescriptor, every: set[tuple[Any, ...]]) -> StreamState | None:

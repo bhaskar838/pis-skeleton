@@ -36,7 +36,7 @@ import psycopg
 from psycopg.types.datetime import DateLoader, TimeLoader, TimestampLoader, TimestamptzLoader, TimetzLoader
 from psycopg.types.json import set_json_loads
 from psycopg.types.string import TextLoader
-from sqlalchemy import Column, Connection, text
+from sqlalchemy import Column, Connection, Table, text
 from sqlalchemy.dialects.postgresql import ARRAY, DOMAIN
 from sqlalchemy.dialects.postgresql.ranges import AbstractRange
 from sqlalchemy.exc import SQLAlchemyError
@@ -73,6 +73,15 @@ PARTITIONS = text(
     "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
     "WHERE n.nspname = :namespace AND c.relispartition"
 )
+# What a table's values above two kilobytes come to, compressed, where they are kept apart. Of a view, a table in parts
+# or another server's: nothing is known, no row
+LARGE_VALUES = text(
+    "SELECT COALESCE(pg_catalog.pg_relation_size(c.reltoastrelid), 0) FROM pg_catalog.pg_class c "
+    "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+    "WHERE n.nspname = :namespace AND c.relname = :name AND c.relkind IN ('r', 'm')"
+)
+FETCH = 1_000  # rows an answer brings at a time
+FETCH_LARGE = 100  # of a table whose large values come to more than a page
 # libpq's words for a connection that failed before any SQLSTATE (English: libpq's own messages are not translated
 # unless the worker's locale says so, and the worker's is C).
 CONNECT_WORDS: tuple[tuple[str, CheckReason], ...] = (
@@ -199,6 +208,14 @@ class Postgres(DatabaseConnector):
     def estimates(self, conn: Connection, namespace: str | None) -> Mapping[tuple[str | None, str], int]:
         rows = conn.execute(ESTIMATES, {"namespace": namespace}).all()
         return {(namespace, str(name)): int(count) for name, count in rows}
+
+    def held_rows(self, conn: Connection, table: Table) -> int:
+        """Each time is a question to the server and its answer: many, unless the table is known to hold much in large
+        values, or nothing is known of it."""
+        asked = {"namespace": table.schema, "name": table.name}
+        large = conn.execute(LARGE_VALUES, asked).scalar()
+        small = large is not None and large <= self.limits.page_bytes
+        return FETCH if small else FETCH_LARGE
 
     def hints(self, conn: Connection, namespace: str | None) -> Hints:
         partitions = conn.execute(PARTITIONS, {"namespace": namespace}).scalars().all()

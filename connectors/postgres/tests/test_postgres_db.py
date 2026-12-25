@@ -22,12 +22,14 @@ from typing import Any
 import psycopg
 import pytest
 from psycopg import sql
+from sqlalchemy import MetaData, Table
 from sqlalchemy.exc import DBAPIError
 
 from acquire_worker.egress import database_reach
 from acquire_worker.sources import SourceTls
 from control_api.certificates_testing import Issued, authority, issue
 from dcs_connector_postgres import Postgres
+from dcs_connector_postgres.connector import FETCH, FETCH_LARGE
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.sql import contract_test
 from dcs_connector_sdk.sql.connector import Limits, Target, Tls
@@ -306,6 +308,41 @@ def test_the_transaction_itself_refuses_a_superusers_writes(shop: Shop, statemen
     assert (
         getattr(raised.value.orig, "sqlstate", None) == "25006"
     )  # read_only_sql_transaction, no other failure
+
+
+def test_many_rows_are_fetched_at_a_time_unless_they_may_be_large(shop: Shop) -> None:
+    pg = connector(shop)
+    with pg.session(shop.reader) as conn:
+        found = {
+            name: pg.held_rows(conn, Table(name, MetaData(), schema="public"))
+            for name in ("orders", "events", "events_2026_01", "big_orders", "totals")
+        }
+    many, few = FETCH, FETCH_LARGE
+    assert found == {
+        "orders": many,
+        "events": few,  # its parts are asked for nothing
+        "events_2026_01": many,
+        "big_orders": few,  # a view: nothing is known
+        "totals": many,
+    }
+    with shop.server.admin(shop.owner.settings["database"]) as raw:
+        raw.execute("CREATE TABLE papers (id int PRIMARY KEY, body text)")
+        raw.execute("ALTER TABLE papers ALTER body SET STORAGE EXTERNAL")
+        raw.execute(
+            "INSERT INTO papers SELECT i, CASE WHEN i > 10 THEN repeat('x', 300000) END "
+            "FROM generate_series(1, 40) i"
+        )
+    try:
+        small = connector(shop, page_bytes=1_000_000)
+        with small.session(shop.reader) as conn:
+            assert small.held_rows(conn, Table("papers", MetaData(), schema="public")) == few
+        events = list(small.read(shop.reader, [StreamSelection("papers")], {}))
+        pages = [e.records for e in events if isinstance(e, RecordBatch)]
+        assert [r["id"] for page in pages for r in page] == list(range(1, 41))
+        assert max(len(page) for page in pages[1:]) <= 4 < len(pages)
+    finally:
+        with shop.server.admin(shop.owner.settings["database"]) as raw:
+            raw.execute("DROP TABLE papers")
 
 
 def test_a_statement_past_the_timeout_is_ended(shop: Shop) -> None:

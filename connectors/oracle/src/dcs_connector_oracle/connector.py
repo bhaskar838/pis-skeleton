@@ -33,12 +33,14 @@ import oracledb
 from sqlalchemy import Connection, Table
 from sqlalchemy.exc import SQLAlchemyError
 
-from dcs_connector_oracle.catalog import Catalog
+from dcs_connector_oracle.catalog import LARGE, Catalog, Declared
 from dcs_connector_oracle.wire import RedirectedError, Trust, way
 from dcs_connector_sdk.sql.connector import DatabaseConnector, Target
 from dcs_connector_sdk.types import CheckReason, ResolvedConfig
 
-FETCH: Final = 1_000  # rows an answer brings at a time
+FETCH: Final = 500  # rows an answer brings at a time
+FETCH_LARGE: Final = 50  # of a table with large objects or a LONG
+UNBOUNDED: Final = {*LARGE, "long", "long raw"}
 PLAIN: Final = re.compile(r"[A-Za-z][A-Za-z0-9_$#]*")  # a name Oracle keeps in capitals when nobody quotes it
 SETTINGS: Final = (
     "ALTER SESSION SET NLS_SORT = BINARY NLS_COMP = BINARY NLS_NUMERIC_CHARACTERS = '.,' "
@@ -86,7 +88,7 @@ def _spoken() -> Iterator[None]:
 class _Cursor(oracledb.Cursor):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.arraysize = self.prefetchrows = FETCH
+        self.arraysize = self.prefetchrows = self.connection.fetch  # type: ignore[attr-defined] # a Session's
 
     def execute(self, *args: Any, **kwargs: Any) -> Any:
         with _spoken():
@@ -106,6 +108,8 @@ class _Cursor(oracledb.Cursor):
 
 
 class Session(oracledb.Connection):
+    fetch = FETCH  # of the table that is open
+
     def cursor(self, scrollable: bool = False, handle: Any = None) -> _Cursor:
         self._verify_connected()
         return _Cursor(self, scrollable, handle=handle)
@@ -185,6 +189,13 @@ class Oracle(DatabaseConnector):
         with self.own_statements(conn):
             conn.connection.rollback()
             conn.exec_driver_sql(READ_ONLY)
+
+    def held_rows(self, conn: Connection, table: Table) -> int:
+        """The driver asks for as many at a time, and has to be told before the statement is."""
+        large = any(isinstance(c.type, Declared) and c.type.kind in UNBOUNDED for c in table.columns)
+        rows = FETCH_LARGE if large else FETCH
+        conn.connection.driver_connection.fetch = rows  # type: ignore[union-attr]
+        return rows
 
     # -- the catalog -----------------------------------------------------------------------------------------------
 

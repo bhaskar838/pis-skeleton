@@ -24,6 +24,7 @@ from sqlalchemy import (
     Column,
     ColumnElement,
     Connection,
+    CursorResult,
     Integer,
     MetaData,
     Table,
@@ -509,19 +510,105 @@ def test_pages_are_sized_by_what_the_rows_weigh(db: Path, monkeypatch: pytest.Mo
     sizes = [len(e.records) for e in events if isinstance(e, RecordBatch)]
     assert sizes == [1, 6]  # one row to learn their size, then ten times as many
 
-    monkeypatch.setattr(reading, "PAGE_BYTES", 200)  # two such rows
-    events = run(lite(), db, StreamSelection("orders", cursor="updated_at"))
+    small = lite(page_bytes=200)  # two such rows
+    events = run(small, db, StreamSelection("orders", cursor="updated_at"))
     assert [len(e.records) for e in events if isinstance(e, RecordBatch)] == [1, 2, 2, 2]
     assert [r["id"] for r in records(events)] == list(range(1, 8))
 
-    monkeypatch.setattr(reading, "PAGE_BYTES", 1)  # never less than a row
-    clock = Clock()
-    first = final(run(lite(clock), db, StreamSelection("orders", cursor="updated_at")))
+    clock = Clock()  # never less than a row
+    first = final(run(lite(clock, page_bytes=1), db, StreamSelection("orders", cursor="updated_at")))
     change(db, update(ORDERS).where(ORDERS.c.id < 4).values(updated_at=T0 + timedelta(days=1)))
     clock.now += timedelta(hours=1)
-    more = run(lite(clock), db, StreamSelection("orders", cursor="updated_at"), state={"orders": first})
+    again = lite(clock, page_bytes=1)
+    more = run(again, db, StreamSelection("orders", cursor="updated_at"), state={"orders": first})
     changed = [e for e in more if isinstance(e, RecordBatch) and e.records]
     assert [[r["id"] for r in e.records] for e in changed] == [[7], [1], [2], [3]]  # 7: at the cursor
+
+
+class Watched(Lite):
+    """Counts the answers it gave up."""
+
+    HELD_ROWS = 1
+
+    def __init__(self, **limits: Any) -> None:
+        super().__init__(nearby, clock=Clock(), limits=Limits(**limits))
+        self.given_up = 0
+
+    def abandon(self, conn: Connection, answer: CursorResult[Any]) -> None:
+        self.given_up += 1
+        super().abandon(conn, answer)
+
+
+def documents(path: Path, *sizes: int, key: bool = True) -> None:
+    """A table of documents of so many bytes each."""
+    with sqlite3.connect(path) as raw:
+        raw.execute(f"CREATE TABLE papers (id INTEGER {'PRIMARY KEY' if key else ''}, body BLOB)")
+        raw.executemany("INSERT INTO papers VALUES (?, zeroblob(?))", list(enumerate(sizes, start=1)))
+    raw.close()
+
+
+@pytest.mark.parametrize("key", [True, False])
+def test_a_page_ends_at_its_size_in_bytes(db: Path, key: bool) -> None:
+    """Whatever the rows before them weighed: a page asked for by small rows ends among large ones."""
+    documents(db, *[10] * 40, *[4_000] * 12, *[10] * 40, key=key)
+    connector = Watched(page_bytes=10_000)
+    events = run(connector, db, StreamSelection("papers"))
+    batches = [e for e in events if isinstance(e, RecordBatch)]
+    assert [r["id"] for r in records(events)] == list(range(1, 93))
+    raw = [sum(len(str(r["body"])) // 2 - 1 for r in b.records) for b in batches]
+    assert max(raw) < 10_000 + 4_000  # what it holds, and the row it ends with
+    assert len(batches) >= 5
+    # One statement reads a table without a key: a page's end is not its answer's
+    assert connector.given_up == (2 if key else 0)
+
+
+def test_what_is_left_out_is_weighed_too(db: Path) -> None:
+    """A value above the cap lands as null, but the driver held all of it."""
+    documents(db, *[4_900] * 30)
+    connector = Watched(page_bytes=10_000, max_value_bytes=1_000)
+    events = run(connector, db, StreamSelection("papers"))
+    assert [len(e.records) for e in events if isinstance(e, RecordBatch)] == [3, *[2] * 13, 1]
+    assert logs(events) == [("value_too_large", 30)]
+    assert connector.given_up == 1  # the first page's; the others ask for as many as fit
+
+
+def test_an_answer_nobody_waits_for_is_given_up(db: Path) -> None:
+    connector = Watched(page_rows=2)
+    events = connector.read(config(db), [StreamSelection("audit_log")], {})
+    next(events)
+    events.close()  # type: ignore[attr-defined]  # a sync that is cancelled
+    assert connector.given_up == 1
+
+
+def test_rows_are_fetched_by_what_the_largest_so_far_weighs() -> None:
+    size = reading.PageSize(50_000, 1_000_000)
+    size.rows = size.most
+    asked: list[int] = []
+
+    def fetch(rows: int) -> list[tuple[bytes]]:
+        asked.append(rows)
+        return [(b"x" * (100_000 if len(asked) == 5 else 10),) for _ in range(rows)]
+
+    page = size.gather(fetch, 500)
+    assert asked == [1, 10, 100, 500, 500]  # never more than 500, whatever they weighed before
+    assert (page.cut, page.ended) == (True, False)
+    page = size.gather(fetch, 500)
+    assert asked[5:7] == [11, 10]  # no more than fit, were they all like the largest
+
+
+@pytest.mark.parametrize(
+    ("value", "weight"),
+    [
+        ("नमस्ते", 6),
+        (b"abc", 3),
+        (memoryview(b"abc"), 3),
+        ({"note": ["ab", 1, None], "more": {"x": "abc"}}, 4 + 2 + 16 + 4 + 1 + 3),
+        (Decimal("1.5"), 8),
+        (None, 8),
+    ],
+)
+def test_a_value_is_weighed_whatever_the_driver_made_of_it(value: Any, weight: int) -> None:
+    assert reading.weigh(value) == weight
 
 
 def test_a_snapshot_without_a_cursor_reads_it_all_every_sync(db: Path) -> None:

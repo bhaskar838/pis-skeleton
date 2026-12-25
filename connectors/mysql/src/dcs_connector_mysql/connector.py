@@ -13,6 +13,9 @@ commit it would imply), at ``READ COMMITTED``: a long read holds back no clean-u
 statement and lock timeouts, a wait after which the server ends an abandoned session, UTC and a fixed ``sql_mode``.
 The server's statement timer is MySQL 5.7's and MariaDB 10.1's; an older server has the driver's own limit alone.
 
+**An answer** is read as it comes, a row at a time. MySQL sends one to its end whoever reads it, so a page that ends
+early, at its size in bytes, ends the connection too, and the next page begins on another.
+
 **Values.** A date of zeros is how MySQL writes "none": null, and counted. Any other date Python cannot hold (no day, no
 month, 31 February) keeps the server's text, and so do ``TIME`` (it may be 27 hours, or negative), JSON, ``ENUM`` and
 ``SET``. A ``TIMESTAMP`` is an instant and carries its offset; a ``DATETIME`` has none, and gets none.
@@ -33,7 +36,8 @@ from typing import Any, Final
 import pymysql
 from pymysql.constants import CLIENT, CR, FIELD_TYPE
 from pymysql.converters import conversions
-from sqlalchemy import CHAR, Column, Connection, Table, cast
+from pymysql.cursors import SSCursor
+from sqlalchemy import CHAR, Column, Connection, CursorResult, Table, cast
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -111,22 +115,56 @@ CONVERSIONS: Final[Mapping[Any, Callable[..., Any]]] = {
 }
 
 
-class Session(pymysql.connections.Connection):  # type: ignore[misc] # PyMySQL ships no types
+# What the driver raises about a server that does not keep to the protocol
+BROKEN: Final = (AssertionError, LookupError, RuntimeError, UnicodeError, struct.error)
+
+
+class Rows(SSCursor):  # type: ignore[misc] # PyMySQL ships no types
+    """An answer read a row at a time. What goes wrong on the way is marked: the statement was taken long before."""
+
+    def read_next(self) -> Any:
+        try:
+            return super().read_next()
+        except pymysql.err.Error as exc:
+            exc.reading = True
+            raise
+        except BROKEN as exc:
+            self.connection._force_close()  # what else it sent is not to be read as an answer
+            raise pymysql.err.InternalError(type(exc).__name__) from None
+
+
+class Session(pymysql.connections.Connection):  # type: ignore[misc]
     """PyMySQL's connection. A server that does not keep to the protocol (or asks for a local file, which the driver
     refuses) makes it raise whatever it was doing: here that is the server's error, as the others are."""
 
-    BROKEN: Final = (AssertionError, LookupError, RuntimeError, UnicodeError, struct.error)
+    _result: Any = None
+
+    def cursor(self, cursor: Any = None) -> Any:
+        return super().cursor(Rows if cursor is SSCursor else cursor)
+
+    def rollback(self) -> None:
+        """Nothing is ever committed, and a connection that ends is rolled back: one that has, or is still being sent
+        an answer nobody reads, needs no more than that."""
+        if self._result is not None and self._result.unbuffered_active:
+            self._force_close()
+        if self.open:
+            super().rollback()
+
+    def _force_close(self) -> None:
+        super()._force_close()
+        if self._result is not None:
+            self._result.unbuffered_active = False  # else the driver goes on to read the rest of it
 
     def connect(self, sock: socket.socket | None = None) -> None:
         try:
             super().connect(sock)
-        except self.BROKEN as exc:
+        except BROKEN as exc:
             raise pymysql.err.InternalError(type(exc).__name__) from None
 
     def query(self, sql: str | bytes, unbuffered: bool = False) -> int:
         try:
             return int(super().query(sql, unbuffered))
-        except self.BROKEN as exc:
+        except BROKEN as exc:
             self._force_close()  # what else it sent is not to be read as an answer
             raise pymysql.err.InternalError(type(exc).__name__) from None
 
@@ -214,6 +252,15 @@ class MySQL(DatabaseConnector):
         ):
             conn.exec_driver_sql(statement)
 
+    def abandon(self, conn: Connection, answer: CursorResult[Any]) -> None:
+        conn.invalidate()  # closed, whatever is still on its way
+        answer.close()
+
+    def between_pages(self, conn: Connection) -> None:
+        if conn.invalidated:
+            conn.rollback()
+            self.begin(conn)
+
     # -- the catalog -----------------------------------------------------------------------------------------------
 
     def catalogue(self, conn: Connection) -> Catalog:
@@ -252,7 +299,8 @@ class MySQL(DatabaseConnector):
         orig = getattr(exc, "orig", None)
         if not isinstance(orig, pymysql.err.Error):
             return super().reason_for(exc)
-        number, signed_in = _number(orig), getattr(exc, "statement", None) is not None
+        number = _number(orig)
+        signed_in = getattr(exc, "statement", None) is not None or getattr(orig, "reading", False)
         if number == ACCESS_DENIED and signed_in:
             return "forbidden"  # a view that runs as an account the server no longer has
         if number in REASONS:

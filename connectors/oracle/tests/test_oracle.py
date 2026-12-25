@@ -28,7 +28,16 @@ from control_api.certificates_testing import Issued, authority, issue, tls_serve
 from dcs_connector_oracle import Oracle
 from dcs_connector_oracle import catalog as catalog_module
 from dcs_connector_oracle.catalog import LEFT_OUT, Catalog, Declared, declared, document, interval, iso
-from dcs_connector_oracle.connector import READ_ONLY, REFUSE_WRITES, SETTINGS, Session, _as_kept, kept_name
+from dcs_connector_oracle.connector import (
+    FETCH,
+    FETCH_LARGE,
+    READ_ONLY,
+    REFUSE_WRITES,
+    SETTINGS,
+    Session,
+    _as_kept,
+    kept_name,
+)
 from dcs_connector_oracle.wire import RedirectedError, Sockets, way
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.sql.connector import Limits, Target, Tls
@@ -201,12 +210,27 @@ def test_numbers_and_large_objects_come_whole() -> None:
     assert _as_kept(cursor, SimpleNamespace(type_code=oracledb.DB_TYPE_VARCHAR)) is None
 
 
+@pytest.mark.parametrize(
+    ("kind", "rows"),
+    [("number", FETCH), ("clob", FETCH_LARGE), ("json", FETCH_LARGE), ("long raw", FETCH_LARGE)],
+)
+def test_the_driver_asks_for_few_rows_at_a_time_of_a_table_with_large_objects(kind: str, rows: int) -> None:
+    """It has to know before the statement: what it fetches ahead is as many again."""
+    session = Session.__new__(Session)
+    session._impl = SimpleNamespace(create_cursor_impl=lambda scrollable: SimpleNamespace())
+    conn: Any = SimpleNamespace(connection=SimpleNamespace(driver_connection=session))
+    columns = [Column("id", Declared("NUMBER", "number")), Column("scan", Declared(kind.upper(), kind))]
+    assert oracle().held_rows(conn, Table("papers", MetaData(), *columns)) == rows
+    cursor = session.cursor()
+    assert (cursor.arraysize, cursor.prefetchrows) == (rows, rows)
+
+
 def test_a_server_that_breaks_the_protocol_is_the_servers_error(monkeypatch: pytest.MonkeyPatch) -> None:
     """The driver raises whatever it was doing: nothing of it may pass for DCS's own."""
     session = Session.__new__(Session)
     session._impl = SimpleNamespace(create_cursor_impl=lambda scrollable: SimpleNamespace())
     cursor = session.cursor()
-    assert (cursor.arraysize, cursor.prefetchrows) == (1_000, 1_000)
+    assert (cursor.arraysize, cursor.prefetchrows) == (FETCH, FETCH)
 
     def broken(*_: Any, **__: Any) -> Any:
         raise struct.error("unpack requires a buffer of 4 bytes")

@@ -18,15 +18,17 @@ from typing import Any
 import pymysql
 import pytest
 from pymysql.constants import CLIENT, FIELD_TYPE
-from sqlalchemy import Column
+from sqlalchemy import Column, Connection, create_engine, text
 from sqlalchemy.dialects import mysql as mysql_dialect
 from sqlalchemy.exc import DBAPIError, NoSuchTableError, OperationalError, ProgrammingError
+from sqlalchemy.pool import NullPool
 
 from acquire_worker.egress import database_reach
 from acquire_worker.sources import SourceTls
 from control_api.certificates_testing import Issued, authority, issue, tls_server
 from dcs_connector_mysql import MySQL
 from dcs_connector_mysql import catalog as catalog_module
+from dcs_connector_mysql import connector as connector_module
 from dcs_connector_mysql.catalog import Catalog, Declared
 from dcs_connector_mysql.connector import CONVERSIONS, NoDate
 from dcs_connector_sdk.rest import ConnectorError
@@ -179,9 +181,10 @@ def test_a_pinned_certificate_is_that_one_whoever_signed_it() -> None:
 
 
 def conversation(
-    reply: Callable[[bytes], bytes | None], heard: list[bytes]
+    reply: Callable[[bytes], bytes | list[bytes] | None], heard: list[bytes]
 ) -> Callable[[socket.socket], bool]:
-    """A server with no TLS: it lets anyone in, then answers each packet with ``reply``'s, or not at all (None)."""
+    """A server with no TLS: it lets anyone in, then answers each packet with ``reply``'s, or several, or not at all
+    (None)."""
 
     def talk(sock: socket.socket) -> bool:
         sock.sendall(greeting(tls=False))
@@ -195,8 +198,8 @@ def conversation(
                 said += sock.recv(size - len(said))
             heard.append(said)
             answer = b"\0\0\0\x02\0\0\0" if len(heard) == 1 else reply(said)
-            if answer is not None:
-                sock.sendall(packet(header[3] + 1, answer))
+            for n, payload in enumerate([answer] if isinstance(answer, bytes) else answer or [], start=1):
+                sock.sendall(packet(header[3] + n, payload))
 
     return talk
 
@@ -234,6 +237,74 @@ def test_a_server_that_asks_for_a_file_or_breaks_the_protocol_gets_nothing(answe
     asked = next(i for i, said in enumerate(heard) if said[1:4].upper() == b"SEL")
     assert all(said[:1] in (b"\x03", b"\x01") for said in heard[asked:])  # queries and goodbye: never a file
     assert not any(b"root:" in said for said in heard)
+
+
+# An answer of one column, x, and its first row, 1: then nothing, until the server says more
+BEGUN = [
+    b"\x01",
+    b"\x03def\0\0\0\x01x\0\x0c" + struct.pack("<HIBHBxx", 45, 80, FIELD_TYPE.VAR_STRING, 0, 0),
+    b"\xfe\0\0\x02\0",
+    b"\x011",
+]
+
+
+@contextmanager
+def reading(*more: bytes, heard: list[bytes] | None = None) -> Iterator[tuple[MySQL, Connection, Any]]:
+    """An answer whose first row was read; the server went on with ``more``."""
+
+    def reply(said: bytes) -> bytes | list[bytes]:
+        return [*BEGUN, *more] if said[1:4] == b"SEL" else OK
+
+    with tls_server(authority(), conversation(reply, [] if heard is None else heard)) as port:
+        connector = tunnelled(port, statement_timeout_s=1)
+        there = Target("db.internal", "127.0.0.1", port, Tls("none"))
+        engine = create_engine(
+            "mysql+pymysql://",
+            creator=lambda: connector.dbapi_connect(CFG, there),
+            poolclass=NullPool,
+            _initialize=False,
+        )
+        with engine.connect() as conn:
+            answer = conn.execute(text("SELECT x"), execution_options={"stream_results": True})
+            assert answer.fetchmany(1) == [("1",)]
+            yield connector, conn, answer
+
+
+@pytest.mark.parametrize(
+    ("more", "reason"),
+    [
+        ([refusal(1045)[4:]], "forbidden"),  # not the sign-in's: that was long before
+        ([], "timed_out"),  # nor is a server that says no more out of reach
+        ([b"\x05ab"], "vendor_error"),  # a row that is none
+    ],
+)
+def test_an_answer_that_goes_wrong_on_the_way_says_why(
+    more: list[bytes], reason: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(connector_module, "GRACE_S", 0)
+    with reading(*more) as (connector, _, answer):
+        with pytest.raises(DBAPIError) as raised:
+            answer.fetchmany(1)
+        assert connector.reason_for(raised.value) == reason
+
+
+def test_an_answer_given_up_ends_its_connection_and_the_next_begins_as_the_first_did() -> None:
+    heard: list[bytes] = []
+    with reading(heard=heard) as (connector, conn, answer):
+        connector.between_pages(conn)  # nothing was given up
+        started, first = time.monotonic(), conn.connection.driver_connection
+        connector.abandon(conn, answer)
+        assert time.monotonic() - started < 0.5  # it waits for nothing the server has still to send
+        connector.between_pages(conn)
+        second = conn.connection.driver_connection
+        assert first is not None and second is not None and second is not first
+        assert (first.open, second.open) == (False, True)
+        # A session that ends in the middle of an answer waits for no more of it either
+        again = conn.execute(text("SELECT x"), execution_options={"stream_results": True})
+        assert again.fetchmany(1) == [("1",)]
+    assert time.monotonic() - started < 1 and not second.open
+    begins = [said for said in heard if b"START TRANSACTION READ ONLY" in said]
+    assert len(begins) == 1  # the first connection was the test's own
 
 
 def test_a_server_that_says_nothing_is_given_up() -> None:

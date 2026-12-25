@@ -22,7 +22,17 @@ from contextlib import contextmanager
 from datetime import datetime
 from typing import Any, ClassVar, Final
 
-from sqlalchemy import Column, Connection, MetaData, Table, UniqueConstraint, create_engine, event, inspect
+from sqlalchemy import (
+    Column,
+    Connection,
+    CursorResult,
+    MetaData,
+    Table,
+    UniqueConstraint,
+    create_engine,
+    event,
+    inspect,
+)
 from sqlalchemy.exc import DBAPIError, NoSuchTableError, OperationalError, SAWarning, SQLAlchemyError
 from sqlalchemy.pool import NullPool
 from sqlalchemy.sql import Select, TextClause
@@ -50,6 +60,7 @@ from dcs_connector_sdk.types import CheckReason, ResolvedConfig, StreamSelection
 # A type SQLAlchemy does not know is read as the driver gives it (its text). The warning names an owner's column.
 warnings.filterwarnings("ignore", message="Did not recognize type", category=SAWarning)
 
+STREAMED: Final = {"stream_results": True}  # rows come as they are fetched, where the driver can
 OWN: Final = "dcs_own_statements"  # in a connection's ``info`` while the session itself is begun
 
 
@@ -76,6 +87,9 @@ class DatabaseConnector(TableConnector):
     DIALECT: ClassVar[str]  # SQLAlchemy's dialect and driver: postgresql+psycopg
     FAILURES = (SQLAlchemyError,)
     SYSTEM_NAMESPACES: ClassVar[frozenset[str]] = frozenset({"information_schema"})
+    HELD_ROWS: ClassVar[int] = (
+        10  # rows asked of the driver at a time: no slower than many, where it streams them
+    )
     # Whether the session must refuse what is no ``SELECT``, because the engine's own transaction does not
     SELECTS_ONLY: ClassVar[bool] = False
 
@@ -99,6 +113,17 @@ class DatabaseConnector(TableConnector):
         """Before each page of a table but its first. An engine whose read-only transaction sees the database as it was
         when it began (Oracle) begins another here, inside ``own_statements``: it keeps old rows for minutes, not for as
         long as a large table takes."""
+
+    def held_rows(self, conn: Connection, table: Table) -> int:
+        """How many of this table's rows are asked of the driver, and held, at a time. An engine that answers each such
+        question on its own (PostgreSQL) asks for many where they are known to be small."""
+        return self.HELD_ROWS
+
+    def abandon(self, conn: Connection, answer: CursorResult[Any]) -> None:
+        """An answer DCS reads no further: the page ended at its size in bytes, or nobody waits for the rest. An
+        engine whose driver would read it to its end first (MySQL's) ends the connection here instead, and begins
+        again in ``between_pages``."""
+        answer.close()
 
     def namespaces(self, conn: Connection, cfg: ResolvedConfig) -> list[str | None]:
         """The namespaces discovery looks in: every schema but the engine's own, or ``[None]`` for an engine whose
@@ -318,30 +343,47 @@ class SqlTable:
         cursor = None if since is None else self._cursor
         order = [c if c is cursor else self.connector.ordered(c) for c in columns]
         below = None if cursor is None else self.connector.upper_bound(self.conn, cursor)
+        held = self.connector.held_rows(self.conn, self.table)
         while True:
-            asked = size.rows
             query = statements.page(
                 self.table,
                 order,
-                asked,
+                size.rows,
                 position=after,
                 since=None if cursor is None else (cursor, since),
                 below=below,
             )
-            rows = self.conn.execute(query).all()
-            if rows:
-                after = tuple(rows[-1]._mapping[c] for c in columns)
-                yield Chunk(rows, tuple(encode(v) for v in after), last=len(rows) < asked)
-            if len(rows) < asked:
+            answer = self.conn.execute(query, execution_options=STREAMED)
+            found = size.gather(answer.fetchmany, held)
+            if found.cut:
+                self.connector.abandon(self.conn, answer)
+            else:
+                answer.close()
+            if found.rows:
+                after = tuple(found.rows[-1]._mapping[c] for c in columns)
+                yield Chunk(found.rows, tuple(encode(v) for v in after), found.ended, found.weight)
+            if found.ended:
                 return
             self.connector.between_pages(self.conn)
 
     def whole(self, most: int) -> Iterator[Sequence[Any]]:
         """One streamed statement. It asks for no more than one row past ``most``: a driver that must read an answer to
         its end does not read a billion rows of it."""
-        rows_held = min(self.connector.limits.page_rows, STREAM_ROWS)
-        streamed = self.conn.execution_options(stream_results=True, yield_per=rows_held)
-        yield from streamed.execute(statements.select_all(self.table, most + 1)).partitions()
+        limits = self.connector.limits
+        size = PageSize(min(limits.page_rows, STREAM_ROWS), limits.page_bytes)
+        size.rows = size.most  # one statement: nothing is asked for again
+        held = self.connector.held_rows(self.conn, self.table)
+        answer = self.conn.execute(statements.select_all(self.table, most + 1), execution_options=STREAMED)
+        ended = False
+        try:
+            while not ended:
+                found = size.gather(answer.fetchmany, held)
+                ended = found.ended
+                if found.rows:
+                    yield found.rows
+        finally:
+            if not ended:
+                self.connector.abandon(self.conn, answer)
 
     def records(self, rows: Sequence[Any], counts: dict[str, int]) -> list[dict[str, Any]]:
         records: list[dict[str, Any]] = []

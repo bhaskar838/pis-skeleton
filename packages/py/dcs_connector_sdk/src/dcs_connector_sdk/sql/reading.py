@@ -11,8 +11,9 @@ A table is read in one of three ways:
 * *whole*: a table or view whose rows no key tells apart is read at once, while it holds no more than
   ``Limits.max_rows`` rows (above it the stream fails ``table_too_large``: the owner names key columns).
 
-A page holds at most ``Limits.page_rows`` rows and aims at ``PAGE_BYTES``: the first is small, and each next one is
-sized by the rows read so far, so a table of documents does not fill the worker's memory.
+A page holds at most ``Limits.page_rows`` rows and ends at ``Limits.page_bytes``: each is asked for by what the rows
+read so far weigh, and ends early when the next ones weigh more (``PageSize.gather``), so a table of documents does not
+fill the worker's memory. What is weighed is what the driver gave, before a value above the cap is left out.
 
 A warehouse differs in three things (ADR-0173). It says when a table last changed (``OpenTable.mark``): one that has not
 since it was read is left alone. It may name a key it holds no row to (``OpenTable.enforced``): such a key is checked as
@@ -35,8 +36,9 @@ from dcs_connector_sdk.state import CursorKind, CursorTracker, StreamState, orde
 from dcs_connector_sdk.types import Event, LogEvent, Page, RecordBatch, StateCheckpoint, StreamSelection
 
 NDJSON = "application/x-ndjson"
-PAGE_BYTES = 64 * 1024 * 1024  # what a page aims at, as landed
+PAGE_BYTES = 64 * 1024 * 1024  # where a page ends
 FIRST_ROWS = 1_000  # a page's rows before the table's row size is known
+SMALL = 8  # what a number, a date or a boolean is counted for, in bytes
 STREAM_ROWS = 5_000  # rows held at a time when a table with no key is streamed
 
 Position = tuple[Scalar, ...]
@@ -47,6 +49,7 @@ class Limits:
     """The panel's database settings, as the acquire worker reads them (Wheels, ADR-0011)."""
 
     page_rows: int = 50_000
+    page_bytes: int = PAGE_BYTES
     max_rows: int = 10_000_000  # read per table per sync
     statement_timeout_s: int = 300
     lock_timeout_s: int = 10
@@ -74,23 +77,69 @@ class Cursor:
 @dataclass(frozen=True)
 class Chunk:
     """Some rows of a table, in the engine's own form; ``position`` is where the next ones begin, and ``last`` says
-    there are none."""
+    there are none. ``weight``: what they came to as the driver gave them, where the engine's package weighed them."""
 
     rows: Sequence[Any]
     position: Position
     last: bool
+    weight: int = 0
+
+
+@dataclass(frozen=True)
+class Gathered:
+    """The rows of a page. ``cut``: they weighed enough before the page had all the rows it asked for; ``ended``: the
+    driver has no more of them."""
+
+    rows: list[Any]
+    weight: int
+    cut: bool
+    ended: bool
+
+
+def weigh(value: Any) -> int:
+    """About how many bytes a value takes, whatever the driver made of it."""
+    if isinstance(value, str | bytes | bytearray | memoryview):
+        return len(value)
+    if isinstance(value, Mapping):
+        return sum(len(str(k)) + weigh(v) for k, v in value.items())
+    if isinstance(value, list | tuple):
+        return sum(map(weigh, value))
+    return SMALL
 
 
 class PageSize:
     """How many rows the next page asks for: ``most``, or fewer when the table's rows are large."""
 
-    def __init__(self, most: int) -> None:
+    def __init__(self, most: int, most_bytes: int = PAGE_BYTES) -> None:
         self.most, self.rows = most, min(FIRST_ROWS, most)
+        self.most_bytes = most_bytes
+        self.held = 1  # rows asked of the driver at a time now
+        self.heaviest = 1  # the largest row's bytes so far
 
     def read(self, rows: int, size: int) -> None:
         """A page of ``rows`` came to ``size`` bytes. A page grows at most tenfold at a time."""
-        fits = PAGE_BYTES * rows // max(size, 1)
+        fits = self.most_bytes * rows // max(size, 1)
         self.rows = max(1, min(self.most, fits, self.rows * 10))
+
+    def gather(self, fetch: Callable[[int], Sequence[Any]], held: int) -> Gathered:
+        """A page of what ``fetch`` gives, at most ``held`` rows at a time (what a page may be too large by, where
+        large rows follow small ones) and no more than fit, were they all like the largest so far. The first is asked
+        for alone: it may hold megabytes."""
+        rows: list[Any] = []
+        weight = 0
+        while True:
+            fits = (self.most_bytes - weight) // self.heaviest + 1
+            asked = min(self.rows - len(rows), self.held, fits)
+            found = fetch(asked)
+            for row in found:
+                size = sum(map(weigh, row))
+                weight += size
+                self.heaviest = max(self.heaviest, size)
+            rows.extend(found)
+            ended = len(found) < asked
+            if ended or len(rows) >= self.rows or weight >= self.most_bytes:
+                return Gathered(rows, weight, cut=not ended and len(rows) < self.rows, ended=ended)
+            self.held = min(held, self.held * 10)
 
 
 class OpenTable(Protocol):
@@ -239,10 +288,10 @@ class TableReader:
                 else:  # ``infinity``, a year past 9999: no increment can start there
                     counts["cursor_unreadable"] = 1
         read = 0
-        size = PageSize(self.limits.page_rows)
+        size = PageSize(self.limits.page_rows, self.limits.page_bytes)
         for sequence, chunk in enumerate(table.snapshot(position, size), start=1):
             batch, weight = page(name, sequence, table.records(chunk.rows, counts))
-            size.read(len(chunk.rows), weight)
+            size.read(len(chunk.rows), max(weight, chunk.weight))
             yield batch
             read += len(chunk.rows)
             if read >= self.limits.max_rows and not chunk.last:
@@ -277,7 +326,7 @@ class TableReader:
         )
         counts: dict[str, int] = {}
         read = 0
-        size = PageSize(limits.page_rows)
+        size = PageSize(limits.page_rows, limits.page_bytes)
         chunks = table.increment(decode(start.cursor, cursor.type), position, size)
         try:
             first = next(chunks, None)
@@ -292,7 +341,7 @@ class TableReader:
             batch, weight = page(
                 name, sequence, records, [i for i, r in enumerate(records) if tracker.admit(r)]
             )
-            size.read(len(chunk.rows), weight)
+            size.read(len(chunk.rows), max(weight, chunk.weight))
             yield batch
             read += len(chunk.rows)
             if read >= limits.max_rows and not chunk.last:
@@ -339,6 +388,7 @@ __all__ = [
     "STREAM_ROWS",
     "Chunk",
     "Cursor",
+    "Gathered",
     "Limits",
     "OpenTable",
     "PageSize",
@@ -347,4 +397,5 @@ __all__ = [
     "bound",
     "page",
     "readable",
+    "weigh",
 ]

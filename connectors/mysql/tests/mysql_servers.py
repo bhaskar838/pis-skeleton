@@ -300,6 +300,38 @@ class Cases:
         assert [r["discount %"] for r in lines] == [10, 20, 30]
         assert len(read(connector, shop.reader, "logs")) == 4  # no key: one statement
 
+    def test_a_page_that_ends_early_ends_its_connection(self, shop: Shop) -> None:
+        """The server would send the rest of the answer first, whoever reads it."""
+        filled = "WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 40) "
+        shop.server.run(
+            [
+                "CREATE TABLE papers (id int PRIMARY KEY, body longblob)",
+                f"INSERT INTO papers {filled} SELECT i, IF(i > 10, REPEAT('x', 400000), 'x') FROM n",
+                "CREATE VIEW all_papers AS SELECT * FROM papers",
+            ],
+            "shop",
+        )
+        connector = self.connector(shop, page_bytes=1_000_000)
+        connections: list[Any] = []
+
+        def counted(*args: Any) -> Any:
+            connections.append(connect(*args))
+            return connections[-1]
+
+        connect, connector.dbapi_connect = connector.dbapi_connect, counted  # type: ignore
+        try:
+            # Two pages end early, before the rest are asked for by their weight; without a key: one statement
+            for name, made in (("papers", 3), ("all_papers", 1)):
+                connections.clear()
+                events = list(connector.read(shop.reader, [StreamSelection(name)], {}))
+                pages = [e.records for e in events if isinstance(e, RecordBatch)]
+                assert sorted(int(str(r["id"])) for page in pages for r in page) == list(range(1, 41))
+                assert max(len(page) for page in pages[1:]) <= 3 < len(pages)
+                assert len(connections) == made
+                assert not any(c.open for c in connections)
+        finally:
+            shop.server.run(["DROP VIEW all_papers", "DROP TABLE papers"], "shop")
+
     def test_what_must_never_work_is_refused_by_a_reason(self, shop: Shop) -> None:
         connector = self.connector(shop)
         owner = ResolvedConfig(shop.traps.settings, "basic", shop.owner.credentials)

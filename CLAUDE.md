@@ -112,29 +112,30 @@ Commit format: conventional commits.
   `discovery` finds tables, keys, foreign keys and cursor candidates; `naming.stream_name` is pinned (a table's
   stream names its dataset); tables are read in keyset snapshots resumable across syncs, then cursor increments with
   a lookback and a whole re-read every `Limits.reread` (state version 2: `mode`, `position`, `high_water`,
-  `whole_at`, and the `key` and `cursor_field` its values are of), pages sized by bytes too; `values.encode` writes
-  every value as text, a whole number, a boolean or null; `catalog` is a discovery as (compressed) bytes. `Tls`
+  `whole_at`, and the `key` and `cursor_field` its values are of), pages end at their size in bytes too (ADR-0190:
+  `held_rows`, how many rows a driver is asked for at a time; `abandon`, an answer read no further); `values.encode`
+  writes every value as text, a whole number, a boolean or null; `catalog` is a discovery as (compressed) bytes. `Tls`
   (ADR-0166): the public CAs, the owner's `ca_file`, its name checked or not, or a pin; `server_certificate` looks at a
-  server's after the engine's `before_tls`, and `PINS_ANY` says whether its driver can pin one a CA signed. An engine may
-  read its own catalog (`catalogue`, `reflect`) and say what a key is ordered by (`ordered`); `discovery.identifies`: which
-  unique index may serve as a key (never a partial one or one over an expression) (ADR-0171). `sql/dictionary.py`
-  (ADR-0185) is such a catalog for every engine that reads its own: `Asked` puts the rows of its queries together
-  (`index_name`, `place` ...), and `Declared` is a column's type in the server's words, with how it is asked for and bound.
-  `SELECTS_ONLY`: the session refuses to send anything but a `SELECT` (the engine's own words in `own_statements`), where a
-  read-only transaction is not enough; `between_pages`: begin another transaction; `upper_bound`: what is asked before a
-  page of changes, for a cursor others may have passed; `dictionary.Spaces`: a catalog per schema. `sql.base.TableConnector`
-  is what every engine shares (`DatabaseConnector` is it over SQLAlchemy), `reading` its words, `tls` its context: an
-  engine without SQL is a `TableConnector` (ADR-0172). `sql/odbc.py`'s `Odbc` (ADR-0180) connects nowhere: the spec of what
-  an ODBC driver on a client's computer reads, without `auth` (`connector_spec.on_the_machine`: never a source DCS signs in
-  to). `nested.keyed` gives each item of a row's lists `_key` and
-  `_parent_key`, the same in every read; `database_manifest` names `_key` as such a table's key. `warehouse.Warehouse`
-  (ADR-0173) is a `TableConnector` over the vendor's HTTPS API: it is given a guarded `requests` session as an API's
-  connector is, `render` writes a statement of `statements` in its dialect, `signed` signs a JWT (`fingerprint`: its
-  key's name), `documented` makes an answer that is not as documented the vendor's fault;
-  `OpenTable.enforced` (does the engine hold rows to the key) and `.mark` (unchanged since: not asked for). Its tests
-  run on SQLite (`sql/testing.py`'s `Lite`). `sql/contract_test.py` (ADR-0153) is the database contract suite, which each engine's
-  integration tests call once with a `Fixture` on the real engine. import-linter: the contracts, dlt, requests,
-  jsonschema, pyarrow, Authlib and PyYAML only, and SQLAlchemy in `sql/` alone
+  server's after the engine's `before_tls`, and `PINS_ANY` says whether its driver can pin one a CA signed. An engine
+  may read its own catalog (`catalogue`, `reflect`) and say what a key is ordered by (`ordered`);
+  `discovery.identifies`: which unique index may serve as a key (never a partial one or one over an expression)
+  (ADR-0171). `sql/dictionary.py` (ADR-0185) is such a catalog for every engine that reads its own: `Asked` puts the
+  rows of its queries together (`index_name`, `place` ...), and `Declared` is a column's type in the server's words,
+  with how it is asked for and bound. `SELECTS_ONLY`: the session refuses to send anything but a `SELECT` (the engine's
+  own words in `own_statements`), where a read-only transaction is not enough; `between_pages`: begin another
+  transaction; `upper_bound`: what is asked before a page of changes, for a cursor others may have passed;
+  `dictionary.Spaces`: a catalog per schema. `sql.base.TableConnector` is what every engine shares (`DatabaseConnector`
+  is it over SQLAlchemy), `reading` its words, `tls` its context: an engine without SQL is a `TableConnector`
+  (ADR-0172). `sql/odbc.py`'s `Odbc` (ADR-0180) connects nowhere: the spec of what an ODBC driver on a client's computer
+  reads, without `auth` (`connector_spec.on_the_machine`: never a source DCS signs in to). `nested.keyed` gives each
+  item of a row's lists `_key` and `_parent_key`, the same in every read; `database_manifest` names `_key` as such a
+  table's key. `warehouse.Warehouse` (ADR-0173) is a `TableConnector` over the vendor's HTTPS API: it is given a guarded
+  `requests` session as an API's connector is, `render` writes a statement of `statements` in its dialect, `signed`
+  signs a JWT (`fingerprint`: its key's name), `documented` makes an answer that is not as documented the vendor's
+  fault; `OpenTable.enforced` (does the engine hold rows to the key) and `.mark` (unchanged since: not asked for). Its
+  tests run on SQLite (`sql/testing.py`'s `Lite`). `sql/contract_test.py` (ADR-0153) is the database contract suite,
+  which each engine's integration tests call once with a `Fixture` on the real engine. import-linter: the contracts,
+  dlt, requests, jsonschema, pyarrow, Authlib and PyYAML only, and SQLAlchemy in `sql/` alone
 - `connectors/<id>` — a connector per package (ADR-0119): its `RestConnector`, `spec.json`, synthetic `cassettes/`
   (one per stream and the check) and tests; the entry point `dcs.connectors` ships it to the acquire worker, and
   the root `pyproject.toml` (workspace, import-linter's connector contract), the Makefile, CI, `gate.sh` and the

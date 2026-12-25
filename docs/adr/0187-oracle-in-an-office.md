@@ -98,4 +98,4 @@ connector yet.
 - A table that was made, or emptied with `TRUNCATE`, in the moment before it is read is refused by Oracle in a read-only
   transaction (ORA-01466). The owner reads that the database had a problem, and the next sync reads the table.
 - DCS's connector still holds a page of 1,000 rows in memory whatever they weigh. With values of a megabyte that is too
-  much for a worker many clients share: P5-T1g.
+  much for a worker many clients share: P5-T1g (done: ADR-0190).
