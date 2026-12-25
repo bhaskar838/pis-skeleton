@@ -107,7 +107,7 @@ owner pairs the machine, says what DCS may read, pauses it, sets a proxy and rea
   service cannot loosen its own unit, so the panel's value reaches Windows machines, and an administrator's
   `systemctl edit` the others.
 - **The services.** `dcs-bridge run` answers Windows' service manager as `DCSBridge`, or runs under systemd as a user of its
-  own (`packaging/systemd/dcs-bridge.service`): no capabilities, a read-only system, its own two folders. One that cannot
+  own (`packaging/linux/dcs-bridge.service`): no capabilities, a read-only system, its own two folders. One that cannot
   run ends with an error, and is started again. The installers register them (P5-T6).
 
 ## Alternatives considered

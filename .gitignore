@@ -50,3 +50,7 @@ Thumbs.db
 # hypothesis caches (unicode tables)
 .hypothesis/
 tests/e2e/tools.jsonl
+
+# what WiX fetches and writes while it builds the MSI (ADR-0183)
+bridge_agent/packaging/windows/.wix/
+bridge_agent/packaging/windows/obj/

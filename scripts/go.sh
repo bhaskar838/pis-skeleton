@@ -10,7 +10,9 @@
 #   scripts/go.sh agent DIR   build the agent's programs into DIR, for Windows (with its 32-bit ODBC helper) and Linux,
 #                             named as scripts/bridge_release.py takes them. Its environment sets what a release is built
 #                             with: DCS_BRIDGE_VERSION, DCS_BRIDGE_UPDATE_KEYS (as control-api's), DCS_BRIDGE_RELAY,
-#                             DCS_BRIDGE_DOWNLOADS
+#                             DCS_BRIDGE_DOWNLOADS; DCS_BRIDGE_SIGN, a command that signs the Windows program it is given
+#   scripts/go.sh packages PROGRAMS DIR   the deb and rpm of the programs `agent` put there, into DIR, for the same
+#                             DCS_BRIDGE_VERSION; signed when SIGNING_KEY names an OpenPGP key's file (NFPM_PASSPHRASE)
 #   scripts/go.sh baseline    keep the contract as released: later changes are checked against it (at a phase's gate)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -27,6 +29,9 @@ tools() {
   (cd packages/go/tools && GOWORK=off GOBIN="$BIN" go install tool)
   (cd packages/go/bridge_protocol && GOWORK=off GOBIN="$BIN" go install tool)
 }
+
+# one of them alone: go-licenses for a build's notices, nfpm for its packages
+tool() { mkdir -p "$BIN"; (cd packages/go/tools && GOWORK=off GOBIN="$BIN" go install "$1"); }
 
 generated() { find packages/go/bridge_protocol/bridge packages/py/dcs_contracts/src/dcs_contracts/bridge/v1 \
   -name '*.pb.go' -o -name '*_pb2.py*' | LC_ALL=C sort; }
@@ -53,11 +58,11 @@ check() {
 
 lint() {
   local dir
-  # with the tests that need a database too (tests/bridge runs them)
+  # with the tests that need a database (tests/bridge runs them) or a computer of their own (ADR-0183)
   for dir in $(modules); do
-    (cd "$dir" && golangci-lint run --build-tags integration,odbcstandin --config "$OLDPWD/.golangci.yml" ./...)
+    (cd "$dir" && golangci-lint run --build-tags integration,odbcstandin,installed --config "$OLDPWD/.golangci.yml" ./...)
   done
-  on_windows golangci-lint run --config ../.golangci.yml ./...
+  on_windows golangci-lint run --build-tags installed --config ../.golangci.yml ./...
 }
 
 each() { local dir; for dir in $(modules); do (cd "$dir" && "$@"); done; }
@@ -75,17 +80,49 @@ agent() {
   set_to "$of/update.Keys" "${keys// /}"
   set_to "$of/config.Relay" "${DCS_BRIDGE_RELAY:-}"
   set_to "$of/config.Downloads" "${DCS_BRIDGE_DOWNLOADS:-}"
+  signed() { if [ -n "${DCS_BRIDGE_SIGN:-}" ]; then bash -c "$DCS_BRIDGE_SIGN"' "$1"' sign "$1"; fi; }
   mkdir -p "$1"; out=$(cd "$1" && pwd)
   export CGO_ENABLED=0
+  tool github.com/google/go-licenses/v2
   (cd bridge_agent
+   local system
+   for system in windows linux; do
+     GOOS=$system "$BIN/go-licenses" report --ignore dcs-pis.app --template packaging/notices.tpl ./cmd/dcs-bridge \
+       > "$out/NOTICES-$system.txt" 2> "$out/notices.log" || { cat "$out/notices.log" >&2; exit 1; }
+     rm "$out/notices.log"
+     # and what every Go program has in it
+     { printf '\n%s\n' "$(printf '=%.0s' {1..80})"; echo "$(go env GOVERSION) (BSD-3-Clause)"; echo https://go.dev/LICENSE; echo
+       cat "$(go env GOROOT)/LICENSE"; } >> "$out/NOTICES-$system.txt"
+   done
    GOOS=windows GOARCH=386 go build -trimpath -ldflags "-s -w" -o "$helper" ./cmd/dcs-bridge-odbc
+   signed "$helper"  # before it goes into the agent: a computer that only runs signed programs runs this one too
    GOOS=windows GOARCH=amd64 go build -trimpath -tags odbc32 -ldflags "$flags" \
      -o "$out/dcs-bridge_windows_amd64.exe" ./cmd/dcs-bridge
    rm "$helper"
+   signed "$out/dcs-bridge_windows_amd64.exe"
    local arch
    for arch in amd64 arm64; do
      GOOS=linux GOARCH=$arch go build -trimpath -ldflags "$flags" -o "$out/dcs-bridge_linux_$arch" ./cmd/dcs-bridge
    done)
+  # the one for this machine says its version, or that the keys it was built with are none
+  local here; here="$out/dcs-bridge_$(go env GOHOSTOS)_$(go env GOHOSTARCH)$(go env GOEXE)"
+  if [ -f "$here" ]; then
+    [ "$("$here" version)" = "${version:-0.0.0-dev}" ] || { echo "the program does not say its version" >&2; exit 1; }
+  fi
+}
+
+packages() {
+  local programs out arch name version=${DCS_BRIDGE_VERSION:?the version of the programs}
+  programs=$(cd "$1" && pwd); mkdir -p "$2"; out=$(cd "$2" && pwd)
+  tool github.com/goreleaser/nfpm/v2/cmd/nfpm
+  for arch in amd64 arm64; do
+    name="DCS-Bridge-$version-$([ $arch = amd64 ] && echo x64 || echo arm64)"
+    for kind in deb rpm; do
+      (cd bridge_agent/packaging/linux
+       VERSION=$version ARCH=$arch PROGRAMS=$programs SIGNING_KEY=${SIGNING_KEY:-} \
+         "$BIN/nfpm" package --packager $kind --target "$out/$name.$kind")
+    done
+  done
 }
 
 case "${1:-}" in
@@ -100,6 +137,7 @@ case "${1:-}" in
     each "$BIN/go-licenses" check --ignore dcs-pis.app --allowed_licenses="$LICENCES" ./...
     on_windows "$BIN/go-licenses" check --ignore dcs-pis.app --allowed_licenses="$LICENCES" ./... ;;
   agent) agent "${2:?where to put them}" ;;
+  packages) packages "${2:?where the programs are}" "${3:?where to put them}" ;;
   baseline) tools; "$BIN/buf" build --path contracts/bridge --exclude-source-info -o "$BASELINE" ;;
-  *) sed -n '2,15p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,16p' "$0" >&2; exit 2 ;;
 esac

@@ -3,7 +3,7 @@
 package throttle
 
 // Gently and Cap do nothing here: systemd holds the service to its unit's CPUQuota, Nice and IOSchedulingClass
-// (packaging/systemd), which its administrator can change and the service itself cannot.
+// (packaging/linux), which its administrator can change and the service itself cannot.
 
 // Gently has everyone else on this machine served first.
 func Gently() error { return nil }

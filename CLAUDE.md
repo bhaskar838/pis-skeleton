@@ -691,6 +691,10 @@ Commit format: conventional commits.
   by its own names: **a new file the agent keeps goes into `wipe.go`'s lists** (`tests/bridge/test_agent.py` checks).
   `internal/access`: whose a file is on Windows, where every user may write in `ProgramData`; what no administrator owns is
   not believed.
+  `packaging/` (ADR-0183): `linux/nfpm.yaml` with its two scripts, `windows/dcs-bridge.wxs` for WiX 7 with `build.ps1` and
+  `sign.ps1` (Windows only: CI). `scripts/go.sh agent` builds a release's programs and their `NOTICES-<system>.txt`,
+  `packages` the deb and rpm. `internal/installed` (tag `installed`) installs, pairs, updates and removes the real thing on
+  a computer of its own; `scripts/ci/bridge_installers.sh` runs it. A release: `docs/runbooks/bridge-release.md`.
   `internal/database` (ADR-0177): a database in the office (PostgreSQL; an `engine` each for the others to come), in one
   read-only transaction and pages held in memory; its statements (`statements.go`) are the connectors' own, which
   `contracts/examples/bridge/read_plans.json` holds both to (`test_sql_read_plans.py` writes it with `DCS_UPDATE_GOLDEN=1`),

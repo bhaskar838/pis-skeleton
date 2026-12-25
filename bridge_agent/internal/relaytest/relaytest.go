@@ -76,6 +76,9 @@ func NewCA(t testing.TB) *CA {
 	return c
 }
 
+// Authority is the CA's own certificate, for an agent.json's ca_file.
+func (c *CA) Authority() []byte { return c.ca.Raw }
+
 // Start serves until the test ends. The functions are set before the first agent calls.
 func Start(t testing.TB) *Relay {
 	t.Helper()

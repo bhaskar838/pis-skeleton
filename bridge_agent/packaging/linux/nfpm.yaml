@@ -1,0 +1,57 @@
+# The Bridge Agent for Linux as a deb and an rpm (ADR-0183). `scripts/go.sh packages` calls nfpm from this folder:
+# VERSION, ARCH (Go's name: nfpm knows each system's), PROGRAMS (where the program and its notices are), SIGNING_KEY (an
+# OpenPGP key's file, or empty) and NFPM_PASSPHRASE come from its environment.
+name: dcs-bridge
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+version_schema: semver
+section: net
+priority: optional
+maintainer: DCS <support@dcs-pis.app>
+vendor: DCS
+homepage: https://dcs-pis.app/bridge
+license: Proprietary
+description: |
+  DCS Bridge
+  Lets DCS read the business data on this computer or in this office that its
+  owner allows, and nothing else. It only calls out: nothing listens on the
+  network. Pair it with "sudo dcs-bridge pair <code>"; the code is on the
+  website, under Sources, DCS Bridge.
+
+contents:
+  - src: ${PROGRAMS}/dcs-bridge_linux_${ARCH}
+    dst: /usr/bin/dcs-bridge
+    expand: true
+    file_info: {mode: 0755}
+  - src: dcs-bridge.service
+    dst: /usr/lib/systemd/system/dcs-bridge.service
+    file_info: {mode: 0644}
+  - src: ${PROGRAMS}/NOTICES-linux.txt
+    dst: /usr/share/doc/dcs-bridge/copyright
+    expand: true
+    file_info: {mode: 0644}
+  # Where an administrator may put agent.json. The agent's own folders, systemd makes for its account.
+  - dst: /etc/dcs-bridge
+    type: dir
+    file_info: {mode: 0755}
+
+scripts:
+  postinstall: postinstall.sh
+  preremove: preremove.sh
+
+overrides:
+  deb:
+    depends: [ca-certificates, passwd, systemd]
+  rpm:
+    depends: [ca-certificates, shadow-utils, systemd]
+
+deb:
+  signature:
+    method: debsign
+    type: origin
+    key_file: ${SIGNING_KEY}
+rpm:
+  group: Applications/Internet
+  signature:
+    key_file: ${SIGNING_KEY}

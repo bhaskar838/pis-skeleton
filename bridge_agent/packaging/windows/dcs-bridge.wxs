@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Bridge Agent for Windows (ADR-0183), for WiX 7. build.ps1 builds it: Version (three numbers), Programs (where the
+     program and its notices are). What the agent's folders are, and who may read them, the agent itself knows (ADR-0182). -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Package Name="DCS Bridge" Manufacturer="DCS" Version="$(Version)" Scope="perMachine" InstallerVersion="500"
+           UpgradeCode="3e4f3579-c894-4e32-83de-0179b2f0275a">
+    <SummaryInformation Description="DCS Bridge: lets DCS read what this computer's owner allows" />
+
+    <!-- The new version is put in place before the old one is taken away. So the service is changed and never deleted: with
+         a new service Windows could give its account new keys, and the agent's vault would not open any more. -->
+    <MajorUpgrade Schedule="afterInstallExecute" AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer DCS Bridge is on this computer already." />
+    <!-- The program has no version of its own that Windows could compare: it is always replaced. -->
+    <Property Id="REINSTALLMODE" Value="amus" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- What the program needs (Go). Windows tells an installer an old version number; its registry has the true one. -->
+    <Property Id="WINDOWSNUMBER" Secure="yes">
+      <RegistrySearch Id="WindowsNumber" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+                      Name="CurrentBuildNumber" Type="raw" />
+    </Property>
+    <Launch Condition="Installed OR WINDOWSNUMBER &gt;= 14393"
+            Message="DCS Bridge needs Windows 10 (version 1607) or Windows Server 2016, or a later one." />
+
+    <!-- msiexec /i DCS-Bridge-1.0.0-x64.msi /qn PAIRING_CODE=ABCD-2345, for a computer nobody sits at -->
+    <Property Id="PAIRING_CODE" Secure="yes" Hidden="yes" />
+
+    <Icon Id="Bridge.ico" SourceFile="bridge.ico" />
+    <Property Id="ARPPRODUCTICON" Value="Bridge.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://dcs-pis.app/bridge" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="DCS Bridge" />
+    </StandardDirectory>
+
+    <Feature Id="Bridge" Title="DCS Bridge">
+      <Component Id="Program" Directory="INSTALLFOLDER">
+        <File Id="Program" Name="dcs-bridge.exe" Source="$(Programs)\dcs-bridge_windows_amd64.exe" KeyPath="yes" />
+        <!-- To the page's link, which `prepare` writes for who installs. The page needs its key. -->
+        <Shortcut Id="Page" Name="DCS Bridge" Directory="ProgramMenuFolder" Icon="Bridge.ico"
+                  Description="What DCS may read on this computer"
+                  Target="[CommonAppDataFolder]DCS Bridge\DCS Bridge.url" />
+        <!-- An account of the service's own, which Windows makes with it. It has no password. -->
+        <ServiceInstall Id="Service" Name="DCSBridge" DisplayName="DCS Bridge" Type="ownProcess" Start="auto"
+                        ErrorControl="normal" Vital="yes" Account="NT SERVICE\DCSBridge" Arguments="run"
+                        Description="Lets DCS read the business data its owner allows. It only calls out: nothing listens on the network.">
+          <ServiceConfig DelayedAutoStart="yes" FailureActionsWhen="failedToStopOrReturnedError"
+                         OnInstall="yes" OnReinstall="yes" />
+          <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart"
+                              ThirdFailureActionType="restart" RestartServiceDelayInSeconds="30" ResetPeriodInDays="1" />
+        </ServiceInstall>
+        <ServiceControl Id="Service" Name="DCSBridge" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+        <!-- So that an administrator types "dcs-bridge status". Only administrators write to the folder. -->
+        <Environment Id="Path" Name="PATH" Action="set" Part="last" System="yes" Permanent="no" Value="[INSTALLFOLDER]" />
+      </Component>
+      <Component Id="Notices" Directory="INSTALLFOLDER">
+        <File Id="Notices" Name="NOTICES.txt" Source="$(Programs)\NOTICES-windows.txt" KeyPath="yes" />
+      </Component>
+    </Feature>
+
+    <!-- The agent makes its folders before the service first starts, and deletes what it keeps when it goes for good. It
+         runs as the system, without a window, and what it says goes into the installer's log. -->
+    <SetProperty Id="Prepare" Before="Prepare" Sequence="execute"
+                 Value="&quot;[#Program]&quot; prepare &quot;[UserSID]&quot;" />
+    <CustomAction Id="Prepare" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no"
+                  Return="check" />
+    <!-- With a code it runs once more, and says nothing: neither the log nor anybody who reads it learns the code. -->
+    <Property Id="TakeCode" Hidden="yes" />
+    <SetProperty Id="TakeCode" Before="TakeCode" Sequence="execute"
+                 Value="&quot;[#Program]&quot; prepare &quot;[UserSID]&quot; &quot;[PAIRING_CODE]&quot;" />
+    <CustomAction Id="TakeCode" BinaryRef="Wix4UtilCA_X64" DllEntry="WixSilentExec" Execute="deferred" Impersonate="no"
+                  Return="check" HideTarget="yes" />
+    <SetProperty Id="Wipe" Before="Wipe" Sequence="execute" Value="&quot;[#Program]&quot; wipe" />
+    <CustomAction Id="Wipe" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no"
+                  Return="ignore" />
+    <!-- a first install that fails leaves nothing behind either -->
+    <SetProperty Id="TakeBack" Before="TakeBack" Sequence="execute" Value="&quot;[#Program]&quot; wipe" />
+    <CustomAction Id="TakeBack" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="rollback" Impersonate="no"
+                  Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="TakeBack" Before="Prepare" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
+      <Custom Action="Prepare" Before="TakeCode" Condition="NOT (REMOVE=&quot;ALL&quot;)" />
+      <Custom Action="TakeCode" Before="StartServices" Condition="PAIRING_CODE AND NOT (REMOVE=&quot;ALL&quot;)" />
+      <!-- The service has stopped by then. A removal goes on when this fails: the keys open only for the service's
+           account, which goes with it. -->
+      <Custom Action="Wipe" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+
+    <UIRef Id="Dialogs" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT"
+              Value="Open DCS Bridge now, to pair this computer and choose what DCS may read" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <SetProperty Id="WixShellExecTarget" After="CostFinalize" Sequence="ui"
+                 Value="[CommonAppDataFolder]DCS Bridge\DCS Bridge.url" />
+    <CustomAction Id="OpenPage" BinaryRef="Wix4UtilCA_X64" DllEntry="WixShellExec" Impersonate="yes" Return="ignore" />
+    <WixVariable Id="WixUIDialogBmp" Value="dialog.bmp" />
+    <WixVariable Id="WixUIBannerBmp" Value="banner.bmp" />
+  </Package>
+
+  <!-- WiX's own dialogs, without a licence to accept or a folder to choose: welcome, install, done. -->
+  <Fragment>
+    <UI Id="Dialogs">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="1"
+               Condition="NOT Installed" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="2"
+               Condition="Installed" />
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="OpenPage" Order="1"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+    </UI>
+    <UIRef Id="WixUI_Common" />
+  </Fragment>
+</Wix>

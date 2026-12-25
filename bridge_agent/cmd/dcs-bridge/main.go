@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"dcs-pis.app/bridge/agent/internal/install"
 	"dcs-pis.app/bridge/agent/internal/odbc"
 	"dcs-pis.app/bridge/agent/internal/page"
+	"dcs-pis.app/bridge/agent/internal/update"
 )
 
 // version is the release's, set by its build.
@@ -69,7 +71,10 @@ func main() {
 
 var errUsage = errors.New("not a command")
 
-const stopped = 5 * time.Second // an agent that does not answer for so long is not there
+const (
+	stopped  = 5 * time.Second // an agent that does not answer for so long is not there
+	starting = 15 * time.Second
+)
 
 // kept is the agent itself. It ends when its keeper closes its input, and tells the keeper things on its output.
 func kept(ctx context.Context, path string, quiet bool) error {
@@ -91,6 +96,9 @@ func command(ctx context.Context, name, path string, rest []string, out io.Write
 	case name == "run" && len(rest) == 0:
 		return serve(ctx, path)
 	case name == "version" && len(rest) == 0:
+		if _, err := update.ParseKeys(update.Keys); err != nil { // such an agent never starts: its build asks here
+			return err
+		}
 		_, err := fmt.Fprintln(out, version)
 		return err
 	case name == "prepare" && len(rest) <= 2: // the installer's, once the service is registered: [reader's SID] [code]
@@ -107,14 +115,13 @@ func command(ctx context.Context, name, path string, rest []string, out io.Write
 	if name == "wipe" {
 		return wipe(ctx, path, given)
 	}
-	key, err := page.Key(given.DataDir)
+	running, err := up(ctx, given)
 	if err != nil {
-		return fmt.Errorf("the agent's folder cannot be read (are you an administrator?): %w", err)
+		return err
 	}
-	running := page.Client{Address: given.Page, Key: key}
 	switch name {
 	case "page":
-		_, err = fmt.Fprintln(out, page.Link(given.Page, key))
+		_, err = fmt.Fprintln(out, page.Link(given.Page, running.Key))
 		return err
 	case "pair":
 		now, err := running.Pair(ctx, rest[0])
@@ -129,6 +136,29 @@ func command(ctx context.Context, name, path string, rest []string, out io.Write
 			return err
 		}
 		return say(out, now)
+	}
+}
+
+// up is the way to the agent, which may be starting: a person types the pairing code as soon as the package is there. The
+// page's key is the agent's to make. One made here would be the administrator's file, which the agent cannot read.
+func up(ctx context.Context, given config.Config) (page.Client, error) {
+	ctx, cancel := context.WithTimeout(ctx, starting)
+	defer cancel()
+	for {
+		key, err := page.KeyIn(given.DataDir)
+		running := page.Client{Address: given.Page, Key: key}
+		if err == nil {
+			if _, err = running.Status(ctx); err == nil {
+				return running, nil
+			}
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return running, fmt.Errorf("the agent's folder cannot be read (are you an administrator?): %w", err)
+		}
+		select {
+		case <-ctx.Done():
+			return running, fmt.Errorf("the agent does not answer: is its service running? %w", err)
+		case <-time.After(200 * time.Millisecond):
+		}
 	}
 }
 
