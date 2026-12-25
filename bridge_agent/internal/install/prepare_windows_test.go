@@ -1,6 +1,8 @@
 package install
 
 import (
+	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -48,8 +50,9 @@ func place(t *testing.T) (path, data, logs string) {
 func TestTheFoldersAreTheServicesAndTheAdministratorsAlone(t *testing.T) {
 	path, data, logs := place(t)
 	for range 2 { // a repair does it again
-		if err := Prepare(path, service, reader, "ABCD-2345", at); err != nil {
-			t.Fatal(err)
+		var said bytes.Buffer
+		if err := Prepare(path, service, reader, "ABCD-2345", at, &said); err != nil || said.Len() != 0 {
+			t.Fatalf("%v, %s", err, &said)
 		}
 	}
 	home := filepath.Dir(path)
@@ -94,7 +97,7 @@ func TestTheFoldersAreTheServicesAndTheAdministratorsAlone(t *testing.T) {
 
 func TestASilentInstallHasNoReader(t *testing.T) {
 	path, data, _ := place(t)
-	if err := Prepare(path, service, "", "", at); err != nil {
+	if err := Prepare(path, service, "", "", at, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if has := list(t, filepath.Join(filepath.Dir(path), LinkFile)); strings.Count(has, "(A;") != 3 {
@@ -108,10 +111,10 @@ func TestASilentInstallHasNoReader(t *testing.T) {
 func TestAnInstallThatCannotBeRightEndsThere(t *testing.T) {
 	path, data, _ := place(t)
 	for name, prepare := range map[string]func() error{
-		"no such service": func() error { return Prepare(path, `NT SERVICE\NoSuchDCSBridge`, "", "", at) },
-		"no code":         func() error { return Prepare(path, service, "", "ABCD-2345\r\nX", at) },
-		"no account":      func() error { return Prepare(path, service, "me", "", at) }, // to Windows, a level of trust
-		"more than one":   func() error { return Prepare(path, service, reader+")(A;;FA;;;WD", "", at) },
+		"no such service": func() error { return Prepare(path, `NT SERVICE\NoSuchDCSBridge`, "", "", at, io.Discard) },
+		"no code":         func() error { return Prepare(path, service, "", "ABCD-2345\r\nX", at, io.Discard) },
+		"no account":      func() error { return Prepare(path, service, "me", "", at, io.Discard) }, // to Windows, a level of trust
+		"more than one":   func() error { return Prepare(path, service, reader+")(A;;FA;;;WD", "", at, io.Discard) },
 	} {
 		if err := prepare(); err == nil {
 			t.Error(name)
@@ -158,14 +161,19 @@ func TestAFolderAnotherAccountMadeIsMovedAside(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := own(home, account, at); err != nil {
+	var said bytes.Buffer
+	if err := own(home, account, at, &said); err != nil {
 		t.Fatal(err)
 	}
 	if found := left(t, home); len(found) != 0 {
 		t.Error(found)
 	}
-	if found := left(t, home+".not-ours-20261225-100000"); len(found) != 1 {
+	aside := home + ".not-ours-20261225-100000"
+	if found := left(t, aside); len(found) != 1 {
 		t.Error(found)
+	}
+	if !strings.HasPrefix(said.String(), home+" belongs to ") || !strings.Contains(said.String(), aside) {
+		t.Errorf("the installer's log does not say it: %s", &said)
 	}
 }
 

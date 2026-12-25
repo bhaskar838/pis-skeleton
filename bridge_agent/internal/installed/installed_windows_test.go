@@ -3,6 +3,7 @@
 package installed
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -66,6 +67,13 @@ func worst(said string) string {
 		}
 	}
 	return strings.Join(lines[max(0, at-60):min(len(lines), at+20)], "\n")
+}
+
+// administrators gives what an administrator wrote to the group. Where User Account Control is on it is the group's from
+// the first; on CI's machines it is off, and the agent would not believe it.
+func administrators(t *testing.T, home string) {
+	t.Helper()
+	run(t, "icacls", home, "/setowner", "*S-1-5-32-544", "/T")
 }
 
 func install(t *testing.T, version string) {
@@ -199,9 +207,9 @@ func gone(t *testing.T, _ config.Config) {
 
 func about(t *testing.T) {
 	t.Helper()
-	out, _ := exec.CommandContext(t.Context(), "pwsh", "-NoProfile", "-Command",
+	out, _ := exec.CommandContext(context.WithoutCancel(t.Context()), "pwsh", "-NoProfile", "-Command", // the test is over
 		"Get-Service DCSBridge | Format-List *; Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Service Control Manager'} "+
-			"-MaxEvents 15 | Format-List TimeCreated, Message; Get-ChildItem -Recurse 'C:\\ProgramData\\DCS Bridge' | Select-Object FullName, Length",
+			"-MaxEvents 15 | Format-List TimeCreated, Message; Get-ChildItem -Recurse 'C:\\ProgramData\\DCS Bridge*' | Select-Object FullName, Length",
 	).CombinedOutput()
 	t.Logf("%s", out)
 }

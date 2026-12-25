@@ -186,6 +186,7 @@ func TestAComputerFromInstallingToRemoving(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	administrators(t, home)
 	given, err := config.Read(path)
 	if err != nil {
 		t.Fatal(err)

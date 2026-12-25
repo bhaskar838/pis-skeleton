@@ -3,6 +3,7 @@ package install
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -29,8 +30,8 @@ var code = regexp.MustCompile(`^[0-9A-Za-z]{4}[- ]?[0-9A-Za-z]{4}$`)
 // what the agent believes.
 //
 // reader is the account that runs the installer, as a SID: it gets a link to the agent's page, which only administrators
-// can open otherwise. pairing is the code of a silent install. Either may be empty.
-func Prepare(path, service, reader, pairing string, now time.Time) error {
+// can open otherwise. pairing is the code of a silent install. Either may be empty. out is the installer's log.
+func Prepare(path, service, reader, pairing string, now time.Time, out io.Writer) error {
 	account, _, _, err := windows.LookupSID("", service)
 	if err != nil {
 		return fmt.Errorf("%s: %w (is the service registered?)", service, err)
@@ -46,7 +47,7 @@ func Prepare(path, service, reader, pairing string, now time.Time) error {
 		reader = "(A;;FR;;;" + reader + ")"
 	}
 	home := filepath.Dir(path)
-	if err := own(home, account, now); err != nil {
+	if err := own(home, account, now, out); err != nil {
 		return err
 	}
 	given, err := config.Read(path)
@@ -74,8 +75,9 @@ func Prepare(path, service, reader, pairing string, now time.Time) error {
 }
 
 // own makes the folder agent.json is in, for the administrators to write and the service to read. One that another
-// account made is moved aside, not deleted: whoever made it could write there again.
-func own(home string, service *windows.SID, now time.Time) error {
+// account made is moved aside, not deleted: whoever made it could write there again. The log says so: it may have been an
+// administrator, for with User Account Control off what one of them writes is their own and not the group's.
+func own(home string, service *windows.SID, now time.Time, out io.Writer) error {
 	owner, err := access.Owner(home)
 	if err == nil {
 		ours, err := access.Trusted(owner)
@@ -83,8 +85,14 @@ func own(home string, service *windows.SID, now time.Time) error {
 			return err
 		}
 		if !ours {
-			if err := os.Rename(home, home+".not-ours-"+now.UTC().Format("20060102-150405")); err != nil {
+			aside := home + ".not-ours-" + now.UTC().Format("20060102-150405")
+			if err := os.Rename(home, aside); err != nil {
 				return fmt.Errorf("%s belongs to %s, and cannot be moved: %w", home, access.Name(owner), err)
+			}
+			if _, err := fmt.Fprintf(out, "%[1]s belongs to %[2]s and not to the group Administrators: nothing in it is used. "+
+				"It is %[3]s now. An agent.json of yours in it counts once it is in %[1]s again and is the group's: "+
+				"icacls \"%[1]s\" /setowner *S-1-5-32-544 /T\n", home, access.Name(owner), aside); err != nil {
+				return err
 			}
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {

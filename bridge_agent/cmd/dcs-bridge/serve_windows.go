@@ -46,7 +46,7 @@ func serve(ctx context.Context, path string) error {
 
 // prepare is what the installer runs before the service first starts.
 func prepare(path string, given []string) error {
-	return install.Prepare(path, install.Service, given[0], given[1], time.Now())
+	return install.Prepare(path, install.Service, given[0], given[1], time.Now(), os.Stdout)
 }
 
 // openServiceLog goes on with the last file, or begins it again once it is large.

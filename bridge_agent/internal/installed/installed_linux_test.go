@@ -3,6 +3,7 @@
 package installed
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"os/user"
@@ -17,6 +18,8 @@ import (
 )
 
 var kind = map[string]string{"amd64": "x64", "arm64": "arm64"}[runtime.GOARCH] + ".deb"
+
+func administrators(*testing.T, string) {} // the test is root's, and so is what it writes
 
 func install(t *testing.T, version string) {
 	t.Helper()
@@ -99,7 +102,8 @@ func gone(t *testing.T, _ config.Config) {
 
 func about(t *testing.T) {
 	t.Helper()
-	out, _ := exec.CommandContext(t.Context(), "journalctl", "--no-pager", "--lines=60", "--unit=dcs-bridge").CombinedOutput()
+	over := context.WithoutCancel(t.Context()) // the test is
+	out, _ := exec.CommandContext(over, "journalctl", "--no-pager", "--lines=60", "--unit=dcs-bridge").CombinedOutput()
 	t.Logf("journal:\n%s", out)
 	found, _ := filepath.Glob("/var/lib/dcs-bridge/*")
 	t.Logf("%v", found)

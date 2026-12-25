@@ -35,7 +35,9 @@ The MSI runs it once, as the system, after the service is registered and before 
   administrators to write and the service to read, `data` and `logs` for the service. The service runs as
   `NT SERVICE\DCSBridge`, an account Windows makes with the service and for which there is no password.
 - A folder that another account made there is **moved aside**, to `DCS Bridge.not-ours-<time>`, never deleted and never
-  used: it may be somebody's, and whoever made it could write there again.
+  used: it may be somebody's, and whoever made it could write there again. The installer's log says so, and what to do if
+  it was the administrator's own: with User Account Control off (as on GitHub's machines, which showed it), what an
+  administrator writes belongs to them and not to the group.
 - A silent install's code goes where the agent looks for it, once (ADR-0161 §6).
 - It writes `DCS Bridge.url`, a link to the agent's page with the page's key in it, for the Start menu. Only the
   administrators and the account that installed can read it. Until now an owner needed an administrator's command line
