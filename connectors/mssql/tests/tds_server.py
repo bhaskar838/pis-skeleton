@@ -27,10 +27,28 @@ class GoneError(Exception):
 
 
 @dataclass(frozen=True)
-class Rows:
-    """An answer: whole numbers, texts and bytes."""
+class Sent:
+    """How a type's values are sent: what its column says of itself, a value's bytes, and how their number is written:
+    in one byte, in two, or as a value that may be longer comes, in pieces."""
 
-    columns: Sequence[tuple[str, type]]
+    says: bytes
+    raw: Callable[[Any], bytes]
+    number: str = "B"
+
+    def value(self, value: Any) -> bytes:
+        if value is None:
+            return {"B": b"\0", "H": b"\xff\xff", "Q": b"\xff" * 8}[self.number]
+        raw = self.raw(value)
+        if self.number == "Q":
+            return struct.pack("<QI", len(raw), len(raw)) + raw + (struct.pack("<I", 0) if raw else b"")
+        return struct.pack(f"<{self.number}", len(raw)) + raw
+
+
+@dataclass(frozen=True)
+class Rows:
+    """An answer: whole numbers, texts and bytes, and whatever else a column says it is."""
+
+    columns: Sequence[tuple[str, type | Sent]]
     rows: Sequence[Sequence[Any]]
 
 
@@ -97,23 +115,52 @@ WELCOME = (
     + token(0xAD, b"\x01\x74\x00\x00\x04" + b_varchar("Microsoft SQL Server") + b"\x10\x00\x03\xe8")
     + env_change(4, b_varchar("4096") + b_varchar("4096"))
 )
+WELCOMED = WELCOME + done()
+
+MANY, LONG, LATIN = struct.pack("<H", 8000), b"\xff\xff", b"\x09\x04\xd0\x00\x34"
+
+
+def _wide(value: Any) -> bytes:
+    return str(value).encode("utf-16le")
+
+
+def _money(value: Decimal) -> bytes:
+    return struct.pack("<iI", *divmod(int(value.scaleb(4)), 2**32))
+
+
+def exact(scale: int) -> Sent:
+    """A decimal of 38 digits."""
+
+    def raw(value: Decimal) -> bytes:
+        return bytes([value >= 0]) + int(abs(value).scaleb(scale)).to_bytes(16, "little")
+
+    return Sent(bytes([0x6A, 17, 38, scale]), raw)
+
+
+BIT = Sent(b"\x68\x01", lambda value: bytes([value]))
+TINY = Sent(b"\x26\x01", lambda value: bytes([value]))
+FLOAT = Sent(b"\x6d\x08", lambda value: struct.pack("<d", value))
+REAL = Sent(b"\x6d\x04", lambda value: struct.pack("<f", value))
+MONEY = Sent(b"\x6e\x08", _money)
+DAY = Sent(b"\x28", lambda value: struct.pack("<I", value.toordinal() - 1)[:3])
+GUID = Sent(b"\x24\x10", lambda value: value.bytes_le)
+CODE_PAGE = Sent(b"\xa7" + MANY + LATIN, lambda value: value.encode("cp1252"), "H")
+LONG_TEXT = Sent(b"\xe7" + LONG + LATIN, _wide, "Q")
+LONG_BYTES = Sent(b"\xa5" + LONG, bytes, "Q")
+SENT: dict[type, Sent] = {
+    int: Sent(b"\x26\x08", lambda value: struct.pack("<q", value)),
+    bytes: Sent(b"\xa5" + MANY, bytes, "H"),
+    str: Sent(b"\xe7" + MANY + LATIN, _wide, "H"),
+}
 
 
 def answer(rows: Rows) -> bytes:
-    said = bytes([0x81]) + struct.pack("<H", len(rows.columns))
+    said, kinds = bytes([0x81]) + struct.pack("<H", len(rows.columns)), list[Sent]()
     for name, kind in rows.columns:
-        many = struct.pack("<H", 8000)
-        text = b"\xe7" + many + b"\x09\x04\xd0\x00\x34"
-        what = {int: b"\x26\x08", bytes: b"\xa5" + many}.get(kind, text)
-        said += struct.pack("<IH", 0, 9) + what + b_varchar(name)
+        kinds.append(kind if isinstance(kind, Sent) else SENT.get(kind, SENT[str]))
+        said += struct.pack("<IH", 0, 9) + kinds[-1].says + b_varchar(name)
     for row in rows.rows:
-        said += b"\xd1"
-        for value, (_, kind) in zip(row, rows.columns, strict=True):
-            if kind is int:
-                said += b"\0" if value is None else b"\x08" + struct.pack("<q", value)
-            else:
-                raw = value if value is None or kind is bytes else str(value).encode("utf-16le")
-                said += b"\xff\xff" if raw is None else struct.pack("<H", len(raw)) + raw
+        said += b"\xd1" + b"".join(kind.value(value) for value, kind in zip(row, kinds, strict=True))
     return said
 
 
@@ -312,7 +359,7 @@ def serving(
     *,
     context: ssl.SSLContext | None = None,
     encryption: int | None = None,
-    welcome: bytes = WELCOME + done(),
+    welcome: bytes | Callable[[int], bytes] = WELCOMED,
     greet: Callable[[socket.socket], bool] = lambda _: True,
     slow_s: float = 0,
     version: bytes = VERSION_16,
@@ -320,9 +367,11 @@ def serving(
 ) -> Iterator[tuple[int, Asked]]:
     """A server on this machine: its port, and what it was asked. ``reply`` answers a ``SELECT``, and nothing is
     what a session's settings and the driver's own questions get; bytes are sent as they are, whatever they are.
-    ``greet``: what happens first, and whether the protocol follows. ``slow_s``: how long a ``SELECT`` takes, unless it
-    is told to stop. ``mute``: what it never answers."""
+    ``welcome``: what follows a sign-in, or what makes it of this server's port. ``greet``: what happens first, and
+    whether the protocol follows. ``slow_s``: how long a ``SELECT`` takes, unless it is told to stop. ``mute``: what it
+    never answers."""
     asked, listener = Asked(), socket.create_server(("127.0.0.1", 0))
+    port = listener.getsockname()[1]
     says = (ON if context else NOT_SUPPORTED) if encryption is None else encryption
 
     def talk(sock: socket.socket) -> None:
@@ -333,7 +382,7 @@ def serving(
             line.secure(context)
         _, body = line.message()
         asked.logins.append(login(body))
-        line.send(RESPONSE, welcome)
+        line.send(RESPONSE, welcome if isinstance(welcome, bytes) else welcome(port))
         while True:
             kind, body = line.message()
             if kind == ATTENTION:
@@ -386,7 +435,7 @@ def serving(
 
     threading.Thread(target=serve, daemon=True).start()
     try:
-        yield listener.getsockname()[1], asked
+        yield port, asked
     finally:
         with contextlib.suppress(OSError):
             listener.shutdown(socket.SHUT_RDWR)

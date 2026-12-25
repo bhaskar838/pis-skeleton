@@ -75,7 +75,7 @@ class Offer:
 
     engine: pb.DatabaseEngine
     host: str
-    port: int
+    port: int | None  # None: the usual one, or the instance's
     database: str
     user: str
     password: str
@@ -103,7 +103,7 @@ def ask(
     typed = {
         "engine": str(offer.engine),
         "computer": offer.host,
-        "port": str(offer.port),
+        "port": "" if offer.port is None else str(offer.port),
         "database": offer.database,
         "schema": offer.schema,
         "user": offer.user,

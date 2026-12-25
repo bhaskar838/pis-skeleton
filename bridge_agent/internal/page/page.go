@@ -236,6 +236,7 @@ type Proxy struct {
 type Resource struct {
 	ID      string `json:"id"`
 	Adapter string `json:"adapter"`
+	Engine  string `json:"engine,omitempty"` // a database's
 	Label   string `json:"label"`
 	Place   string `json:"place"`
 	State   string `json:"state"`
@@ -269,6 +270,9 @@ func (p *Page) now() Status {
 		one := Resource{ID: resource.ID, Adapter: resource.Adapter.String(), Label: resource.Label, State: states[resource.ID]}
 		if one.State == "" { // allowed this moment
 			one.State = bridgev1.ResourceState_RESOURCE_STATE_UNKNOWN.String()
+		}
+		if resource.Engine != bridgev1.DatabaseEngine_DATABASE_ENGINE_UNSPECIFIED {
+			one.Engine = resource.Engine.String()
 		}
 		if adapter := p.adapters[one.Adapter]; adapter != nil {
 			one.Place = adapter.Place(resource)

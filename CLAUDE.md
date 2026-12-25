@@ -710,13 +710,15 @@ Commit format: conventional commits.
   `packages` the deb and rpm. `internal/installed` (tag `installed`) installs, pairs, updates and removes the real thing on
   a computer of its own; `scripts/ci/bridge_installers.sh` runs it. A release: `docs/runbooks/bridge-release.md`.
   `internal/database` (ADR-0177): a database in the office (PostgreSQL; MySQL and MariaDB, ADR-0184, whose values are
-  written into a statement as numbers or hex digits; Oracle, ADR-0187; an `engine` each for the others to come), in one
-  read-only transaction and pages held in memory; its statements (`statements.go`) are the connectors' own, which
-  `contracts/examples/bridge/read_plans.json` holds both to (`test_sql_read_plans.py` writes it with `DCS_UPDATE_GOLDEN=1`),
-  and `tests/bridge/test_databases.py` and `test_mysql_databases.py` compare every value with the connector's on a real
-  server, `test_oracle_databases.py` too, whose statements `oracle_plans.json` holds to the connector's
-  (`database_jobs.py` has the agent do jobs there, for the next engine too). `internal/lan`: addresses of the office only,
-  checked when connecting; Tally's reader uses it too.
+  written into a statement as numbers or hex digits; Oracle, ADR-0187; SQL Server, ADR-0188; an `engine` each), in one
+  read-only transaction (SQL Server has none: `SELECT`s alone, never committed) and pages held in memory; `pooled.go` is
+  the session over `database/sql`'s drivers, `catalogued.go` reads an engine's own catalogue. Its statements
+  (`statements.go`) are the connectors' own, which `contracts/examples/bridge/read_plans.json`, `oracle_plans.json` and
+  `mssql_plans.json` hold both to (the connectors' tests write them with `DCS_UPDATE_GOLDEN=1`), and
+  `tests/bridge/test_databases.py`, `test_mysql_databases.py`, `test_oracle_databases.py` and `test_mssql_databases.py` (a
+  real server on x86 only: CI; its stand-in everywhere) compare every value with the connector's (`database_jobs.py` has
+  the agent do jobs there). What an engine's owner has to do first is in the page's `ENGINES`. `internal/lan`: addresses
+  of the office only, checked when connecting; Tally's reader uses it too.
   `internal/odbc` (ADR-0179): what an ODBC driver knows of a data source, asked in a process of its own (a `Source` behind
   `Converse`, a `Client` in the agent; `manager.go`, `questions.go`: Windows' driver manager without cgo); `database/odbc.go`
   is the adapter: an Access file or a System DSN, the statements of any database, `guessKey` where a driver knows no keys.

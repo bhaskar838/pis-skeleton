@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net"
 	"os"
 	"regexp"
@@ -785,17 +784,15 @@ func (s *oracleSession) table(ctx context.Context, at place) (*table, error) {
 	return found[0], nil
 }
 
-// oracleRow is a row of the dictionary's: words, and "" for none.
-type oracleRow []string
-
-func (s *oracleSession) catalogue(ctx context.Context, text, name string) (rows []oracleRow, err error) {
+// catalogue are the rows of a query of the dictionary, or those about the table of that name.
+func (s *oracleSession) catalogue(ctx context.Context, text, name string) (rows []catalogued, err error) {
 	var bound []driver.NamedValue
 	if name != "" {
 		text += " AND name = :1"
 		bound = append(bound, driver.NamedValue{Ordinal: 1, Value: name})
 	}
 	err = s.ask(ctx, text, bound, func(row []driver.Value) error {
-		words := make(oracleRow, len(row))
+		words := make(catalogued, len(row))
 		for i, v := range row {
 			words[i], _ = v.(string)
 		}
@@ -805,19 +802,9 @@ func (s *oracleSession) catalogue(ctx context.Context, text, name string) (rows 
 	return rows, err
 }
 
-// inPlace puts the rows of columns in the order of the tables they are in: their last word.
-func inPlace(rows []oracleRow) []oracleRow {
-	at := func(row oracleRow) int {
-		n, _ := strconv.Atoi(row[len(row)-1]) //nolint:errcheck // a number Oracle gives
-		return n
-	}
-	slices.SortStableFunc(rows, func(a, b oracleRow) int { return at(a) - at(b) })
-	return rows
-}
-
 // find describes the schema's tables, or the one of that name.
 func (s *oracleSession) find(ctx context.Context, name string) ([]*table, error) {
-	var asked [5][]oracleRow
+	var asked [5][]catalogued
 	for i, text := range []string{oracleTables, oracleColumns, oracleKeys, oracleIndexes, oracleLinks} {
 		rows, err := s.catalogue(ctx, text, name)
 		if err != nil {
@@ -833,80 +820,27 @@ func (s *oracleSession) find(ctx context.Context, name string) ([]*table, error)
 		}
 		by[row[0]] = t
 	}
-	for _, row := range inPlace(asked[1]) {
+	for _, row := range inPlace(asked[1], 10) {
 		if of := oracleColumn(row); by[row[0]] != nil && of != nil {
 			by[row[0]].columns = append(by[row[0]].columns, *of)
 		}
 	}
-	for _, held := range oracleGrouped(inPlace(asked[2]), by) {
-		if of := by[held.of]; held.apart && held.kind == "P" {
+	for _, held := range grouped(inPlace(asked[2], 5), by) {
+		if of := by[held.of]; held.apart && held.is[0] == "P" {
 			of.primary = held.names
 		} else if held.apart {
 			of.keys = append(of.keys, held.names)
 		}
 	}
-	for _, index := range oracleGrouped(inPlace(asked[3]), by) {
+	for _, index := range grouped(inPlace(asked[3], 4), by) {
 		of := by[index.of]
-		if i := slices.IndexFunc(of.columns, func(c column) bool { return c.name == index.first }); i >= 0 {
-			of.columns[i].indexed = true
-		}
-		if index.apart && index.kind == "1" {
+		of.index(index.first)
+		if index.apart && index.is[0] == "1" {
 			of.keys = append(of.keys, index.names)
 		}
 	}
-	oracleReferences(inPlace(asked[4]), by)
-	var all []*table
-	for _, name := range slices.Sorted(maps.Keys(by)) {
-		if len(by[name].columns) > 0 {
-			all = append(all, by[name])
-		}
-	}
-	return all, nil
-}
-
-// oracleHeldBy is what a constraint or an index holds a table's rows to.
-type oracleHeldBy struct {
-	of, kind string
-	first    string
-	names    []string
-	apart    bool // it tells the rows apart: DCS reads all of its columns, and none can be empty
-}
-
-// oracleGrouped are the constraints or indexes of rows that each name one column of one.
-func oracleGrouped(rows []oracleRow, by map[string]*table) (all []*oracleHeldBy) {
-	of := map[[2]string]*oracleHeldBy{}
-	for _, row := range rows {
-		t, field := by[row[0]], row[len(row)-2]
-		if t == nil {
-			continue
-		}
-		at := [2]string{row[0], row[1]}
-		if of[at] == nil {
-			of[at] = &oracleHeldBy{of: row[0], kind: row[2], first: field, apart: true}
-			all = append(all, of[at])
-		}
-		is, there := t.column(field)
-		of[at].names, of[at].apart = append(of[at].names, field), of[at].apart && there && !is.nullable
-	}
-	return all
-}
-
-func oracleReferences(rows []oracleRow, by map[string]*table) {
-	at := map[[2]string]int{}
-	for _, row := range rows {
-		t := by[row[0]]
-		if t == nil {
-			continue
-		}
-		i, known := at[[2]string{row[0], row[1]}]
-		if !known {
-			i = len(t.foreign)
-			at[[2]string{row[0], row[1]}] = i
-			t.foreign = append(t.foreign, reference{to: place{row[3], row[4]}})
-		}
-		t.foreign[i].columns = append(t.foreign[i].columns, row[2])
-		t.foreign[i].referred = append(t.foreign[i].referred, row[5])
-	}
+	referring(inPlace(asked[4], 6), by)
+	return described(by), nil
 }
 
 var (
@@ -915,7 +849,7 @@ var (
 )
 
 // oracleColumn is a column from its row of oracleColumns; nil: one whose values DCS does not read.
-func oracleColumn(row oracleRow) *column {
+func oracleColumn(row catalogued) *column {
 	words, bytes, chars, digits, scale := row[2], row[4], row[5], row[7], row[8]
 	base := strings.ToLower(oracleSizes.ReplaceAllString(words, ""))
 	if row[3] != "" || slices.Contains(oracleUnread, base) {

@@ -1,0 +1,325 @@
+{
+  "note": "How a column C of a table T is asked for and compared, for each type of SQL Server's, and the queries of its catalog views, as dcs_connector_mssql writes them. Made by connectors/mssql/tests/test_mssql_plans.py (DCS_UPDATE_GOLDEN=1); the Bridge Agent's tests check that it writes the same. ? is where a value is bound, :space a schema's name, {newer} what only newer servers say of a column (`newer`: the column, and what it is called). `since` is a page of changes: a rowversion's is asked for below the number `bound` gave just before.",
+  "newer": {
+    "encryption_type": "secret",
+    "graph_type": "own",
+    "generated_always_type": "made"
+  },
+  "catalogue": {
+    "spaces": "SELECT s.name AS name FROM sys.schemas AS s WHERE s.name NOT IN ('sys', 'INFORMATION_SCHEMA') AND EXISTS (SELECT 1 FROM sys.objects AS o WHERE o.schema_id = s.schema_id AND o.type IN ('U', 'V') AND o.is_ms_shipped = 0) ORDER BY s.name",
+    "tables": "SELECT o.name AS name, CASE o.type WHEN 'V' THEN 1 ELSE 0 END AS seen, (SELECT SUM(p.rows) FROM sys.partitions AS p WHERE p.object_id = o.object_id AND p.index_id IN (0, 1)) AS estimated FROM sys.objects AS o WHERE o.schema_id = SCHEMA_ID(:space) AND o.type IN ('U', 'V') AND o.is_ms_shipped = 0",
+    "known": "SELECT c.name FROM sys.all_columns AS c WHERE c.object_id = OBJECT_ID('sys.columns') AND c.name IN ('encryption_type', 'graph_type', 'generated_always_type')",
+    "columns": "SELECT o.name AS name, c.name AS field, CASE WHEN t.name IS NULL OR t.is_user_defined = 1 OR t.name = 'sysname' THEN TYPE_NAME(c.system_type_id) ELSE t.name END AS kind, CASE WHEN t.is_assembly_type = 1 AND t.is_user_defined = 1 THEN 1 ELSE 0 END AS foreign_, c.max_length AS bytes_, c.precision AS digits, c.scale AS scale, c.collation_name AS sorted_by, c.is_nullable AS nullable, c.column_id AS place, {newer} FROM sys.columns AS c JOIN sys.objects AS o ON o.object_id = c.object_id LEFT JOIN sys.types AS t ON t.user_type_id = c.user_type_id WHERE o.schema_id = SCHEMA_ID(:space) AND o.type IN ('U', 'V') AND o.is_ms_shipped = 0",
+    "indexes": "SELECT o.name AS name, i.name AS index_name, i.is_primary_key AS first_, CASE WHEN i.is_unique = 1 AND i.has_filter = 0 AND i.is_disabled = 0 THEN 1 ELSE 0 END AS unique_, c.name AS field, k.key_ordinal AS place FROM sys.indexes AS i JOIN sys.objects AS o ON o.object_id = i.object_id JOIN sys.index_columns AS k ON k.object_id = i.object_id AND k.index_id = i.index_id AND k.key_ordinal > 0 JOIN sys.columns AS c ON c.object_id = k.object_id AND c.column_id = k.column_id WHERE i.type IN (1, 2, 7) AND i.is_hypothetical = 0 AND o.schema_id = SCHEMA_ID(:space) AND o.type IN ('U', 'V') AND o.is_ms_shipped = 0",
+    "links": "SELECT o.name AS name, f.name AS link_name, c.name AS field, CASE OBJECT_SCHEMA_NAME(f.referenced_object_id) WHEN SCHEMA_NAME(o.schema_id) THEN NULL ELSE OBJECT_SCHEMA_NAME(f.referenced_object_id) END AS other_schema, OBJECT_NAME(f.referenced_object_id) AS other_table, COL_NAME(f.referenced_object_id, k.referenced_column_id) AS other_field, k.constraint_column_id AS place FROM sys.foreign_keys AS f JOIN sys.objects AS o ON o.object_id = f.parent_object_id JOIN sys.foreign_key_columns AS k ON k.constraint_object_id = f.object_id JOIN sys.columns AS c ON c.object_id = k.parent_object_id AND c.column_id = k.parent_column_id WHERE COL_NAME(f.referenced_object_id, k.referenced_column_id) IS NOT NULL AND o.schema_id = SCHEMA_ID(:space) AND o.type IN ('U', 'V') AND o.is_ms_shipped = 0",
+    "one": " AND o.name = :name"
+  },
+  "kinds": {
+    "bigint": {
+      "declared": "bigint",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(bigint, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(bigint, ?) AND ([T].[C] > CONVERT(bigint, ?) OR [T].[C] = CONVERT(bigint, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "binary": {
+      "declared": "binary(20)",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(binary(20), ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(binary(20), ?) AND ([T].[C] > CONVERT(binary(20), ?) OR [T].[C] = CONVERT(binary(20), ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "bit": {
+      "declared": "bit",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(bit, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(bit, ?) AND ([T].[C] > CONVERT(bit, ?) OR [T].[C] = CONVERT(bit, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "char": {
+      "declared": "char(20)",
+      "collation": "Latin1_General_100_CI_AS_SC",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(char(20), ? COLLATE Latin1_General_100_CI_AS_SC) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(char(20), ? COLLATE Latin1_General_100_CI_AS_SC) AND ([T].[C] > CONVERT(char(20), ? COLLATE Latin1_General_100_CI_AS_SC) OR [T].[C] = CONVERT(char(20), ? COLLATE Latin1_General_100_CI_AS_SC) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "date": {
+      "declared": "date",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(date, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(date, ?) AND ([T].[C] > CONVERT(date, ?) OR [T].[C] = CONVERT(date, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "datetime": {
+      "declared": "datetime",
+      "collation": "",
+      "whole": "SELECT TOP 10 CONVERT(varchar(34), [T].[C], 126) AS [C], [T].[K] FROM [T]",
+      "highest": "SELECT CONVERT(varchar(34), max([T].[C]), 126) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 CONVERT(varchar(34), [T].[C], 126) AS [C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(datetime, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 CONVERT(varchar(34), [T].[C], 126) AS [C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(datetime, ?) AND ([T].[C] > CONVERT(datetime, ?) OR [T].[C] = CONVERT(datetime, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "datetime2": {
+      "declared": "datetime2(3)",
+      "collation": "",
+      "whole": "SELECT TOP 10 CONVERT(varchar(34), [T].[C], 126) AS [C], [T].[K] FROM [T]",
+      "highest": "SELECT CONVERT(varchar(34), max([T].[C]), 126) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 CONVERT(varchar(34), [T].[C], 126) AS [C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(datetime2(3), ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 CONVERT(varchar(34), [T].[C], 126) AS [C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(datetime2(3), ?) AND ([T].[C] > CONVERT(datetime2(3), ?) OR [T].[C] = CONVERT(datetime2(3), ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "datetimeoffset": {
+      "declared": "datetimeoffset(3)",
+      "collation": "",
+      "whole": "SELECT TOP 10 CONVERT(varchar(34), [T].[C], 126) AS [C], [T].[K] FROM [T]",
+      "highest": "SELECT CONVERT(varchar(34), max([T].[C]), 126) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 CONVERT(varchar(34), [T].[C], 126) AS [C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(datetimeoffset(3), ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 CONVERT(varchar(34), [T].[C], 126) AS [C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(datetimeoffset(3), ?) AND ([T].[C] > CONVERT(datetimeoffset(3), ?) OR [T].[C] = CONVERT(datetimeoffset(3), ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "decimal": {
+      "declared": "decimal(12,2)",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(decimal(12,2), ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(decimal(12,2), ?) AND ([T].[C] > CONVERT(decimal(12,2), ?) OR [T].[C] = CONVERT(decimal(12,2), ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "float": {
+      "declared": "float",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(float, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(float, ?) AND ([T].[C] > CONVERT(float, ?) OR [T].[C] = CONVERT(float, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "geography": {
+      "declared": "geography",
+      "collation": "",
+      "whole": "SELECT TOP 10 CONVERT(nvarchar(max), [T].[C]) AS [C], [T].[K] FROM [T]",
+      "highest": "SELECT CONVERT(nvarchar(max), max([T].[C])) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 CONVERT(nvarchar(max), [T].[C]) AS [C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(geography, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 CONVERT(nvarchar(max), [T].[C]) AS [C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(geography, ?) AND ([T].[C] > CONVERT(geography, ?) OR [T].[C] = CONVERT(geography, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "geometry": {
+      "declared": "geometry",
+      "collation": "",
+      "whole": "SELECT TOP 10 CONVERT(nvarchar(max), [T].[C]) AS [C], [T].[K] FROM [T]",
+      "highest": "SELECT CONVERT(nvarchar(max), max([T].[C])) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 CONVERT(nvarchar(max), [T].[C]) AS [C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(geometry, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 CONVERT(nvarchar(max), [T].[C]) AS [C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(geometry, ?) AND ([T].[C] > CONVERT(geometry, ?) OR [T].[C] = CONVERT(geometry, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "hierarchyid": {
+      "declared": "hierarchyid",
+      "collation": "",
+      "whole": "SELECT TOP 10 CONVERT(nvarchar(max), [T].[C]) AS [C], [T].[K] FROM [T]",
+      "highest": "SELECT CONVERT(nvarchar(max), max([T].[C])) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 CONVERT(nvarchar(max), [T].[C]) AS [C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(hierarchyid, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 CONVERT(nvarchar(max), [T].[C]) AS [C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(hierarchyid, ?) AND ([T].[C] > CONVERT(hierarchyid, ?) OR [T].[C] = CONVERT(hierarchyid, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "image": {
+      "declared": "image",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(image, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(image, ?) AND ([T].[C] > CONVERT(image, ?) OR [T].[C] = CONVERT(image, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "int": {
+      "declared": "int",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(int, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(int, ?) AND ([T].[C] > CONVERT(int, ?) OR [T].[C] = CONVERT(int, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "json": {
+      "declared": "json",
+      "collation": "",
+      "whole": "SELECT TOP 10 CONVERT(nvarchar(max), [T].[C]) AS [C], [T].[K] FROM [T]",
+      "highest": "SELECT CONVERT(nvarchar(max), max([T].[C])) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 CONVERT(nvarchar(max), [T].[C]) AS [C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(json, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 CONVERT(nvarchar(max), [T].[C]) AS [C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(json, ?) AND ([T].[C] > CONVERT(json, ?) OR [T].[C] = CONVERT(json, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "money": {
+      "declared": "money",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(money, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(money, ?) AND ([T].[C] > CONVERT(money, ?) OR [T].[C] = CONVERT(money, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "nchar": {
+      "declared": "nchar(20)",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(nchar(20), ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(nchar(20), ?) AND ([T].[C] > CONVERT(nchar(20), ?) OR [T].[C] = CONVERT(nchar(20), ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "ntext": {
+      "declared": "ntext",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(ntext, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(ntext, ?) AND ([T].[C] > CONVERT(ntext, ?) OR [T].[C] = CONVERT(ntext, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "numeric": {
+      "declared": "numeric(12,2)",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(numeric(12,2), ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(numeric(12,2), ?) AND ([T].[C] > CONVERT(numeric(12,2), ?) OR [T].[C] = CONVERT(numeric(12,2), ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "nvarchar": {
+      "declared": "nvarchar(20)",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(nvarchar(20), ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(nvarchar(20), ?) AND ([T].[C] > CONVERT(nvarchar(20), ?) OR [T].[C] = CONVERT(nvarchar(20), ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "real": {
+      "declared": "real",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(real, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(real, ?) AND ([T].[C] > CONVERT(real, ?) OR [T].[C] = CONVERT(real, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "smalldatetime": {
+      "declared": "smalldatetime",
+      "collation": "",
+      "whole": "SELECT TOP 10 CONVERT(varchar(34), [T].[C], 126) AS [C], [T].[K] FROM [T]",
+      "highest": "SELECT CONVERT(varchar(34), max([T].[C]), 126) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 CONVERT(varchar(34), [T].[C], 126) AS [C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(smalldatetime, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 CONVERT(varchar(34), [T].[C], 126) AS [C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(smalldatetime, ?) AND ([T].[C] > CONVERT(smalldatetime, ?) OR [T].[C] = CONVERT(smalldatetime, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "smallint": {
+      "declared": "smallint",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(smallint, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(smallint, ?) AND ([T].[C] > CONVERT(smallint, ?) OR [T].[C] = CONVERT(smallint, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "smallmoney": {
+      "declared": "smallmoney",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(smallmoney, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(smallmoney, ?) AND ([T].[C] > CONVERT(smallmoney, ?) OR [T].[C] = CONVERT(smallmoney, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "sql_variant": {
+      "declared": "sql_variant",
+      "collation": "",
+      "whole": "SELECT TOP 10 CASE SQL_VARIANT_PROPERTY([T].[C], 'BaseType') WHEN 'binary' THEN N'0x' + CONVERT(nvarchar(max), CONVERT(varbinary(max), [T].[C]), 2) WHEN 'varbinary' THEN N'0x' + CONVERT(nvarchar(max), CONVERT(varbinary(max), [T].[C]), 2) WHEN 'datetime' THEN CONVERT(nvarchar(max), CONVERT(datetime, [T].[C]), 126) WHEN 'smalldatetime' THEN CONVERT(nvarchar(max), CONVERT(smalldatetime, [T].[C]), 126) WHEN 'datetime2' THEN CONVERT(nvarchar(max), CONVERT(datetime2, [T].[C]), 126) WHEN 'datetimeoffset' THEN CONVERT(nvarchar(max), CONVERT(datetimeoffset, [T].[C]), 126) WHEN 'date' THEN CONVERT(nvarchar(max), CONVERT(date, [T].[C]), 23) WHEN 'float' THEN CONVERT(nvarchar(max), CONVERT(float, [T].[C]), 2) WHEN 'real' THEN CONVERT(nvarchar(max), CONVERT(float, [T].[C]), 2) WHEN 'money' THEN CONVERT(nvarchar(max), CONVERT(money, [T].[C]), 2) WHEN 'smallmoney' THEN CONVERT(nvarchar(max), CONVERT(money, [T].[C]), 2) ELSE CONVERT(nvarchar(max), [T].[C]) END AS [C], [T].[K] FROM [T]",
+      "highest": "SELECT CASE SQL_VARIANT_PROPERTY(max([T].[C]), 'BaseType') WHEN 'binary' THEN N'0x' + CONVERT(nvarchar(max), CONVERT(varbinary(max), max([T].[C])), 2) WHEN 'varbinary' THEN N'0x' + CONVERT(nvarchar(max), CONVERT(varbinary(max), max([T].[C])), 2) WHEN 'datetime' THEN CONVERT(nvarchar(max), CONVERT(datetime, max([T].[C])), 126) WHEN 'smalldatetime' THEN CONVERT(nvarchar(max), CONVERT(smalldatetime, max([T].[C])), 126) WHEN 'datetime2' THEN CONVERT(nvarchar(max), CONVERT(datetime2, max([T].[C])), 126) WHEN 'datetimeoffset' THEN CONVERT(nvarchar(max), CONVERT(datetimeoffset, max([T].[C])), 126) WHEN 'date' THEN CONVERT(nvarchar(max), CONVERT(date, max([T].[C])), 23) WHEN 'float' THEN CONVERT(nvarchar(max), CONVERT(float, max([T].[C])), 2) WHEN 'real' THEN CONVERT(nvarchar(max), CONVERT(float, max([T].[C])), 2) WHEN 'money' THEN CONVERT(nvarchar(max), CONVERT(money, max([T].[C])), 2) WHEN 'smallmoney' THEN CONVERT(nvarchar(max), CONVERT(money, max([T].[C])), 2) ELSE CONVERT(nvarchar(max), max([T].[C])) END AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 CASE SQL_VARIANT_PROPERTY([T].[C], 'BaseType') WHEN 'binary' THEN N'0x' + CONVERT(nvarchar(max), CONVERT(varbinary(max), [T].[C]), 2) WHEN 'varbinary' THEN N'0x' + CONVERT(nvarchar(max), CONVERT(varbinary(max), [T].[C]), 2) WHEN 'datetime' THEN CONVERT(nvarchar(max), CONVERT(datetime, [T].[C]), 126) WHEN 'smalldatetime' THEN CONVERT(nvarchar(max), CONVERT(smalldatetime, [T].[C]), 126) WHEN 'datetime2' THEN CONVERT(nvarchar(max), CONVERT(datetime2, [T].[C]), 126) WHEN 'datetimeoffset' THEN CONVERT(nvarchar(max), CONVERT(datetimeoffset, [T].[C]), 126) WHEN 'date' THEN CONVERT(nvarchar(max), CONVERT(date, [T].[C]), 23) WHEN 'float' THEN CONVERT(nvarchar(max), CONVERT(float, [T].[C]), 2) WHEN 'real' THEN CONVERT(nvarchar(max), CONVERT(float, [T].[C]), 2) WHEN 'money' THEN CONVERT(nvarchar(max), CONVERT(money, [T].[C]), 2) WHEN 'smallmoney' THEN CONVERT(nvarchar(max), CONVERT(money, [T].[C]), 2) ELSE CONVERT(nvarchar(max), [T].[C]) END AS [C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(sql_variant, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 CASE SQL_VARIANT_PROPERTY([T].[C], 'BaseType') WHEN 'binary' THEN N'0x' + CONVERT(nvarchar(max), CONVERT(varbinary(max), [T].[C]), 2) WHEN 'varbinary' THEN N'0x' + CONVERT(nvarchar(max), CONVERT(varbinary(max), [T].[C]), 2) WHEN 'datetime' THEN CONVERT(nvarchar(max), CONVERT(datetime, [T].[C]), 126) WHEN 'smalldatetime' THEN CONVERT(nvarchar(max), CONVERT(smalldatetime, [T].[C]), 126) WHEN 'datetime2' THEN CONVERT(nvarchar(max), CONVERT(datetime2, [T].[C]), 126) WHEN 'datetimeoffset' THEN CONVERT(nvarchar(max), CONVERT(datetimeoffset, [T].[C]), 126) WHEN 'date' THEN CONVERT(nvarchar(max), CONVERT(date, [T].[C]), 23) WHEN 'float' THEN CONVERT(nvarchar(max), CONVERT(float, [T].[C]), 2) WHEN 'real' THEN CONVERT(nvarchar(max), CONVERT(float, [T].[C]), 2) WHEN 'money' THEN CONVERT(nvarchar(max), CONVERT(money, [T].[C]), 2) WHEN 'smallmoney' THEN CONVERT(nvarchar(max), CONVERT(money, [T].[C]), 2) ELSE CONVERT(nvarchar(max), [T].[C]) END AS [C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(sql_variant, ?) AND ([T].[C] > CONVERT(sql_variant, ?) OR [T].[C] = CONVERT(sql_variant, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "text": {
+      "declared": "text",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(text, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(text, ?) AND ([T].[C] > CONVERT(text, ?) OR [T].[C] = CONVERT(text, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "time": {
+      "declared": "time(3)",
+      "collation": "",
+      "whole": "SELECT TOP 10 CONVERT(varchar(16), [T].[C]) AS [C], [T].[K] FROM [T]",
+      "highest": "SELECT CONVERT(varchar(16), max([T].[C])) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 CONVERT(varchar(16), [T].[C]) AS [C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(time(3), ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 CONVERT(varchar(16), [T].[C]) AS [C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(time(3), ?) AND ([T].[C] > CONVERT(time(3), ?) OR [T].[C] = CONVERT(time(3), ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "timestamp": {
+      "declared": "rowversion",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T] WHERE [T].[C] < CONVERT(binary(8), ?)",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(binary(8), ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(binary(8), ?) AND ([T].[C] > CONVERT(binary(8), ?) OR [T].[C] = CONVERT(binary(8), ?) AND [T].[K] > CONVERT(int, ?)) AND [T].[C] < CONVERT(binary(8), ?) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": "SELECT MIN_ACTIVE_ROWVERSION() AS [MIN_ACTIVE_ROWVERSION_1]"
+    },
+    "tinyint": {
+      "declared": "tinyint",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(tinyint, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(tinyint, ?) AND ([T].[C] > CONVERT(tinyint, ?) OR [T].[C] = CONVERT(tinyint, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "uniqueidentifier": {
+      "declared": "uniqueidentifier",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(uniqueidentifier, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(uniqueidentifier, ?) AND ([T].[C] > CONVERT(uniqueidentifier, ?) OR [T].[C] = CONVERT(uniqueidentifier, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "varbinary": {
+      "declared": "varbinary(20)",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(varbinary(20), ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(varbinary(20), ?) AND ([T].[C] > CONVERT(varbinary(20), ?) OR [T].[C] = CONVERT(varbinary(20), ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "varchar": {
+      "declared": "varchar(20)",
+      "collation": "Latin1_General_100_CI_AS_SC",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(varchar(20), ? COLLATE Latin1_General_100_CI_AS_SC) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(varchar(20), ? COLLATE Latin1_General_100_CI_AS_SC) AND ([T].[C] > CONVERT(varchar(20), ? COLLATE Latin1_General_100_CI_AS_SC) OR [T].[C] = CONVERT(varchar(20), ? COLLATE Latin1_General_100_CI_AS_SC) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    },
+    "xml": {
+      "declared": "xml",
+      "collation": "",
+      "whole": "SELECT TOP 10 [T].[C], [T].[K] FROM [T]",
+      "highest": "SELECT max([T].[C]) AS max_1 FROM [T]",
+      "after": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] > CONVERT(xml, ?) ORDER BY [T].[C] ASC",
+      "since": "SELECT TOP 10 [T].[C], [T].[K] FROM [T] WHERE [T].[C] >= CONVERT(xml, ?) AND ([T].[C] > CONVERT(xml, ?) OR [T].[C] = CONVERT(xml, ?) AND [T].[K] > CONVERT(int, ?)) ORDER BY [T].[C] ASC, [T].[K] ASC",
+      "bound": ""
+    }
+  }
+}

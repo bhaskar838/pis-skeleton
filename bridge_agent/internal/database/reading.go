@@ -141,12 +141,33 @@ func (r *reading) start(ctx context.Context, key []string, cursor string) error 
 	if cursor == "" {
 		return nil
 	}
-	return r.query(ctx, r.session.words().highest(r.table, cursor), func(row []value) (err error) {
+	below, err := r.below(ctx, cursor)
+	if err != nil {
+		return err
+	}
+	return r.query(ctx, r.session.words().highest(r.table, cursor, below), func(row []value) (err error) {
 		if _, none := row[0].(noDate); row[0] != nil && !none {
 			r.done.HighWater, err = said(row[0])
 		}
 		return err
 	})
+}
+
+// below is up to where the changes a column tells can be read now; nil: all of them.
+func (r *reading) below(ctx context.Context, cursor string) (below value, err error) {
+	of, _ := r.table.column(cursor)
+	under := r.session.words().under
+	if under == nil || under(of).text == "" {
+		return nil, nil
+	}
+	err = r.query(ctx, under(of), func(row []value) error {
+		below = row[0]
+		return nil
+	})
+	if err == nil && below == nil {
+		err = work.Fail(bridgev1.JobReason_JOB_REASON_SOURCE_ERROR, errors.New("the database does not say what is under way"))
+	}
+	return below, err
 }
 
 // size is how many rows the next page asks for: most, or fewer when the table's rows are large.
@@ -169,8 +190,15 @@ func (r *reading) pages(ctx context.Context, order []string, since value, positi
 		if err := r.connect(ctx); err != nil {
 			return err
 		}
+		among := changes{since: since}
+		if since != nil {
+			var err error
+			if among.below, err = r.below(ctx, order[0]); err != nil {
+				return err
+			}
+		}
 		r.page.clear()
-		err := r.query(ctx, r.session.words().page(r.table, order, since, position, asks.rows), func(row []value) error {
+		err := r.query(ctx, r.session.words().page(r.table, order, among, position, asks.rows), func(row []value) error {
 			r.page.add(row)
 			if r.page.body.Len() >= fullBytes {
 				return errFull

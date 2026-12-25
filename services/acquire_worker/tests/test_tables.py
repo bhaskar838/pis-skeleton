@@ -347,6 +347,24 @@ def test_a_column_the_database_moves_itself_is_offered_first() -> None:
     assert found.cursor_candidates == ("stamp", "updated_at") and found.supports_incremental
 
 
+def test_a_table_is_gone_on_with_from_the_row_version_it_was_read_to() -> None:
+    """SQL Server's own, eight bytes as text: nothing is taken off it, as an hour is off a time (ADR-0188)."""
+    version = pb.FoundColumn(
+        name="version", declared_type="rowversion", cursor=pb.CURSOR_KIND_STRING, moved=True
+    )
+    (found,) = found_in(catalog(columns=[version], primary_key=["id"]), ()).tables
+    assert found.cursor_candidates == ("version",)
+    clock, reached = Clock(), "\\x00000000000007d1"
+    whole_at = clock().isoformat()
+    by_version = StreamSelection("orders", cursor="version")
+    kept = StreamState(reached, whole_at=whole_at, key=("id",), cursor_field="version")
+    job = plan(by_version, found, kept, SMALL, clock)
+    assert isinstance(job, pb.Job)
+    assert (job.read_table.cursor, job.read_table.since) == ("version", pb.Value(text=reached))
+    again = plan(by_version, found, kept, SMALL, Clock(clock() + SMALL.reread))
+    assert isinstance(again, pb.Job) and not again.read_table.HasField("since")  # a week later: whole
+
+
 def test_tables_whose_streams_have_one_name_are_left_out() -> None:
     same = pb.TableCatalog(left_out=2)
     for namespace in ("public", ""):

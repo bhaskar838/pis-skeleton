@@ -287,6 +287,14 @@ func TestWhatTheOwnerDecides(t *testing.T) {
 	if now = m.ask("DELETE", "/api/resources/"+now.Resources[0].ID, "", 200); len(now.Resources) != 0 {
 		t.Errorf("%+v", now.Resources)
 	}
+	if _, err := m.owner.Allow(settings.Resource{
+		Adapter: bridgev1.Adapter_ADAPTER_SQL, Engine: bridgev1.DatabaseEngine_DATABASE_ENGINE_MSSQL, Label: "Till", Reach: []byte(`{}`),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if now = m.ask("GET", "/api/status", "", 200); len(now.Resources) != 1 || now.Resources[0].Engine != "DATABASE_ENGINE_MSSQL" {
+		t.Errorf("%+v", now.Resources)
+	}
 	if answer := m.send("GET", "/api/log", "", nil); answer.Body.String() != "{\"msg\":\"started\"}\n" ||
 		!strings.HasPrefix(answer.Header().Get("Content-Type"), "text/plain") {
 		t.Errorf("%s %v", answer.Body, answer.Header())
@@ -316,6 +324,7 @@ func TestThePageHasWordsForEverything(t *testing.T) {
 			said = append(said, name)
 		}
 	}
+	said = append(said, bridgev1.DatabaseEngine_DATABASE_ENGINE_MSSQL.String()) // the one that has to be let answer first
 	for _, word := range said {
 		if !strings.Contains(string(script), "\n  "+word+": ") {
 			t.Errorf("the page has no words for %s", word)

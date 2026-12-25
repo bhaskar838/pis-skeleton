@@ -76,11 +76,11 @@ func TestStatementsAreTheConnectors(t *testing.T) {
 				var is statement
 				switch read.What {
 				case "page":
-					is = d.page(of, read.Order, given(read.Since), givenAll(read.Position), read.Limit)
+					is = d.page(of, read.Order, changes{since: given(read.Since)}, givenAll(read.Position), read.Limit)
 				case "whole":
 					is = d.all(of, read.Limit)
 				case "high_water":
-					is = d.highest(of, read.Cursor)
+					is = d.highest(of, read.Cursor, nil)
 				case "not_a_key":
 					is = d.repeats(of, read.Key)
 				case "probe":

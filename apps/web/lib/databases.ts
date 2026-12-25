@@ -49,7 +49,7 @@ export function takesSsh(connector: Pick<Connector, "database">): boolean {
 }
 
 /** The engines DCS Bridge reads on a computer in their owner's office (`BRIDGE_ENGINES` in control-api's catalog). */
-const IN_OFFICE = new Set(["postgres", "mysql", "mariadb", "oracle"]);
+const IN_OFFICE = new Set(["postgres", "mysql", "mariadb", "oracle", "mssql"]);
 
 export function readsInOffice(connector: string): boolean {
   return IN_OFFICE.has(connector);

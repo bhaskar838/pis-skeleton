@@ -54,7 +54,7 @@ func hexOf(text string) string { return strings.TrimPrefix(hexed([]byte(text)), 
 // A name may hold what stands for a value.
 func TestMySQLWritesAStatement(t *testing.T) {
 	of := &table{place: place{name: "what? `x`"}, columns: []column{{name: "id?", base: "int"}, {name: "stage", base: "enum"}}}
-	page := mysqlWords.page(of, []string{"id?", "stage"}, nil, []value{whole("3"), "new"}, 10)
+	page := mysqlWords.page(of, []string{"id?", "stage"}, changes{}, []value{whole("3"), "new"}, 10)
 	stage := "CAST(`what? ``x```.`stage` AS CHAR) COLLATE utf8mb4_bin"
 	want := "SELECT `what? ``x```.`id?`, `what? ``x```.`stage` FROM `what? ``x```" +
 		" WHERE `what? ``x```.`id?` > 3 OR `what? ``x```.`id?` = 3 AND " + stage + " > _utf8mb4 x'6e6577'" +

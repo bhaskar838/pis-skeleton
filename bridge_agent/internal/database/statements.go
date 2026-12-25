@@ -41,7 +41,10 @@ type dialect struct {
 	// How a column's value is asked for, and how a value beside one is bound, where the engine is to say it another way
 	// than it keeps it; nil: as it is.
 	asks, binds func(c column, written string) string
-	plain       bool // the agent's own numbers are written, not bound: a driver may take a bound value in a comparison only
+	// What is asked just before the changes a column tells, where one still under way may hold a value that others have
+	// passed already: only the rows below the answer are read. nil, or no text: nothing.
+	under func(c column) statement
+	plain bool // the agent's own numbers are written, not bound: a driver may take a bound value in a comparison only
 }
 
 func question(int) string { return "?" }
@@ -49,7 +52,10 @@ func question(int) string { return "?" }
 var (
 	postgresWords = &dialect{open: `"`, shut: `"`, place: func(n int) string { return "$" + strconv.Itoa(n) }}
 	mysqlWords    = &dialect{open: "`", shut: "`", place: question, ordered: mysqlOrdered}
-	mssqlWords    = &dialect{open: "[", shut: "]", place: func(n int) string { return "@p" + strconv.Itoa(n) }, limit: topFirst}
+	mssqlWords    = &dialect{
+		open: "[", shut: "]", place: func(n int) string { return "@p" + strconv.Itoa(n) }, limit: topFirst,
+		asks: mssqlAsks, binds: mssqlBinds, under: mssqlUnder,
+	}
 )
 
 // writer writes one statement about one table.
@@ -165,25 +171,32 @@ func (w *writer) asked(of column, written string) string {
 	return written
 }
 
-// page is one keyset page: rows in order's order, after position (nil: from the start), and whose first ordering column
-// is since or later (nil: any).
-func (d *dialect) page(t *table, order []string, since value, position []value, rows uint64) statement {
+// changes says which rows of a table are read by the column that tells its changes, the first they are ordered by: those
+// where it is since or later, and less than below (nil: any).
+type changes struct{ since, below value }
+
+// page is one keyset page: rows in order's order, after position (nil: from the start), and only those of among.
+func (d *dialect) page(t *table, order []string, among changes, position []value, rows uint64) statement {
 	w := d.about(t)
 	w.begin(rows)
 	w.columns(t)
 	switch {
-	case since != nil && position != nil:
+	case among.since != nil && position != nil:
 		w.add(" WHERE ")
-		w.compare(order[0], " >= ", since)
+		w.compare(order[0], " >= ", among.since)
 		w.add(" AND (")
 		w.after(order, position)
 		w.add(")")
-	case since != nil:
+	case among.since != nil:
 		w.add(" WHERE ")
-		w.compare(order[0], " >= ", since)
+		w.compare(order[0], " >= ", among.since)
 	case position != nil:
 		w.add(" WHERE ")
 		w.after(order, position)
+	}
+	if among.below != nil {
+		w.add(" AND ")
+		w.compare(order[0], " < ", among.below)
 	}
 	w.add(" ORDER BY ")
 	for i, name := range order {
@@ -217,8 +230,8 @@ func (d *dialect) all(t *table, rows uint64) statement {
 	return w.end(rows)
 }
 
-// highest is a column's highest value.
-func (d *dialect) highest(t *table, column string) statement {
+// highest is a column's highest value, or its highest less than below (nil: any).
+func (d *dialect) highest(t *table, column string, below value) statement {
 	w := d.about(t)
 	of, _ := t.column(column)
 	most := "max(" + w.column(column) + ")"
@@ -226,6 +239,10 @@ func (d *dialect) highest(t *table, column string) statement {
 		most = w.asks(of, most)
 	}
 	w.add("SELECT ", most, " AS max_1 FROM ", w.table)
+	if below != nil {
+		w.add(" WHERE ")
+		w.compare(column, " < ", below)
+	}
 	w.is.gives = append(w.is.gives, of)
 	return w.done(1)
 }

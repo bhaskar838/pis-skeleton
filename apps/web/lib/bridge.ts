@@ -304,7 +304,7 @@ export const OFFICE_DATABASE_REASONS: Record<string, ReasonText> = {
   },
   unreachable: {
     title: "The database did not answer",
-    help: "Check that it runs, and that the address saved on the DCS Bridge page on that computer is right.",
+    help: "Check that it runs, and that the address saved on the DCS Bridge page on that computer is right. That page says what else to look at.",
   },
   unauthorized: {
     title: "The database refused the sign-in",

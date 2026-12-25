@@ -73,6 +73,14 @@ const DATABASES = {
   RESOURCE_STATE_UNAUTHORIZED: "refuses the user or the password. Remove it here and add it again with the right ones.",
 };
 
+// And where one kind of database needs something done first.
+const ENGINES = {
+  DATABASE_ENGINE_MSSQL: {
+    RESOURCE_STATE_UNREACHABLE:
+      "does not answer. Is its computer on, and are the names of the computer, the instance and the database right? A new SQL Server Express answers no program over the network, not even one on its own computer. To change that, open “SQL Server Configuration Manager” there, enable TCP/IP under “Protocols” of the instance and restart SQL Server. For an instance with a name, “SQL Server Browser” has to run too.",
+  },
+};
+
 // And for an Access file or an ODBC data source.
 const DATA_SOURCES = {
   RESOURCE_STATE_UNREACHABLE:
@@ -87,7 +95,7 @@ const OWN_WORDS = {
 };
 
 function standing(one) {
-  return (OWN_WORDS[one.adapter] || {})[one.state] || RESOURCES[one.state] || "";
+  return (ENGINES[one.engine] || {})[one.state] || (OWN_WORDS[one.adapter] || {})[one.state] || RESOURCES[one.state] || "";
 }
 
 function words(error) {

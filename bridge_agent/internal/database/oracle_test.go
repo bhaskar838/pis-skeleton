@@ -48,9 +48,9 @@ func TestOracleAsksAsTheConnectorDoes(t *testing.T) {
 		of := &table{place: place{name: "T"}, columns: []column{{name: "C", base: base}}}
 		d, old := oracleWords(fixture.Largest, false), oracleWords(fixture.Largest, true)
 		for what, pair := range map[string][2]string{
-			"whole": {plain(d.all(of, 10)), want.Whole}, "highest": {plain(d.highest(of, "C")), want.Highest},
-			"after": {plain(d.page(of, []string{"C"}, nil, []value{"x"}, 10)), want.After},
-			"old":   {plain(old.page(of, []string{"C"}, nil, []value{"x"}, 10)), want.Old},
+			"whole": {plain(d.all(of, 10)), want.Whole}, "highest": {plain(d.highest(of, "C", nil)), want.Highest},
+			"after": {plain(d.page(of, []string{"C"}, changes{}, []value{"x"}, 10)), want.After},
+			"old":   {plain(old.page(of, []string{"C"}, changes{}, []value{"x"}, 10)), want.Old},
 		} {
 			if pair[0] != pair[1] {
 				t.Errorf("%s of a %s:\n%s\nnot\n%s", what, base, pair[0], pair[1])

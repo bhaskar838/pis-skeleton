@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"maps"
 	"math"
 	"net"
 	"regexp"
@@ -90,7 +89,8 @@ func mysqlSignIn(ctx context.Context, at reach, within limits, secured *tls.Conf
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*dialling)
 	defer cancel()
-	s := &mysqlSession{pool: sql.OpenDB(connector), within: within}
+	s := &mysqlSession{within: within}
+	s.pooled = pooled{pool: sql.OpenDB(connector), said: mysqlSaid, patience: within.statement + late}
 	if s.conn, err = s.pool.Conn(ctx); err != nil {
 		_ = s.pool.Close() //nolint:errcheck // it holds nothing
 		return nil, answered, err
@@ -146,8 +146,7 @@ func mysqlReason(number uint16) bridgev1.JobReason {
 }
 
 type mysqlSession struct {
-	pool    *sql.DB
-	conn    *sql.Conn // the pool's one
+	pooled
 	within  limits
 	mariadb bool
 }
@@ -156,12 +155,6 @@ func (*mysqlSession) words() *dialect { return mysqlWords }
 
 func (s *mysqlSession) answers(ctx context.Context) error {
 	return s.query(ctx, mysqlWords.probe(), func([]value) error { return nil })
-}
-
-// close hangs up: MySQL takes back a transaction nobody ends.
-func (s *mysqlSession) close() {
-	_ = s.conn.Close() //nolint:errcheck // it is over either way
-	_ = s.pool.Close() //nolint:errcheck // it is over either way
 }
 
 const (
@@ -229,62 +222,12 @@ func (s *mysqlSession) allow(ctx context.Context, long time.Duration) error {
 	return s.set(ctx, fmt.Sprintf("SET SESSION max_execution_time = %d", max(1, long.Milliseconds())))
 }
 
-func (s *mysqlSession) patience() time.Duration { return s.within.statement + late }
-
-func tooLate() error {
-	return work.Fail(bridgev1.JobReason_JOB_REASON_TIMED_OUT, errors.New("no answer"))
-}
-
-// patient is ctx for one statement: a server that has gone away says nothing at all.
-func (s *mysqlSession) patient(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeoutCause(ctx, s.patience(), tooLate())
-}
-
-// raw asks for a statement's rows as the driver has them, their numbers as text. With slow, it is each row that is waited
-// for, and not all of them: take may be slow.
+// raw asks for a statement's rows as the driver has them, their numbers as text.
 func (s *mysqlSession) raw(
 	ctx context.Context, text string, slow bool, take func(types []*sql.ColumnType, row []sql.RawBytes) error,
 ) error {
-	ctx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-	timer := time.AfterFunc(s.patience(), func() { cancel(tooLate()) })
-	defer timer.Stop()
-	rows, err := s.conn.QueryContext(ctx, text)
-	if err != nil {
-		return mysqlSaid(ctx, err)
-	}
-	defer func() {
-		cancel(nil) // first: closing rows that were not all read would read them
-		_ = rows.Close()
-	}()
-	types, err := rows.ColumnTypes()
-	if err != nil {
-		return mysqlSaid(ctx, err)
-	}
-	row, into := make([]sql.RawBytes, len(types)), make([]any, len(types))
-	for i := range row {
-		into[i] = &row[i]
-	}
-	for rows.Next() {
-		if err := rows.Scan(into...); err != nil {
-			return mysqlSaid(ctx, err)
-		}
-		if slow {
-			timer.Stop()
-		}
-		if err := take(types, row); err != nil {
-			return err
-		}
-		if slow {
-			timer.Reset(s.patience())
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return mysqlSaid(ctx, err)
-	}
-	return nil
+	return scanned(ctx, &s.pooled, text, nil, slow, take)
 }
-
 func (s *mysqlSession) query(ctx context.Context, asked statement, take func([]value) error) error {
 	return s.raw(ctx, mysqlWritten(asked), false, mysqlKept(take))
 }
@@ -472,17 +415,7 @@ func (s *mysqlSession) find(ctx context.Context, among string) (found []*table, 
 	if err != nil {
 		return nil, err
 	}
-	return mysqlSorted(by), nil
-}
-
-// mysqlSorted are the tables that have a column the agent reads, by name.
-func mysqlSorted(by map[string]*table) (all []*table) {
-	for _, name := range slices.Sorted(maps.Keys(by)) {
-		if len(by[name].columns) > 0 {
-			all = append(all, by[name])
-		}
-	}
-	return all
+	return described(by), nil
 }
 
 type mysqlCatalogue func(text string, take func(row []sql.RawBytes) error) error

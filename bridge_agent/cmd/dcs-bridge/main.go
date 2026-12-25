@@ -1,3 +1,6 @@
+// Old SQL Servers make certificates for themselves whose numbers are negative (ADR-0188): nobody's are checked in an office.
+//go:debug x509negativeserial=1
+
 // Command dcs-bridge is the DCS Bridge Agent (SPEC §5.9, ADR-0010, ADR-0161): it lets DCS read what a business allows
 // from software on its own computer.
 package main

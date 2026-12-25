@@ -1,13 +1,13 @@
 // Package database reads the databases of an office: with drivers of its own (PostgreSQL, ADR-0177; MySQL and MariaDB,
-// ADR-0184; the other engines of the protocol as their drivers come), and through the ODBC drivers a computer has
-// (ADR-0179).
+// ADR-0184; Oracle, ADR-0187; SQL Server, ADR-0188), and through the ODBC drivers a computer has (ADR-0179).
 //
-// It reads, and does nothing else: every session is one transaction that the database is told only to read in, and that
-// is never committed. The statements are SELECTs of names the database gave and values that are bound. What DCS sends is
+// It reads, and does nothing else: every session is one transaction, which any database that knows such a thing is told
+// only to read in, and which is never committed. The statements are SELECTs of names the database gave and values that are bound. What DCS sends is
 // a table's and its columns' names, which are looked up, and how far it had read; never a statement.
 package database
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -62,6 +62,7 @@ type column struct {
 	indexed  bool        // the first of an index
 	moved    bool        // by the database itself, on every change of its row
 	base     string      // its type's name alone, where the engine asks for one
+	sorted   string      // the rules its text is ordered by, where a value beside it must be told them
 	wide     uint64      // bytes of a value at the most, where the engine asks for them
 	driver   odbc.Column // as an ODBC driver describes it
 }
@@ -150,6 +151,7 @@ func New() *Database {
 		mysqlEngine{bridgev1.DatabaseEngine_DATABASE_ENGINE_MYSQL, "MySQL"},
 		mysqlEngine{bridgev1.DatabaseEngine_DATABASE_ENGINE_MARIADB, "MariaDB"},
 		oracle{},
+		sqlServer{},
 	}}
 }
 
@@ -172,7 +174,8 @@ func (d *Database) engine(kind bridgev1.DatabaseEngine) engine {
 // reach is where a database is, and how to sign in to it.
 type reach struct {
 	Computer string `json:"computer"`
-	Port     uint16 `json:"port"`
+	Port     uint16 `json:"port"`               // 0: whichever the instance has
+	Instance string `json:"instance,omitempty"` // SQL Server's, where the owner gave no port
 	Database string `json:"database"`
 	Schema   string `json:"schema,omitempty"` // Oracle's; none: the user's own
 	User     string `json:"user"`
@@ -197,7 +200,7 @@ func (d *Database) Form() work.Form {
 			"whoever looks after the database can make one.",
 		Fields: []work.Field{
 			{Name: "engine", Title: "Kind of database", Default: engines[0].Value, Choices: engines},
-			{Name: "computer", Title: "Computer the database runs on", Default: thisComputer},
+			{Name: "computer", Title: `Computer the database runs on (for SQL Server also with its instance: PC\SQLEXPRESS)`, Default: thisComputer},
 			{Name: "port", Title: "Port (leave it empty for the usual one)"},
 			{Name: "database", Title: "Name of the database (for Oracle: its service name or SID)"},
 			{Name: "schema", Title: "Schema (for Oracle only; leave it empty for the user's own tables)"},
@@ -214,8 +217,14 @@ func (d *Database) Offer(values map[string]string) (settings.Resource, error) {
 	if err != nil || engine == nil {
 		return settings.Resource{}, settings.Wrong("Choose the kind of database.")
 	}
+	computer, instance, port := strings.TrimSpace(values["computer"]), "", ""
+	if _, is := engine.(sqlServer); is {
+		if computer, instance, port, err = mssqlNamed(computer); err != nil {
+			return settings.Resource{}, settings.Wrong(`Give the instance as SQL Server names it, such as PC\SQLEXPRESS.`)
+		}
+	}
 	at := reach{
-		Computer: strings.TrimSpace(values["computer"]), Port: engine.port(),
+		Computer: computer, Port: engine.port(),
 		Database: strings.TrimSpace(values["database"]), Schema: strings.TrimSpace(values["schema"]),
 		User: strings.TrimSpace(values["user"]), Password: values["password"],
 	}
@@ -230,12 +239,14 @@ func (d *Database) Offer(values map[string]string) (settings.Resource, error) {
 		return settings.Resource{}, settings.Wrong(
 			"Give the name or the IP address of the computer the database runs on, such as localhost.")
 	}
-	if port := strings.TrimSpace(values["port"]); port != "" {
+	if port = cmp.Or(strings.TrimSpace(values["port"]), strings.TrimSpace(port)); port != "" {
 		number, err := strconv.ParseUint(port, 10, 16)
 		if err != nil || number == 0 {
 			return settings.Resource{}, settings.Wrong("A port is a number from 1 to 65535. %s usually has %d.", engine.title(), engine.port())
 		}
 		at.Port = uint16(number)
+	} else if instance != "" {
+		at.Port, at.Instance = 0, instance
 	}
 	if !named(at.Database) {
 		return settings.Resource{}, settings.Wrong("Give the name of the database.")
@@ -268,6 +279,9 @@ func (d *Database) Place(resource settings.Resource) string {
 		return ""
 	}
 	where := net.JoinHostPort(at.Computer, strconv.Itoa(int(at.Port)))
+	if at.Instance != "" {
+		where = at.Computer + `\` + at.Instance
+	}
 	name := at.Database
 	if at.Schema != "" {
 		name += "/" + at.Schema
