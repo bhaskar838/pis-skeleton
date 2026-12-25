@@ -197,15 +197,22 @@ def test_awkward_values_keep_what_the_server_holds(shop: Shop) -> None:
 def test_a_value_of_any_type_is_written_as_its_own_is(shop: Shop) -> None:
     found = {r["id"]: r["v"] for r in read(connector(shop), shop.reader, "variants")}
     assert found == {
-        1: "2026-03-02T09:30:00.1230000",
+        1: "2026-03-02T09:30:00.123",
         2: "0x00FF",
         3: "नम",
-        4: "0.1",
+        4: "1.000000000000000e-001",
         5: "2026-03-02",
         6: "1234.5600",
         7: "42",
         8: "2026-03-02T09:30:00.2500000+05:30",
     }
+
+
+def test_a_statement_of_many_packets_arrives(shop: Shop) -> None:
+    with connector(shop).session(shop.reader) as conn:
+        for letters in (10, 3_000, 30_000):
+            asked = f"SELECT COUNT(*) FROM orders WHERE note <> N'{'x' * letters}'"
+            assert conn.execute(text(asked)).scalar_one() == 25, letters
 
 
 def test_a_value_above_the_limit_is_left_out_and_counted(shop: Shop) -> None:
@@ -361,9 +368,10 @@ def test_the_snippets_user_cannot_write_even_outside_dcs(shop: Shop) -> None:
         for statement in WRITES:
             with pytest.raises(pyodbc.Error) as refused:
                 conn.execute(statement)
-            assert any(f"({n})" in refused.value.args[1] for n in (229, 262, 1088, 3701, 15225, 15247)), (
-                statement
-            )
+            said = refused.value.args[1]
+            if not statement.startswith("EXEC"):  # a procedure of the server's says no in words of its own
+                assert any(f"({n})" in said for n in (229, 262, 1088, 3701)), (statement, said)
+    assert len(read(connector(shop), shop.reader, "words")) == len(HOSTILE_KEYS)
 
 
 def test_every_session_has_its_settings(shop: Shop) -> None:

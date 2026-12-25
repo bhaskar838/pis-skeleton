@@ -5,6 +5,7 @@ to the server; ``test_mssql_db.py`` runs against a real one."""
 from __future__ import annotations
 
 import struct
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
@@ -133,6 +134,20 @@ def test_a_session_begins_with_its_settings_and_ends_undone() -> None:
     assert asked.transactions == ["begin", "rollback"]
 
 
+def test_a_session_that_is_over_leaves_the_owners_server() -> None:
+    """The driver would else keep the connection for the next one that is the same."""
+    with serving(lambda *_: Rows([("n", int)], [(1,)])) as (port, asked):
+        connector = tunnelled(port)
+        for sessions in (1, 2):
+            assert connector.check(CFG).ok
+            assert connector._gate is not None
+            connector._gate._thread.join(5)
+            until = time.monotonic() + 5
+            while asked.left < sessions and time.monotonic() < until:
+                time.sleep(0.01)
+            assert (asked.connections, asked.left) == (sessions, sessions)
+
+
 def test_a_session_whose_settings_are_refused_is_closed(monkeypatch: pytest.MonkeyPatch) -> None:
     with serving() as (port, asked):
         connector = tunnelled(port, lock_timeout_s=3)
@@ -227,6 +242,7 @@ def shop() -> Any:
             field("Orders", "Spot", "None", 7, foreign_=1),
             field("Orders", "Kept", "datetime2", 8, scale=7, made=1),
             field("Orders", "graph_id", "bigint", 9, own=1),
+            field("Orders", "Unseen", None, 10),  # of a type of the owner's own code, which a reader is not shown
             field("Order Lines", "Line", "int", 1),
             field("Order Lines", "Any", "sql_variant", 2),
             field("SomeLog", "Id", "int", 1),
@@ -392,6 +408,7 @@ def test_a_value_of_any_type_is_written_by_its_own() -> None:
     text = str(select(column).compile(dialect=DIALECT))
     assert "CASE SQL_VARIANT_PROPERTY(t.v, 'BaseType')" in text
     assert "WHEN 'binary' THEN N'0x' + CONVERT(nvarchar(max), CONVERT(varbinary(max), t.v), 2)" in text
+    assert "WHEN 'datetime' THEN CONVERT(nvarchar(max), CONVERT(datetime, t.v), 126)" in text
     assert "ELSE CONVERT(nvarchar(max), t.v) END" in text
 
 

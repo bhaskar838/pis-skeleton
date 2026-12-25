@@ -41,7 +41,10 @@ The driver is told that the server is on this machine, without TLS. What it find
   What it asks while it connects has no limit: there the gate gives up, 30 seconds after that same limit.
 
 Of the protocol, whose description Microsoft publishes, the gate reads the greeting and the answer to the sign-in. After
-that it passes bytes on. The sign-in's password goes through it in memory and nowhere else.
+that it passes on what it is given: the server's bytes as they come, and the driver's packets each by itself. SQL Server
+takes one record of TLS for one packet and ends the connection on two in a record, which is what a statement longer than
+a packet became at first (*What the first real server showed*). The sign-in's password goes through the gate in memory
+and nowhere else.
 
 As the driver names the gate's address and not the server's, a sign-in to Azure SQL Database says which server it is
 for in the user's name (`dcs_reader@shop`), as Azure asks. The connector adds that.
@@ -53,6 +56,9 @@ for in the user's name (`dcs_reader@shop`), as Azure asks. The connector adds th
    In SQL Server, unlike Oracle, a rollback undoes a `CREATE TABLE` and a `TRUNCATE` too.
 3. **The owner's programs come first.** `LOCK_TIMEOUT` ends a wait for their locks, `DEADLOCK_PRIORITY LOW` has DCS be
    the one that gives way, and `READ COMMITTED` holds no lock once a row is read.
+
+No connection is kept for later (`pyodbc.pooling = False`). pyodbc asks for a pool unless told not to: the owner's
+server would stay connected after DCS is done with it.
 
 `WITH (NOLOCK)`, which many reports use to stay out of the way, is not used: it returns rows that were never committed,
 some twice and some not at all.
@@ -74,9 +80,9 @@ every date cursor has allows for.
 
 ### 5. The catalog
 Four queries of `sys.*` a schema (`Asked`, ADR-0185 §4), by a user who sees what it may read. A column goes by the name
-of its own type, and one of a type its owner made of another (`phone` of `nvarchar(20)`) by the other's. What only newer
-servers say of a column is asked for only where the server has it, which its own catalog tells: its version would not,
-as Azure's says 12.
+of its own type, and one of a type its owner made of another (`phone` of `nvarchar(20)`) by the other's. A user who may
+only read is not shown the owner's types at all, so the column's own row has to tell. What only newer servers say of a
+column is asked for only where the server has it, which its own catalog tells: its version would not, as Azure's says 12.
 
 Left out of a table: a column only its owner's programs can decrypt (Always Encrypted), what a graph table keeps for
 itself, a `vector`, and a type of the owner's own .NET code. The rest of the table is read.
@@ -95,7 +101,7 @@ An index that is filtered or disabled identifies nothing.
 | `binary`, `varbinary`, `image`, `rowversion` | hex |
 | `xml`, `json`, `uniqueidentifier`, `hierarchyid` | text, as the server writes it |
 | `geography`, `geometry` | well-known text |
-| `sql_variant` | as its own type is; never a key |
+| `sql_variant` | text, as the server writes the type it holds: a `float` with sixteen digits; never a key |
 
 Dates with a time are asked for as text (`CONVERT(…, 126)`): the driver gives a date-time to the microsecond, and the
 server keeps ten times finer. Values are cut by the server at twice the panel's cap (`TEXTSIZE`), so a film in a column
@@ -139,6 +145,16 @@ for `not_found` say both.
   owner why.
 - **Snapshot isolation for one moment of the whole table:** the owner would have to turn it on, and it costs the server.
   Keyset pages need no common moment.
+
+## What the first real server showed
+The tests ran on SQL Server 2025 for the first time in CI, after the connector was in the main branch. Five things were
+not as the stand-in had them:
+
+1. A statement longer than a packet (4,096 bytes) broke the connection: §2. The stand-in now hangs up as well.
+2. A column of an owner's own type was missing for a read-only user: §5.
+3. A connection that was over came back from the pool with the settings it had: §3.
+4. A `datetime` inside a `sql_variant` was made a `datetime2` first, which added digits its owner never wrote.
+5. The style that writes every digit of a `float` is known to servers since 2016 only; DCS reads older ones.
 
 ## Tests
 - `connectors/mssql/tests/test_gate.py`: Microsoft's own driver through the gate, against a stand-in server that speaks

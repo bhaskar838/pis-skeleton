@@ -50,6 +50,7 @@ class Asked:
     attentions: int = 0
     transactions: list[str] = field(default_factory=list)
     connections: int = 0
+    left: int = 0  # how many of those are over
 
 
 # ---------------------------------------------------------------------------------------------------- tokens
@@ -151,7 +152,10 @@ class Line:
 
     def packet(self) -> tuple[int, bool, bytes]:
         while len(self.held) < 8 or len(self.held) < struct.unpack(">H", self.held[2:4])[0]:
-            self.held += self._more()
+            said = self._more()
+            if self.tls is not None and (self.held or len(said) != int.from_bytes(said[2:4], "big")):
+                raise GoneError  # one packet a record of TLS: the real one hangs up as well
+            self.held += said
         kind, last, size = struct.unpack(">BBH", self.held[:4])
         body, self.held = self.held[8:size], self.held[size:]
         return kind, bool(last & 1), body
@@ -369,6 +373,7 @@ def serving(
             sock.settimeout(30)
             if greet(sock):
                 talk(sock)
+        asked.left += 1
 
     def serve() -> None:
         while True:

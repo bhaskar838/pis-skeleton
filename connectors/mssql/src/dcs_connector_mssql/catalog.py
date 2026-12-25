@@ -51,14 +51,15 @@ KNOWN: Final = (
     + ")"
 )
 # A type goes by its own name, and one its owner made of another (``phone`` of ``nvarchar(20)``) by the other's, as the
-# server's ``sysname`` does. The number beneath would not tell: it is one for several of the server's own.
+# server's ``sysname`` does. The number beneath would not tell: it is one for several of the server's own. Who may only
+# read is not shown the owner's types: there the number tells, and tells nothing of one made of .NET code.
 COLUMNS: Final = (
-    "SELECT o.name AS name, c.name AS field, CASE WHEN t.is_user_defined = 1 OR t.name = 'sysname' "
+    "SELECT o.name AS name, c.name AS field, CASE WHEN t.name IS NULL OR t.is_user_defined = 1 OR t.name = 'sysname' "
     "THEN TYPE_NAME(c.system_type_id) ELSE t.name END AS kind, "
     "CASE WHEN t.is_assembly_type = 1 AND t.is_user_defined = 1 THEN 1 ELSE 0 END AS foreign_, "
     "c.max_length AS bytes_, c.precision AS digits, c.scale AS scale, c.collation_name AS sorted_by, "
     "c.is_nullable AS nullable, c.column_id AS place, {newer} FROM sys.columns AS c "
-    "JOIN sys.objects AS o ON o.object_id = c.object_id JOIN sys.types AS t ON t.user_type_id = c.user_type_id "
+    "JOIN sys.objects AS o ON o.object_id = c.object_id LEFT JOIN sys.types AS t ON t.user_type_id = c.user_type_id "
     f"WHERE {HERE}"
 )
 INDEXES: Final = (
@@ -94,6 +95,7 @@ READ_AS: Final[Mapping[str, type[Any]]] = {
     **dict.fromkeys(("time", "uniqueidentifier", "sql_variant", "hierarchyid", "geometry", "geography"), str),
     **dict.fromkeys(("binary", "varbinary", "image", "timestamp"), bytes),
 }
+MOMENTS: Final = tuple(kind for kind, read in READ_AS.items() if read is datetime)
 # made of .NET code, and the server's own
 OF_MICROSOFT: Final = frozenset({"hierarchyid", "geometry", "geography"})
 SORTED: Final = frozenset({"char", "varchar"})  # text in one code page, with an order of its own
@@ -130,10 +132,10 @@ def variant(column: ColumnElement[Any]) -> ColumnElement[Any]:
         **dict.fromkeys(
             ("binary", "varbinary"), literal_column("N'0x'").op("+")(written("varbinary(max)", "2"))
         ),
-        **dict.fromkeys(("datetime", "smalldatetime", "datetime2"), written("datetime2", "126")),
-        "datetimeoffset": written("datetimeoffset", "126"),
+        **{kind: written(kind, "126") for kind in MOMENTS},
         "date": written("date", "23"),
-        **dict.fromkeys(("float", "real"), written("float", "3")),
+        # sixteen digits: only servers since 2016 know how to write them all
+        **dict.fromkeys(("float", "real"), written("float", "2")),
         **dict.fromkeys(("money", "smallmoney"), written("money", "2")),
     }
     return case(

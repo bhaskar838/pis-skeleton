@@ -90,6 +90,9 @@ class Dialect(MSDialect_pyodbc):
 
 
 registry.register("mssql.dcs", __name__, "Dialect")
+# Asked before the first connection, or not at all. A pool would keep an owner's server connected after DCS is done with
+# it, and hand a session the last one's settings.
+pyodbc.pooling = False
 
 
 def braced(value: str) -> str:

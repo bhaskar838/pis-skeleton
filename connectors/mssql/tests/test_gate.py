@@ -57,6 +57,7 @@ from dcs_connector_mssql.gate import (
     greeting,
     message,
     packets,
+    whole,
 )
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.sql.connector import Limits, Target, Tls
@@ -166,6 +167,16 @@ def test_a_server_that_names_another_address_is_not_passed_on(kind: int) -> None
 def test_an_answer_dcs_cannot_read_is_not_passed_on(answer: bytes) -> None:
     with pytest.raises(ProtocolError):
         admitted(answer)
+
+
+@pytest.mark.parametrize("step", [1, 7, PACKET, 3 * PACKET])
+def test_a_packet_is_sent_whole_and_by_itself_however_it_comes(step: int) -> None:
+    said, held, sent = packets(1, bytes(range(256)) * 40) + packets(6, b""), bytearray(), list[bytes]()
+    for at in range(0, len(said), step):
+        held += said[at : at + step]
+        sent += whole(held)
+    assert not held and b"".join(sent) == said
+    assert [len(packet) for packet in sent] == [PACKET, PACKET, 10_240 - 2 * (PACKET - 8) + 8, 8]
 
 
 def test_answers_are_followed_however_they_are_cut() -> None:
@@ -325,6 +336,16 @@ def test_other_work_goes_on_while_the_driver_waits() -> None:
         over.set()
         beating.join()
     assert max(b - a for a, b in itertools.pairwise(beats)) < 0.3
+
+
+def test_a_statement_of_many_packets_arrives() -> None:
+    """A table of many columns, or with a long key, is asked for in more than a packet has room for."""
+    asks = "SELECT n FROM long WHERE n NOT IN (" + ", ".join(str(n) for n in range(5_000)) + ")"
+    context = authority().server("db.internal").server_context()
+    with serving(lambda *_: ONE, context=context) as (port, asked), tunnelled(port).session(CFG) as conn:
+        assert conn.execute(text(asks)).scalar_one() == 1
+        assert conn.execute(text("SELECT n FROM short")).scalar_one() == 1
+    assert [said for said, _ in asked.statements][-2:] == [asks, "SELECT n FROM short"]
 
 
 def test_a_large_answer_passes_whole() -> None:

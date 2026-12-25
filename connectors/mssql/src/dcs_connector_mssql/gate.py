@@ -22,7 +22,7 @@ import ssl
 import struct
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Final
 
 from dcs_connector_sdk.sql.base import Target, Tls
@@ -93,6 +93,15 @@ def message(more: Callable[[], bytes], held: bytearray) -> tuple[int, bytes, byt
             raise ProtocolError
         if status & LAST:
             return kind, bytes(said), bytes(raw)
+
+
+def whole(held: bytearray) -> Iterator[bytes]:
+    """The packets ``held`` has in full, taken out of it. A server reads a record of TLS as one packet, and hangs up on
+    two in one or one in two; so each goes to it by itself, however the driver's came."""
+    while len(held) >= HEADER.size and len(held) >= (size := _size(held)):
+        packet = bytes(held[:size])
+        del held[:size]
+        yield packet
 
 
 def _size(packet: bytearray) -> int:
@@ -303,6 +312,7 @@ class Gate:
         self._patience_s, self._silence_s = patience_s, silence_s
         self._server = Server(target, trusted(target.tls), patience_s, plain=target.tls.mode == "none")
         self._driver: socket.socket | None = None
+        self._said = bytearray()  # by the driver, and not yet a whole packet
         self._listener = socket.create_server(("127.0.0.1", 0), backlog=1)
         self._listener.settimeout(patience_s)
         self.port: int = self._listener.getsockname()[1]
@@ -334,16 +344,16 @@ class Gate:
 
     def _admit(self, driver: socket.socket) -> None:
         driver.settimeout(self._patience_s)
-        held = bytearray()
-        kind, _, _ = message(lambda: driver.recv(READ), held)
+        kind, _, _ = message(lambda: driver.recv(READ), self._said)
         if kind != GREETING:
             raise ProtocolError
         # The server's own version: the driver speaks to each as it needs, and to none before SQL Server 2005
         driver.sendall(packets(ANSWER, greeting(NOT_SUPPORTED, self._server.version)))
-        kind, _, raw = message(lambda: driver.recv(READ), held)
+        kind, _, raw = message(lambda: driver.recv(READ), self._said)
         if kind != LOGIN:
             raise ProtocolError
-        self._server.send(raw)
+        for packet in whole(bytearray(raw)):
+            self._server.send(packet)
         driver.sendall(packets(ANSWER, admitted(self._server.answer())))
 
     def _relay(self, driver: socket.socket) -> None:
@@ -364,7 +374,9 @@ class Gate:
                         return
                     if not said:
                         return
-                    server.send(said)
+                    self._said += said
+                    for packet in whole(self._said):
+                        server.send(packet)
                     if answers.over:
                         answers.over, heard = False, time.monotonic()
                 if server.sock in ready:
@@ -400,4 +412,5 @@ __all__ = [
     "message",
     "packets",
     "trusted",
+    "whole",
 ]
