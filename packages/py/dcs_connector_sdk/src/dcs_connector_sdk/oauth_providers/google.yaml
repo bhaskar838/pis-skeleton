@@ -1,5 +1,6 @@
-# Google (ADR-0138): one app for Google Ads, Analytics, Search Console and Drive (ADR-0147: drive.file, the files the
-# owner picks in Google Picker and nothing else). OAuth 2.0 for web server apps: offline access
+# Google (ADR-0138): one app for Google Ads, Analytics, Search Console, BigQuery (ADR-0173: bigquery.readonly, which
+# reads tables and asks queries and changes nothing) and Drive (ADR-0147: drive.file, the files the owner picks in
+# Google Picker and nothing else). OAuth 2.0 for web server apps: offline access
 # asks for a refresh token, which Google answers only at the first consent, so every sign-in asks for consent again
 # (prompt=consent); it lasts until revoked and a refresh answers none (static). Access tokens last as expires_in says
 # (about an hour). Scopes are space-separated; each stream asks for its product's read-only scope. An app that asks for
@@ -26,3 +27,5 @@ scopes:
       search_performance: [https://www.googleapis.com/auth/webmasters.readonly]
     google_drive:
       files: [https://www.googleapis.com/auth/drive.file]
+    bigquery:
+      tables: [https://www.googleapis.com/auth/bigquery.readonly]

@@ -1,0 +1,17 @@
+[project]
+name = "dcs-connector-bigquery"
+version = "1.0.0"
+description = "DCS connector for BigQuery: tables read row by row for free, changes by capped queries (P5-T1f, ADR-0173)"
+requires-python = ">=3.12,<3.13"
+# A warehouse is reached over its REST API, on the session the acquire worker guards: no driver (ADR-0173).
+dependencies = ["dcs-connector-sdk"]
+
+[project.entry-points."dcs.database_connectors"]
+bigquery = "dcs_connector_bigquery:BigQuery"
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dcs_connector_bigquery"]

@@ -632,6 +632,23 @@ def test_a_large_increment_is_read_over_several_syncs(db: Path) -> None:
     assert (state.cursor, len(state.boundary), state.whole_at) == ("2026-03-03T09:00:00", 5, iso(SYNC))
 
 
+def test_an_increment_stopped_among_rows_read_again_goes_on_there(db: Path) -> None:
+    """The row guard ends it behind the cursor: what lies between is not lost."""
+    clock = Clock()
+    _, state = synced(db, clock)
+    connector = lite(clock, page_rows=2, max_rows=2, lookback=timedelta(minutes=5))
+    late = T0 + timedelta(hours=7) - timedelta(minutes=2)  # just before the cursor
+    change(db, update(ORDERS).where(ORDERS.c.id <= 5).values(updated_at=late))
+    seen: list[int] = []
+    for hour in range(1, 5):
+        clock.now = SYNC + timedelta(hours=hour)
+        events = run(connector, db, StreamSelection("orders", cursor="updated_at"), state={"orders": state})
+        seen += [r["id"] for r in records(events)]
+        state = final(events)
+    assert seen == [1, 2, 3, 4, 5, 7]
+    assert (state.mode, state.cursor) == (None, "2026-03-02T16:00:00")
+
+
 def test_an_integer_cursor_has_no_lookback(db: Path) -> None:
     clock = Clock()
     connector = lite(clock)

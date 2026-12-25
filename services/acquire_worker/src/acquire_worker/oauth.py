@@ -62,6 +62,7 @@ from dcs_contracts.connector_spec import oauth_auth
 from dcs_contracts.workflows import (
     OAUTH_CODE_KIND,
     OAUTH_VERIFIER_KIND,
+    READ_CHANNELS,
     ExchangeCodeInput,
     ExchangeCodeResult,
 )
@@ -246,9 +247,9 @@ class OAuthActivities:
             await check_org(s, inp.org_id, inp.tenant_id)
             source = await source_row(s, inp.source_id)
             key = await s.get(TenantKey, org_id)
-        if source.channel != "api" or source.status == "deleted":
-            raise refused("the source is not an API source")
-        shipped = self.connectors.get(source.catalog_id)
+        if source.channel not in READ_CHANNELS or source.status == "deleted":
+            raise refused("the source is not one DCS signs in to")
+        shipped = self.connectors.of(source.channel, source.catalog_id)
         if shipped is None:
             raise refused("the source's connector is not shipped")
         try:

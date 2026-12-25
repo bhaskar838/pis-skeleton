@@ -22,7 +22,7 @@ from sqlalchemy.dialects.postgresql import insert
 from temporalio import activity
 
 from acquire_worker.activities import SyncActivities, refused
-from acquire_worker.connectors import ShippedDatabase
+from acquire_worker.connectors import ShippedDatabase, over_https
 from acquire_worker.contracts import DISCOVER_SOURCE_ACTIVITY, SERVER_CERTIFICATE_ACTIVITY
 from acquire_worker.databases import for_check, for_discovery, panel_limits
 from control_api.models import SourceDiscovery
@@ -60,8 +60,9 @@ class DiscoveryActivities:
         if not isinstance(opened.shipped, ShippedDatabase):
             raise refused("the source is not a database")
         limits = for_discovery(await panel_limits(self.sync.config))
-        connector = opened.shipped.cls(self.sync.reach_for(opened.shipped, opened.tls), limits=limits)
-        found = await asyncio.to_thread(_look, connector, opened.cfg)
+        with self.sync.connector(opened, inp.tenant_id, inp.source_id, limits=limits) as connector:
+            assert isinstance(connector, TableConnector)  # noqa: S101 - a database's
+            found = await asyncio.to_thread(_look, connector, opened.cfg)
         org_id, source_id = uuid.UUID(inp.org_id), uuid.UUID(inp.source_id)
         values: dict[str, Any] = {"looked_at": looked}
         if isinstance(found, str):
@@ -98,6 +99,8 @@ class DiscoveryActivities:
         opened = await self.sync.open_source(inp.org_id, inp.tenant_id, inp.source_id, ("database",))
         if not isinstance(opened.shipped, ShippedDatabase):
             raise refused("the source is not a database")
+        if over_https(opened.shipped) is not None:
+            raise refused("a warehouse shows its vendor's certificate, which nobody pins")
         limits = for_check(await panel_limits(self.sync.config))
         # looked at whatever the owner trusts now: a pinned certificate that no longer fits is why they ask
         connector = opened.shipped.cls(self.sync.reach_for(opened.shipped, None), limits=limits)

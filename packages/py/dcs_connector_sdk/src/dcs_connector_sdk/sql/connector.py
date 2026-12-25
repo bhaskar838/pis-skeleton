@@ -207,11 +207,14 @@ class DatabaseConnector(TableConnector):
 class SqlTable:
     """``reading.OpenTable`` over a SQL engine: a statement a page, each a ``SELECT`` from ``statements``."""
 
+    mark: str | None = None  # no engine DCS signs in to says when a table last changed
+
     def __init__(
         self, connector: DatabaseConnector, conn: Connection, table: Table, selection: StreamSelection
     ) -> None:
         self.connector, self.conn, self.table = connector, conn, table
         self._key = self._key_columns(selection)
+        self.enforced = not selection.key  # else the owner's word
         self._cursor: Column[Any] | None = None
         self.cursor: Cursor | None = None
         if selection.cursor is not None:

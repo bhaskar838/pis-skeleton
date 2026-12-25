@@ -18,7 +18,8 @@ import dns.resolver
 import pytest
 import requests
 
-from acquire_worker.activities import SyncActivities
+from acquire_worker.activities import vendor_base_url
+from acquire_worker.connectors import ConnectorRegistry
 from acquire_worker.egress import (
     EgressPolicy,
     GuardedAdapter,
@@ -34,10 +35,12 @@ from acquire_worker.oauth import OAuthActivities
 from acquire_worker.sources import SourceTls
 from control_api.certificates_testing import authority, issue
 from control_api.settings import ControlSettings
+from dcs_connector_bigquery import BigQuery
 from dcs_connector_sdk import simulator
 from dcs_connector_sdk.oauth import load_providers
 from dcs_connector_sdk.rest import ConnectorError, RestConnector, RestStream
 from dcs_connector_sdk.sql.connector import Target, Tls
+from dcs_connector_sdk.sql.testing import Lite
 from dcs_connector_sdk.types import ResolvedConfig, StreamSelection
 
 PUBLIC = [
@@ -188,6 +191,13 @@ def test_a_sync_reaches_its_connectors_hosts_its_base_url_and_the_hosts_the_owne
     assert host_of("https://[2606:4700::1]:8443/x") == "2606:4700::1"
 
 
+def test_a_warehouse_is_reached_at_its_vendors_hosts_alone() -> None:
+    config = ResolvedConfig({"project": "acme-analytics"}, "oauth2", {"access_token": "t"})
+    policy = policy_for(BigQuery, BigQuery(requests.Session()).spec(), config, ["db.internal"])
+    assert policy.hosts == {"bigquery.googleapis.com", "oauth2.googleapis.com"}
+    assert policy.private_ok == policy.domains == frozenset()
+
+
 def test_no_private_vendor_host_in_staging_or_production() -> None:
     with pytest.raises(ValueError, match="acquire_private_hosts"):
         ControlSettings(env="prod", object_lock_mode="compliance", acquire_private_hosts=["sim.test"])
@@ -207,11 +217,13 @@ async def test_the_simulator_stands_in_for_every_vendor_when_the_deployment_name
     off = ControlSettings(env="ci")
     nothing = cast(Any, None)
 
-    def sync(settings: ControlSettings) -> SyncActivities:
-        return SyncActivities(settings, nothing, nothing, nothing, nothing, nothing)
-
-    assert sync(on)._base_url("shop", Shop) == "http://vendor-sim:8090/api/shop/v1"
-    assert sync(off)._base_url("shop", Shop) is None
+    shipped = ConnectorRegistry({"shop": Shop}, {"bigquery": BigQuery, "lite": Lite})
+    shop, bigquery, lite = shipped.get("shop"), shipped.database("bigquery"), shipped.database("lite")
+    assert shop is not None and bigquery is not None and lite is not None
+    assert vendor_base_url(on, shop) == "http://vendor-sim:8090/api/shop/v1"
+    assert vendor_base_url(on, bigquery) == "http://vendor-sim:8090/api/bigquery/bigquery/v2"
+    assert vendor_base_url(on, lite) is None  # its own driver connects to it
+    assert vendor_base_url(off, shop) is None and vendor_base_url(off, bigquery) is None
     hubspot = load_providers()["hubspot"]
 
     def oauth(settings: ControlSettings) -> OAuthActivities:

@@ -16,7 +16,7 @@ from typing import Any
 from pydantic import SecretStr
 from temporalio.testing import ActivityEnvironment
 
-from acquire_worker.activities import SyncActivities
+from acquire_worker.activities import SessionFactory, SyncActivities
 from acquire_worker.connectors import ConnectorRegistry
 from acquire_worker.contracts import CommitInput, ExtractInput, FinishInput
 from acquire_worker.credentials import CredentialActivities, transit_key
@@ -70,9 +70,16 @@ class Workers:
 
 @asynccontextmanager
 async def workers_for(
-    connector: type[TableConnector], host: str, control: Any, cluster: Any, s3_client: Any, tmp_path: Path
+    connector: type[TableConnector],
+    host: str,
+    control: Any,
+    cluster: Any,
+    s3_client: Any,
+    tmp_path: Path,
+    sessions: SessionFactory | None = None,
 ) -> AsyncIterator[Workers]:
-    """Each worker's activities with its own Control DB login, behind control-api's waiting workflows."""
+    """Each worker's activities with its own Control DB login, behind control-api's waiting workflows. ``sessions``:
+    what answers for a warehouse's vendor."""
     dbs: list[Database] = []
 
     def worker(login: str, **changes: Any) -> tuple[Any, Database, Vault, ConfigRegistry]:
@@ -91,6 +98,8 @@ async def workers_for(
     await record_versions(db, shipped)
     (extracts := tmp_path / "extracts").mkdir()
     sync = SyncActivities(settings, db, vault, s3_client, config, shipped, MemoryPublisher(), extracts)
+    if sessions is not None:
+        sync.sessions = sessions
     secret = CredentialActivities(settings, db, vault, shipped, transit_key(settings))
 
     registry = RegistryActivities(

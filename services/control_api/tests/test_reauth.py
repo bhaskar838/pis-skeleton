@@ -47,11 +47,28 @@ SPEC: dict[str, Any] = {
     ],
     "rate_limit": {"strategy": "fixed", "default_rps": 2, "scope": "credential"},
 }
+WAREHOUSE: dict[str, Any] = {  # a database asked over HTTPS, signed in to as an API is (ADR-0173)
+    "connector_spec_version": "2.0",
+    "connector": "lakelite",
+    "version": "1.0.0",
+    "auth": [{"type": "oauth2", "provider": "google"}],
+    "config_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+    "streams": [],
+    "rate_limit": {"strategy": "fixed", "default_rps": 2},
+    "database": {
+        "engine": "bigquery",
+        "namespace": "dataset",
+        "transport": "https",
+        "networks": ["direct"],
+        "snippet": {"language": "shell", "text": "gcloud projects list"},
+    },
+}
 
 
 @pytest.fixture
 async def connector(cluster: Any) -> None:
     await seed_connector(cluster, SPEC)
+    await seed_connector(cluster, WAREHOUSE)
 
 
 @pytest.fixture
@@ -79,19 +96,17 @@ async def member(control: Any, o: dict[str, Any], role: str) -> str:
 
 
 async def oauth_source(
-    control: Any, o: dict[str, Any], *, tokens: bool = True, status: str = "active"
+    control: Any, o: dict[str, Any], *, tokens: bool = True, status: str = "active", warehouse: bool = False
 ) -> str:
     """An OAuth source as a finished sign-in leaves it: ``active``, its tokens stored (a stand-in box)."""
+    read = (
+        {"channel": "database", "connector": "lakelite"}
+        if warehouse
+        else {"channel": "api", "connector": "crmlite", "streams": ["contacts"]}
+    )
     r = await control.client.post(
         "/v1/sources",
-        json={
-            "channel": "api",
-            "connector": "crmlite",
-            "name": f"CRM {uuid.uuid4().hex[:6]}",
-            "auth_type": "oauth2",
-            "settings": {},
-            "streams": ["contacts"],
-        },
+        json={"name": f"CRM {uuid.uuid4().hex[:6]}", "auth_type": "oauth2", "settings": {}, **read},
         headers=o["headers"],
     )
     assert r.status_code == 201, r.text
@@ -197,6 +212,16 @@ async def test_a_source_not_active_is_left_as_it_is(
     assert await told(control, o["id"]) == [] and await audited(control, o["id"]) == []
 
 
+async def test_a_warehouse_signed_in_to_needs_its_owner_as_an_api_does(
+    control: Any, connector: None, acts: ReauthActivities
+) -> None:
+    o = await new_org(control, "Lake Side Co")
+    source_id = await oauth_source(control, o, warehouse=True)
+    await acts.needs_reauth(ask(o, source_id))
+    assert await status_of(control, source_id) == "needs_reauth"
+    assert len(await told(control, o["id"])) == 1
+
+
 async def test_a_source_in_error_needs_its_owner_too(
     control: Any, connector: None, acts: ReauthActivities
 ) -> None:
@@ -228,6 +253,7 @@ async def test_ensure_keeps_a_token_workflow_for_each_source_holding_tokens(
 ) -> None:
     o = await new_org(control, "Kept Tokens Co")
     kept = await oauth_source(control, o)
+    warehouse = await oauth_source(control, o, warehouse=True)
     waiting = await oauth_source(control, o, status="needs_reauth")  # waits for a sign-in: kept too
     never_signed_in = await oauth_source(control, o, tokens=False, status="needs_reauth")
     deleted = await oauth_source(control, o, status="deleted")
@@ -247,7 +273,7 @@ async def test_ensure_keeps_a_token_workflow_for_each_source_holding_tokens(
             TokenInput(o["id"], o["tenant"], s),
             "ensure",
         )
-        for s in (kept, waiting)
+        for s in (kept, warehouse, waiting)
     }
     assert all(s not in str(mine) for s in (never_signed_in, deleted))
 

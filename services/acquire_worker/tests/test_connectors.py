@@ -13,11 +13,13 @@ from acquire_worker.connectors import (
     ConnectorLoadError,
     ConnectorRegistry,
     load_connectors,
+    over_https,
     spec_sha256,
 )
 from acquire_worker.testing import SHOP_SPEC, Shop
 from dcs_connector_sdk.sql.testing import SPEC as LITE_SPEC
 from dcs_connector_sdk.sql.testing import Lite
+from dcs_contracts.connector_spec import WAREHOUSES, is_warehouse
 
 
 def entry(name: str, target: str) -> EntryPoint:
@@ -37,6 +39,7 @@ def test_the_image_ships_the_workspaces_connectors() -> None:
     registry = load_connectors()  # every workspace member under the two entry point groups, as the image has
     assert [s.id for s in registry.shipped()] == [
         "amazon_seller",
+        "bigquery",
         "dropbox",
         "freshdesk",
         "freshsales",
@@ -74,6 +77,10 @@ def test_the_image_ships_the_workspaces_connectors() -> None:
     postgres = registry.database("postgres")
     assert postgres is not None and postgres.spec["database"]["engine"] == "postgres"
     assert registry.get("postgres") is None and registry.database("razorpay") is None
+    # what syncs once a day, and what S-04 asks no certificate of, are told by these names (ADR-0173)
+    over = {s.id for s in registry.shipped() if is_warehouse(s.spec)}
+    assert over == {s.id for s in registry.shipped() if registry.database(s.id) and over_https(s)}
+    assert over <= set(WAREHOUSES)
 
 
 def test_a_source_reaches_only_a_connector_of_its_own_channel() -> None:

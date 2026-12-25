@@ -98,6 +98,7 @@ from dcs_contracts.connector_spec import (
     credential_errors,
     credential_hosts,
     is_database,
+    is_warehouse,
     key_auth,
     oauth_auth,
     settings_errors,
@@ -192,6 +193,12 @@ def config_problems(
     if len(set(streams)) != len(streams):
         problems.append("/streams: a stream named twice")
     return problems
+
+
+def tls_problems(spec: ConnectorSpec, tls: DatabaseTlsIn | None) -> list[str]:
+    if tls is None or tls.mode == "public" or not is_warehouse(spec):
+        return []
+    return ["/tls: a warehouse shows its vendor's certificate, which the public CAs sign"]
 
 
 def tls_config(tls: DatabaseTlsIn | None) -> dict[str, Any] | None:
@@ -318,6 +325,8 @@ async def create(state: AppState, ctx: OrgContext, body: NewSource) -> SourceOut
             )
             problems = config_problems(spec, body.auth_type, body.settings, chosen.get("streams", []))
             problems += credential_problems(spec, body.auth_type, body.credentials)
+            if isinstance(body, DatabaseSourceIn):
+                problems += tls_problems(spec, body.tls)
             if problems:
                 raise invalid(problems)
             tls = tls_config(body.tls) if isinstance(body, DatabaseSourceIn) else None
@@ -593,7 +602,7 @@ async def _connector_problems(
     auth_type = str(source.config.get("auth_type") or "")
     settings = body.settings if body.settings is not None else dict(source.config.get("settings") or {})
     streams = body.streams if body.streams is not None else list(source.config.get("streams") or [])
-    problems = config_problems(spec, auth_type, settings, streams)
+    problems = config_problems(spec, auth_type, settings, streams) + tls_problems(spec, body.tls)
     if body.credentials is not None:
         problems += credential_problems(spec, auth_type, body.credentials)
     elif body.settings is not None and auth_type != "oauth2":
@@ -737,6 +746,11 @@ async def server_certificate(state: AppState, ctx: OrgContext, source_id: uuid.U
         source = await _source(session, ctx, source_id)
         if source.channel != "database":
             raise ProblemError(409, slug="not-a-database", detail="Only a database's server shows one.")
+        version = await released(session, source.catalog_id or "")
+        if version is not None and is_warehouse(cast(ConnectorSpec, version.spec)):
+            raise ProblemError(
+                409, slug="vendors-certificate", detail="A warehouse shows its vendor's own certificate."
+            )
         if not await _holds_credential(session, ctx, source_id):
             raise _no_credential()
     shown = await databases.server_certificate(state, ctx, source_id)

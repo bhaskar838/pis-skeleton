@@ -41,6 +41,7 @@ SCHEMA_ID = "urn:dcs-pis:contract:connector_spec:v2"
 SPEC_VERSION = LATEST
 KEY_AUTH = ("api_key", "api_key_pair", "basic", "bearer_token")
 ENGINES = ("postgres", "mysql", "mariadb", "mssql", "oracle", "mongodb", "sqlite", "bigquery", "snowflake")
+WAREHOUSES = ("bigquery", "snowflake")  # engines asked over their vendor's HTTPS address (``is_warehouse``)
 CREDENTIAL_HOSTS = (
     "@hosts"  # sealed beside a credential's fields (``credential_hosts``); no field has such a name
 )
@@ -229,6 +230,12 @@ def _database_errors(doc: dict[str, Any], database: dict[str, Any]) -> list[str]
     if database["transport"] == "tls" and "direct" in networks and not doc.get("hosts"):
         errors.append("/hosts: a database reached directly names its host setting")
     return errors
+
+
+def is_warehouse(spec: ConnectorSpec) -> bool:
+    """Whether the engine is asked over the vendor's own HTTPS address (ADR-0173): it shows the vendor's certificate and
+    charges its owner for what it is asked."""
+    return is_database(spec) and spec["database"]["transport"] == "https"
 
 
 def is_database(spec: ConnectorSpec) -> bool:

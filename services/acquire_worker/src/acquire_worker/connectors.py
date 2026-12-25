@@ -23,6 +23,7 @@ import requests
 
 from dcs_connector_sdk.rest import RestConnector
 from dcs_connector_sdk.sql.base import TableConnector, Target
+from dcs_connector_sdk.sql.warehouse import Warehouse
 from dcs_connector_sdk.types import ResolvedConfig
 from dcs_contracts.connector_spec import ConnectorSpec, is_database
 
@@ -69,6 +70,14 @@ class ShippedDatabase:
         return self.cls.version
 
 
+def over_https(shipped: Shipped | ShippedDatabase) -> type[RestConnector] | type[Warehouse] | None:
+    """The connector's class when it asks over HTTPS, through a session behind the egress guard: an API's, a
+    warehouse's (ADR-0173). None: a database's own driver connects."""
+    if isinstance(shipped, Shipped):
+        return shipped.cls
+    return shipped.cls if issubclass(shipped.cls, Warehouse) else None
+
+
 def _nowhere(cfg: ResolvedConfig) -> AbstractContextManager[Target]:
     raise AssertionError("reading a spec reaches nobody")
 
@@ -103,7 +112,9 @@ class ConnectorRegistry:
             if name in self._shipped:
                 raise ConnectorLoadError(f"connector {name}: an API's and a database's")
             try:
-                spec = engine(_nowhere).spec()
+                spec = (
+                    engine(requests.Session()) if issubclass(engine, Warehouse) else engine(_nowhere)
+                ).spec()
             except (OSError, ValueError) as exc:
                 raise ConnectorLoadError(f"connector {name}: {type(exc).__name__}: {exc}") from None
             self._databases[name] = ShippedDatabase(engine, spec, spec_sha256(spec))

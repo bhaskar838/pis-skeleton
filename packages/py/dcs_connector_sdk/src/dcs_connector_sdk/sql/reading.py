@@ -13,10 +13,16 @@ A table is read in one of three ways:
 
 A page holds at most ``Limits.page_rows`` rows and aims at ``PAGE_BYTES``: the first is small, and each next one is
 sized by the rows read so far, so a table of documents does not fill the worker's memory.
+
+A warehouse differs in three things (ADR-0173). It says when a table last changed (``OpenTable.mark``): one that has not
+since it was read is left alone. It may name a key it holds no row to (``OpenTable.enforced``): such a key is checked as
+an owner's is, and a table whose rows repeat it is read whole, as one without a key. And it charges for a statement by
+what it scans: an increment that would cost too much (``cost_limit``) is a snapshot instead.
 """
 
 from __future__ import annotations
 
+import itertools
 import json
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -48,15 +54,20 @@ class Limits:
     lookback: timedelta = timedelta(minutes=5)
     reread: timedelta = timedelta(days=7)
     max_value_bytes: int = 1_048_576
+    max_scan_bytes: int = 10 * 1024**3  # per sync, all tables together, where a warehouse charges by them
 
 
 @dataclass(frozen=True)
 class Cursor:
-    """The column changes are read by: how its values compare, and the Python type they bind as."""
+    """The column changes are read by: how its values compare, and the Python type they bind as.
+
+    ``settles``: rows this far behind the cursor's highest value never change again. Every increment then starts that
+    much earlier and keeps all it reads, and the table is never read whole again for its own sake."""
 
     name: str
     kind: CursorKind
     type: type[Any] | None
+    settles: timedelta | None = None
 
 
 @dataclass(frozen=True)
@@ -91,6 +102,14 @@ class OpenTable(Protocol):
     @property
     def cursor(self) -> Cursor | None:
         """The owner's choice; None: read whole every time."""
+
+    @property
+    def enforced(self) -> bool:
+        """Whether the engine itself holds every row to ``key``; False: it is somebody's word."""
+
+    @property
+    def mark(self) -> str | None:
+        """What changes whenever the table does, as it was when opened; None: the engine does not say."""
 
     def not_a_key(self) -> bool:
         """Whether some rows share ``key``, or leave a column of it empty."""
@@ -152,25 +171,38 @@ class TableReader:
     ) -> None:
         self.table, self.selection, self.limits, self.clock = table, selection, limits, clock
         self.name = selection.name
+        self.key = table.key  # () once its rows were found to repeat a key nobody holds them to
 
     def read(self, state: StreamState | None) -> Iterator[Event]:
         table = self.table
-        if not table.key:
-            yield from self._whole()
+        cursor_field = None if table.cursor is None or not table.key else table.cursor.name
+        if self._unchanged(state, cursor_field):
+            assert state is not None  # noqa: S101 - _unchanged says so
+            yield StateCheckpoint(self.name, state)
             return
-        cursor_field = None if table.cursor is None else table.cursor.name
         if state is not None and (state.key, state.cursor_field) != (table.key, cursor_field):
             state = None  # its values are of other columns, chosen before or a key since changed: read whole again
-        for event in self._keyed(state):
+        for event in self._keyed(state) if table.key else self._whole():
             if isinstance(event, StateCheckpoint):  # the state says what its values are of
-                named = replace(event.state, key=table.key, cursor_field=cursor_field)
+                named = replace(event.state, mark=table.mark)
+                if self.key:
+                    named = replace(named, key=self.key, cursor_field=cursor_field)
                 event = StateCheckpoint(event.stream, named)
             yield event
+
+    def _unchanged(self, state: StreamState | None, cursor_field: str | None) -> bool:
+        """Whether the table was read to its end as it still is. One read whole because its rows repeat its key was,
+        too: its state names no key."""
+        mark = self.table.mark
+        if state is None or mark is None or state.mark != mark or state.mode is not None:
+            return False
+        read_by = ((self.table.key, cursor_field), ((), None))
+        return not self.selection.full_refresh and (state.key, state.cursor_field) in read_by
 
     def _keyed(self, state: StreamState | None) -> Iterator[Event]:
         cursor, again = self.table.cursor, self.selection.full_refresh
         if cursor is not None and state is not None and not again and state.mode != "snapshot":
-            due = (
+            due = cursor.settles is None and (
                 state.whole_at is None
                 or self.clock() - datetime.fromisoformat(state.whole_at) >= self.limits.reread
             )
@@ -189,8 +221,13 @@ class TableReader:
             started = state.whole_at or _iso(self.clock())
         else:
             position, high, started = None, None, _iso(self.clock())
-            if self.selection.key and table.not_a_key():  # the owner's word for a key, not the database's
-                raise ConnectorError("key_not_unique", stream=name)
+            if not table.enforced and table.not_a_key():
+                if self.selection.key:  # the owner's word: they name another
+                    raise ConnectorError("key_not_unique", stream=name)
+                yield LogEvent("warning", "declared_key_repeats", name)
+                self.key = ()
+                yield from self._whole()
+                return
             found = None if cursor is None else table.high_water()
             if cursor is not None and found is not None:
                 if isinstance(found, str | int) and not isinstance(found, bool) and readable(found, cursor):
@@ -222,10 +259,14 @@ class TableReader:
         assert state.cursor is not None  # noqa: S101 - _keyed checked
         start, keep = state, None
         position: Position | None = None
+        back = limits.lookback if cursor.settles is None else cursor.settles
         if state.mode == "increment" and state.position is not None:
             position = state.position
-        elif cursor.kind == "datetime" and limits.lookback:
-            moved = decode(state.cursor, cursor.type) - limits.lookback  # a transaction that committed late
+            reached = position[0]  # it may have stopped behind the cursor, among rows read again
+            if isinstance(reached, str | int) and reached != state.cursor and readable(reached, cursor):
+                keep, start = state, StreamState(reached)
+        elif cursor.kind == "datetime" and back:
+            moved = decode(state.cursor, cursor.type) - back  # a transaction that committed late
             keep, start = state, StreamState(encode(moved))
         tracker = CursorTracker(
             cursor.kind, cursor.name, list(table.key), StreamState(start.cursor, start.boundary), keep
@@ -234,7 +275,15 @@ class TableReader:
         read = 0
         size = PageSize(limits.page_rows)
         chunks = table.increment(decode(start.cursor, cursor.type), position, size)
-        for sequence, chunk in enumerate(chunks, start=1):
+        try:
+            first = next(chunks, None)
+        except ConnectorError as exc:
+            if exc.reason != "cost_limit":
+                raise
+            yield LogEvent("warning", "changes_cost_too_much", name)
+            yield from self._snapshot(None)
+            return
+        for sequence, chunk in enumerate(itertools.chain([] if first is None else [first], chunks), start=1):
             records = table.records(chunk.rows, counts)
             batch, weight = page(
                 name, sequence, records, [i for i, r in enumerate(records) if tracker.admit(r)]
@@ -250,16 +299,18 @@ class TableReader:
                     name,
                     StreamState(
                         now.cursor,
-                        now.boundary,
+                        now.boundary if cursor.settles is None else frozenset(),
                         mode="increment",
                         position=chunk.position,
                         whole_at=state.whole_at,
                     ),
                 )
                 return
-        yield from self._logs(counts, tracker)
+        yield from self._logs(counts, tracker if cursor.settles is None else None)
         now = tracker.state()
-        yield StateCheckpoint(name, StreamState(now.cursor, now.boundary, whole_at=state.whole_at))
+        # What settles is always read again from further back: no key at the cursor is of use
+        boundary = now.boundary if cursor.settles is None else frozenset[str]()
+        yield StateCheckpoint(name, StreamState(now.cursor, boundary, whole_at=state.whole_at))
 
     def _whole(self) -> Iterator[Event]:
         limits, started = self.limits, _iso(self.clock())

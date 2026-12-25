@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, Table, and_, func, literal, or_, select
+from sqlalchemy import ColumnElement, FromClause, Select, and_, func, literal, or_, select
 from sqlalchemy.sql.elements import ColumnClause
 
 
@@ -26,6 +26,8 @@ def after(order: Sequence[ColumnElement[Any]], values: Sequence[Any]) -> ColumnE
     """Rows after ``values`` in ``order`` (ascending on every column)."""
     if not order or len(order) != len(values):
         raise ValueError("a position needs a value per ordering column")
+    # A bare True or False only compares with ``=`` in SQLAlchemy
+    values = [literal(v, c.type) if isinstance(v, bool) else v for v, c in zip(values, order, strict=True)]
     terms = [
         and_(*(c == v for c, v in zip(order[:i], values[:i], strict=True)), order[i] > values[i])
         for i in range(len(order))
@@ -34,7 +36,7 @@ def after(order: Sequence[ColumnElement[Any]], values: Sequence[Any]) -> ColumnE
 
 
 def page(
-    table: Table,
+    table: FromClause,
     order: Sequence[ColumnElement[Any]],
     limit: int,
     *,
@@ -55,15 +57,15 @@ def page(
     return query
 
 
-def select_all(table: Table, limit: int) -> Select[Any]:
+def select_all(table: FromClause, limit: int) -> Select[Any]:
     return select(*table.columns).limit(limit)
 
 
-def high_water(table: Table, cursor: ColumnClause[Any]) -> Select[Any]:
+def high_water(table: FromClause, cursor: ColumnClause[Any]) -> Select[Any]:
     return select(func.max(cursor)).select_from(table)
 
 
-def not_a_key(table: Table, key: Sequence[ColumnClause[Any]]) -> Select[Any]:
+def not_a_key(table: FromClause, key: Sequence[ColumnClause[Any]]) -> Select[Any]:
     """A row when some rows of ``table`` share their ``key`` or lack a value of it (a group of nulls counts none):
     keyset pages would skip such rows, and Bronze could not tell them apart."""
     missing = [func.count(column) == 0 for column in key]

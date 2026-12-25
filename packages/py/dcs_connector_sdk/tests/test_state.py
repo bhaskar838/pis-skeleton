@@ -124,7 +124,7 @@ def _table(**changes: Any) -> dict[str, Any]:
         (_table(key=[1]), "key: a list"),
         (_table(key=[f"k{n}" for n in range(state_module.MAX_KEY + 1)]), "key: a list"),
         (_table(cursor_field=""), "cursor_field"),
-        (_table(cursor_field="x" * 256), "cursor_field"),
+        (_table(cursor_field="x" * 301), "cursor_field"),
     ],
 )
 def test_a_table_state_that_cannot_be_read_is_refused(doc: Any, says: str) -> None:

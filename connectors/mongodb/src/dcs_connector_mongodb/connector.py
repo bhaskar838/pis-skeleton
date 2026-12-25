@@ -196,8 +196,13 @@ def _decoded(doc: Raw, options: CodecOptions[dict[str, Any]]) -> dict[str, Any]:
 class Collection:
     """``reading.OpenTable`` over a collection, or over a view or a time series by the key its owner named."""
 
-    def __init__(self, session: Session, name: str, key: tuple[str, ...], cursor: Cursor | None) -> None:
+    mark: str | None = None  # the server does not say when a collection last changed
+
+    def __init__(
+        self, session: Session, name: str, key: tuple[str, ...], cursor: Cursor | None, enforced: bool = True
+    ) -> None:
         self.session, self.name, self.key, self.cursor = session, name, key, cursor
+        self.enforced = enforced
 
     def not_a_key(self) -> bool:
         return self.session.repeats(self.name, self.key)
@@ -397,7 +402,8 @@ class MongoDB(TableConnector):
             if any(not c or "." in c or c.startswith("$") for c in chosen):  # no query can name such a field
                 raise ConnectorError("invalid_settings")
             key = selection.key or ((KEY,) if listed[name] == "collection" else ())
-            yield Collection(session, name, key, self._cursor(session, name, selection.cursor))
+            cursor = self._cursor(session, name, selection.cursor)
+            yield Collection(session, name, key, cursor, enforced=not selection.key)
 
     def _cursor(self, session: Session, name: str, field: str | None) -> Cursor | None:
         """How ``field`` compares, by the documents that have it. None when none holds a date or a number there yet:

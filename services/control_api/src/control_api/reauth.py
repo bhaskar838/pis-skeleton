@@ -36,6 +36,7 @@ from dcs_contracts.workflows import (
     ACQUIRE_TASK_QUEUE,
     NEEDS_REAUTH_ACTIVITY,
     OAUTH_TOKEN_KIND,
+    READ_CHANNELS,
     TOKEN_STORED_SIGNAL,
     TOKEN_WORKFLOW,
     NeedsReauthInput,
@@ -81,14 +82,16 @@ async def keep(
 
 
 async def ensure(db: Database, workflows: Any) -> int:
-    """A ``TokenWorkflow`` for every API source that holds OAuth tokens and is not deleted; how many were asked."""
+    """A ``TokenWorkflow`` for every source that holds OAuth tokens and is not deleted; how many were asked."""
     async with db.platform_tx() as s:
         rows = (
             await s.execute(
                 select(Source.org_id, Org.tenant_id, Source.id)
                 .join(Org, Org.id == Source.org_id)
                 .join(Credential, (Credential.source_id == Source.id) & (Credential.kind == OAUTH_TOKEN_KIND))
-                .where(Source.channel == "api", Source.status != "deleted", Org.tenant_id.isnot(None))
+                .where(
+                    Source.channel.in_(READ_CHANNELS), Source.status != "deleted", Org.tenant_id.isnot(None)
+                )
             )
         ).all()
     asked = 0
@@ -129,7 +132,7 @@ class ReauthActivities:
                     select(Source).where(Source.id == source_id, Source.org_id == org_id).with_for_update()
                 )
             ).scalar_one_or_none()
-            if source is None or source.channel != "api" or source.status not in MARKABLE:
+            if source is None or source.channel not in READ_CHANNELS or source.status not in MARKABLE:
                 return False
             source.status = "needs_reauth"
             source.updated_at = _now()

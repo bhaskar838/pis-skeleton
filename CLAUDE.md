@@ -119,7 +119,10 @@ Commit format: conventional commits.
   unique index may serve as a key (never a partial one or one over an expression) (ADR-0171). `sql.base.TableConnector`
   is what every engine shares (`DatabaseConnector` is it over SQLAlchemy), `reading` its words, `tls` its context: an
   engine without SQL is a `TableConnector` (ADR-0172). `nested.keyed` gives each item of a row's lists `_key` and
-  `_parent_key`, the same in every read; `database_manifest` names `_key` as such a table's key. Its tests
+  `_parent_key`, the same in every read; `database_manifest` names `_key` as such a table's key. `warehouse.Warehouse`
+  (ADR-0173) is a `TableConnector` over the vendor's HTTPS API: it is given a guarded `requests` session as an API's
+  connector is, `render` writes a statement of `statements` in its dialect, `signed` signs a JWT;
+  `OpenTable.enforced` (does the engine hold rows to the key) and `.mark` (unchanged since: not asked for). Its tests
   run on SQLite (`sql/testing.py`'s `Lite`). `sql/contract_test.py` (ADR-0153) is the database contract suite, which each engine's
   integration tests call once with a `Fixture` on the real engine. import-linter: the contracts, dlt, requests,
   jsonschema, pyarrow, Authlib and PyYAML only, and SQLAlchemy in `sql/` alone
@@ -180,7 +183,10 @@ Commit format: conventional commits.
   the real servers and holds the cases both engines run. `mongodb` (ADR-0172): PyMongo to one member, a filter made only
   of names and values read from it; `documents.py` makes a document a row and says "later in MongoDB's order" across
   types (`after`); a source without a port asks its service record (`SERVICE`, `egress.database_reach`);
-  `tests/mongo_wire.py` is a stand-in server, and the profiler says what DCS did (`Fixture.wrote`)
+  `tests/mongo_wire.py` is a stand-in server, and the profiler says what DCS did (`Fixture.wrote`). `bigquery`
+  (ADR-0173): a table is read as it lies (`tabledata.list`, free), its changes by a query that says the most it may be
+  billed (`Limits.max_scan_bytes`, `cost_limit`); tables sharded by day are one stream (`Days`); `tests/bigquery_api.py`
+  is Google's stand-in, on SQLite
 - `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
   (catalog entry v1; internal data, not a contract) and against each other (the ID is the file's name; no name for
   two systems), shipped in the image (`DCS_CATALOG_DIR`) and loaded by bootstrap at every deploy. The seeds are the
@@ -321,7 +327,8 @@ Commit format: conventional commits.
     control worker) turns an active source `needs_reauth`, audits it and notifies the roles holding `sources:write`
     once, then publishes `source.status`
   - `source_schedules.py` (ADR-0125): an API or database source's schedule (`source.schedule`: null the panel's
-    `wheels.api_sync_minutes` or `wheels.db_sync_minutes`, `{"every_minutes": n}`, or off; never below
+    `wheels.api_sync_minutes`, `wheels.db_sync_minutes` or, for `connector_spec.WAREHOUSES`,
+    `wheels.warehouse_sync_minutes`, `{"every_minutes": n}`, or off; never below
     `wheels.min_sync_minutes`) as a Temporal
     Schedule `sync:<tenant>:<source>` (an interval offset per source, overlap `SKIP`, paused with the source), kept in
     step by `SourceSchedulesWorkflow` (`ask` after a commit; the control worker asks for all at start; `schedules.keep`
@@ -477,7 +484,8 @@ Commit format: conventional commits.
   of the source's own inbox keys
   Database sources (ADR-0154, channel `database`, connectors from `dcs.database_connectors`;
   `ConnectorRegistry.of(channel, id)`): `egress.database_reach` gives the driver a checked address, and the source's `tls`
-  as a certificate file while it connects (ADR-0166); `databases.py` the
+  as a certificate file while it connects (ADR-0166); `connectors.over_https` says which connector asks through a
+  session instead (an API's, a warehouse's), and `SyncActivities.connector` gives every kind; `databases.py` the
   panel's limits (`wheels.db_*`); `discovery.py`'s `acquire.discover_source` keeps what a database holds sealed in
   `source_discovery` (migration 0027; a table's name never crosses Temporal); an extract reads the source's chosen
   `tables`, and keeps a table's changed state itself when it landed nothing. Extracts run on queue `acquire-syncs`

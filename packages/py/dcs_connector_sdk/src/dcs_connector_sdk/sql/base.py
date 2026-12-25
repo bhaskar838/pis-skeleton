@@ -35,6 +35,7 @@ from dcs_contracts.connector_spec import (
     ConnectorSpec,
     credential_errors,
     generated_auth,
+    oauth_auth,
     settings_errors,
     validate_spec,
 )
@@ -146,6 +147,10 @@ class TableConnector:
         if cfg.auth_type == "generated_key_pair" and generated_auth(spec) is not None:
             if not cfg.credentials.get("private_key"):
                 errors.append("/credentials/private_key: required")
+            return errors
+        if cfg.auth_type == "oauth2" and oauth_auth(spec) is not None:  # a warehouse's (ADR-0173)
+            if not cfg.credentials.get("access_token"):
+                errors.append("/credentials/access_token: required")
             return errors
         return errors + credential_errors(spec, cfg.auth_type, dict(cfg.credentials))
 

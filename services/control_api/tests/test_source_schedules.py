@@ -24,6 +24,7 @@ from control_api.workflows.inputs import (
     ScheduledSyncInput,
     SourceSchedulesInput,
 )
+from dcs_contracts.connector_spec import WAREHOUSES
 from dcs_contracts.workflows import CONTROL_TASK_QUEUE
 
 ORG = "0190b3c2-0000-7000-8000-000000000001"
@@ -125,13 +126,26 @@ def test_a_paired_computers_default_is_the_panels() -> None:
     assert ss.interval_of(None, policy) == 60
 
 
+def test_a_warehouse_is_asked_once_a_day_unless_its_owner_says_more() -> None:
+    """Its owner pays for what it is asked (ADR-0173)."""
+    policy = ss.Policy(warehouse_minutes=720)
+    assert ss.interval_of(None, ss.Policy(), "database", "bigquery") == 1440
+    for warehouse in WAREHOUSES:
+        assert ss.interval_of(None, policy, "database", warehouse) == 720
+    assert ss.interval_of(None, policy, "database", "postgres") == 360
+    assert (
+        ss.interval_of(None, policy, "api", "bigquery") == 60
+    )  # an API's connector of that name would be another
+    assert ss.interval_of({"every_minutes": 90}, policy, "database", "bigquery") == 90
+
+
 @pytest.mark.parametrize("adapter", ["files", "report_spool"])
 def test_a_folder_is_looked_at_by_day_unless_its_owner_says_daily(adapter: str) -> None:
     policy = ss.Policy(folder_minutes=90)
     assert ss.interval_of(None, policy, "bridge", adapter) == 90
-    hourly = ss.plan(SOURCE, "bridge", "active", None, policy, adapter=adapter)
+    hourly = ss.plan(SOURCE, "bridge", "active", None, policy, reader=adapter)
     assert (hourly.every_minutes, hourly.offset_seconds) == (90, ss.offset_of(SOURCE, 90))
-    daily = ss.plan(SOURCE, "bridge", "active", {"every_minutes": 1440}, policy, adapter=adapter)
+    daily = ss.plan(SOURCE, "bridge", "active", {"every_minutes": 1440}, policy, reader=adapter)
     assert 3600 <= daily.offset_seconds < 5 * 3600
 
 
@@ -290,16 +304,18 @@ async def test_the_panels_values_are_read_from_the_registry() -> None:
                 ss.DB_DEFAULT_KEY: 720,
                 ss.COMPUTER_DEFAULT_KEY: 2880,
                 ss.FOLDER_DEFAULT_KEY: 120,
+                ss.WAREHOUSE_DEFAULT_KEY: 2160,
                 ss.NIGHT_START_KEY: 22,
                 ss.NIGHT_END_KEY: 6,
                 ss.HOLD_KEY: 2,
                 ss.OFFLINE_MINUTES: 7,
             }[key]
 
-    assert await ss.policy_of(Config()) == ss.Policy(90, 30, 3, 720, 2880, (22, 6), 2, 7, 120)
+    assert await ss.policy_of(Config()) == ss.Policy(90, 30, 3, 720, 2880, (22, 6), 2, 7, 120, 2160)
     assert {  # neither the factor nor how long a job is held back changes a schedule
         ss.DEFAULT_KEY,
         ss.DB_DEFAULT_KEY,
+        ss.WAREHOUSE_DEFAULT_KEY,
         ss.COMPUTER_DEFAULT_KEY,
         ss.FOLDER_DEFAULT_KEY,
         ss.MIN_KEY,

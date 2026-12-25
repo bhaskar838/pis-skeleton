@@ -36,7 +36,7 @@ from acquire_worker.activities import (
     source_row,
     vendor_base_url,
 )
-from acquire_worker.connectors import ConnectorRegistry, Shipped
+from acquire_worker.connectors import ConnectorRegistry, Shipped, ShippedDatabase, over_https
 from acquire_worker.contracts import (
     PROBE_TOKEN_ACTIVITY,
     REFRESH_TOKEN_ACTIVITY,
@@ -52,9 +52,11 @@ from control_api.models import TenantKey
 from dcs_common import context
 from dcs_connector_sdk.oauth import Provider, TokenAnswerError, TokenSet, token_set
 from dcs_connector_sdk.ratelimit import BucketStore, Limiter, MemoryBuckets, limit
+from dcs_connector_sdk.rest import RestConnector
+from dcs_connector_sdk.sql.warehouse import Warehouse
 from dcs_connector_sdk.types import ResolvedConfig
 from dcs_contracts.connector_spec import oauth_auth
-from dcs_contracts.workflows import TokenInput
+from dcs_contracts.workflows import READ_CHANNELS, TokenInput
 
 log = logging.getLogger(__name__)
 
@@ -70,7 +72,8 @@ def _now() -> datetime:
 class _Held:
     """An OAuth source's tokens as opened for one activity."""
 
-    shipped: Shipped
+    shipped: Shipped | ShippedDatabase
+    cls: type[RestConnector] | type[Warehouse]
     provider: Provider
     settings: dict[str, Any]
     status: str
@@ -109,10 +112,11 @@ class TokenActivities:
             cred = await credential_row(s, org_id, source_id, OAUTH_CREDENTIAL)
             key = await s.get(TenantKey, org_id)
             per_second = await rate_override(s, source.catalog_id)
-        if source.channel != "api" or source.status == "deleted" or cred is None or key is None:
+        if source.channel not in READ_CHANNELS or source.status == "deleted" or cred is None or key is None:
             return None
-        shipped = self.connectors.get(source.catalog_id)
-        if shipped is None:
+        shipped = self.connectors.of(source.channel, source.catalog_id)
+        cls = None if shipped is None else over_https(shipped)
+        if shipped is None or cls is None:
             return None
         try:
             config = source_config(source.config)
@@ -132,7 +136,9 @@ class TokenActivities:
         except (KeyError, ValueError):
             log.warning("stored tokens DCS cannot read", extra={"source_id": token.source_id})
             return None
-        return _Held(shipped, provider, dict(config.settings), source.status, key, tokens, fields, per_second)
+        return _Held(
+            shipped, cls, provider, dict(config.settings), source.status, key, tokens, fields, per_second
+        )
 
     async def _minutes(self) -> tuple[int, int]:
         """The panel's refresh-ahead and probe intervals, in minutes."""
@@ -208,12 +214,9 @@ class TokenActivities:
             return ProbeTokenResult("gone")
         if held.status == "paused":
             return ProbeTokenResult("paused")
-        cls = held.shipped.cls
+        cls = held.cls
         cfg = ResolvedConfig(
-            held.settings,
-            "oauth2",
-            held.fields,
-            vendor_base_url(self.oauth.settings, held.shipped.id, cls),
+            held.settings, "oauth2", held.fields, vendor_base_url(self.oauth.settings, held.shipped)
         )
         session = limit(
             self.sessions(policy_for(cls, held.shipped.spec, cfg, self.oauth.settings.acquire_private_hosts)),

@@ -15,6 +15,7 @@ members = [
     "dcs-cbm",
     "dcs-common",
     "dcs-connector-amazon-seller",
+    "dcs-connector-bigquery",
     "dcs-connector-dropbox",
     "dcs-connector-freshdesk",
     "dcs-connector-freshsales",
@@ -734,6 +735,17 @@ requires-dist = [
 ]
 
 [[package]]
+name = "dcs-connector-bigquery"
+version = "1.0.0"
+source = { editable = "connectors/bigquery" }
+dependencies = [
+    { name = "dcs-connector-sdk" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" }]
+
+[[package]]
 name = "dcs-connector-dropbox"
 version = "1.0.0"
 source = { editable = "connectors/dropbox" }
@@ -1138,6 +1150,7 @@ dependencies = [
     { name = "certifi" },
     { name = "dcs-contracts" },
     { name = "dlt" },
+    { name = "joserfc" },
     { name = "jsonschema" },
     { name = "pyarrow" },
     { name = "pyyaml" },
@@ -1151,6 +1164,7 @@ requires-dist = [
     { name = "certifi", specifier = ">=2024.8" },
     { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
     { name = "dlt", specifier = ">=1.33" },
+    { name = "joserfc", specifier = ">=1.8" },
     { name = "jsonschema", specifier = ">=4.23" },
     { name = "pyarrow", specifier = ">=18" },
     { name = "pyyaml", specifier = ">=6.0" },
@@ -1597,6 +1611,7 @@ dependencies = [
     { name = "dcs-cbm" },
     { name = "dcs-common" },
     { name = "dcs-connector-amazon-seller" },
+    { name = "dcs-connector-bigquery" },
     { name = "dcs-connector-dropbox" },
     { name = "dcs-connector-freshdesk" },
     { name = "dcs-connector-freshsales" },
@@ -1684,6 +1699,7 @@ requires-dist = [
     { name = "dcs-cbm", editable = "packages/py/dcs_cbm" },
     { name = "dcs-common", editable = "packages/py/dcs_common" },
     { name = "dcs-connector-amazon-seller", editable = "connectors/amazon_seller" },
+    { name = "dcs-connector-bigquery", editable = "connectors/bigquery" },
     { name = "dcs-connector-dropbox", editable = "connectors/dropbox" },
     { name = "dcs-connector-freshdesk", editable = "connectors/freshdesk" },
     { name = "dcs-connector-freshsales", editable = "connectors/freshsales" },

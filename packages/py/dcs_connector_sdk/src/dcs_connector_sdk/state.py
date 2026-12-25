@@ -13,9 +13,10 @@ A database table's state (version 2, ADR-0152 §6) also says where a snapshot st
 is under way across syncs, ``position`` the key values after which it goes on (or, for an increment stopped by the
 row guard, the cursor and key values), ``high_water`` the cursor's highest value when the snapshot began (increments
 read from there once it ends), and ``whole_at`` when the table was last read whole (the periodic re-read). ``key`` and
-``cursor_field`` name the columns those values are of: a table whose owner chose others is read whole again. Values are
-as ``dcs_connector_sdk.sql.values`` encodes them: text, whole numbers, booleans, null. An API's state, which has none
-of these, is still written as version 1.
+``cursor_field`` name the columns those values are of: a table whose owner chose others is read whole again. ``mark`` is
+the engine's word for the table as it was read, where it has one: a table with the same mark has not changed (a
+warehouse's, ADR-0173). Values are as ``dcs_connector_sdk.sql.values`` encodes them: text, whole numbers, booleans,
+null. An API's state, which has none of these, is still written as version 1.
 """
 
 from __future__ import annotations
@@ -36,7 +37,8 @@ STATE_VERSION = 1
 TABLE_STATE_VERSION = 2  # a database table's (ADR-0152)
 MAX_KEY = 32  # key columns: the most any engine allows
 MAX_POSITION = MAX_KEY + 1  # a cursor and the key's
-MAX_NAME = 255  # a column's name
+MAX_NAME = 300  # a column's name: BigQuery's are the longest
+MAX_MARK = 200
 # Records sharing the highest cursor value whose keys are kept. Past this, a record at the boundary may be read twice
 # (core loads by source key, so it is updated, never doubled) and the tracker says so.
 MAX_BOUNDARY = 10_000
@@ -64,10 +66,11 @@ class StreamState:
     whole_at: str | None = None
     key: tuple[str, ...] = ()  # the columns the table was read by
     cursor_field: str | None = None
+    mark: str | None = None  # what the engine called the table's last change when it was read
 
     @property
     def is_table(self) -> bool:
-        held = (self.mode, self.position, self.high_water, self.whole_at, self.cursor_field)
+        held = (self.mode, self.position, self.high_water, self.whole_at, self.cursor_field, self.mark)
         return bool(self.key) or any(v is not None for v in held)
 
     def to_json(self) -> dict[str, Any]:
@@ -82,6 +85,8 @@ class StreamState:
                 "key": list(self.key),
                 "cursor_field": self.cursor_field,
             }
+        if self.mark is not None:
+            doc["mark"] = self.mark
         return doc
 
     @classmethod
@@ -129,6 +134,9 @@ class StreamState:
             raise StateError("key: a list of column names")
         if cursor_field is not None and not _name(cursor_field):
             raise StateError("cursor_field: a column name")
+        mark = doc.get("mark")
+        if mark is not None and not (isinstance(mark, str) and 0 < len(mark) <= MAX_MARK):
+            raise StateError("mark: text")
         return cls(
             cursor,
             frozenset(boundary),
@@ -138,6 +146,7 @@ class StreamState:
             whole_at,
             tuple(key),
             cursor_field,
+            mark,
         )
 
 

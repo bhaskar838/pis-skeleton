@@ -52,7 +52,7 @@ from temporalio.exceptions import ApplicationError
 from acquire_worker.checkpoints import Checkpoint, CheckpointError, resumable
 from acquire_worker.checkpoints import from_json as checkpoint_from_json
 from acquire_worker.checkpoints import to_json as checkpoint_to_json
-from acquire_worker.connectors import ConnectorRegistry, Shipped, ShippedDatabase
+from acquire_worker.connectors import ConnectorRegistry, Shipped, ShippedDatabase, over_https
 from acquire_worker.contracts import (
     BEGIN_ACTIVITY,
     BROWSE_DRIVE_ACTIVITY,
@@ -121,6 +121,7 @@ from dcs_connector_sdk.ratelimit import BucketStore, Limiter, MemoryBuckets, lim
 from dcs_connector_sdk.rest import ConnectorError, RestConnector
 from dcs_connector_sdk.sql.base import Reach, TableConnector
 from dcs_connector_sdk.sql.reading import Limits
+from dcs_connector_sdk.sql.warehouse import Warehouse
 from dcs_connector_sdk.state import StateError, StreamState
 from dcs_connector_sdk.types import ResolvedConfig
 from dcs_connector_sdk.webhooks import parse_event, verify
@@ -219,9 +220,6 @@ class SyncActivities:
             self.drop_inbox,
         ]
 
-    def _base_url(self, connector_id: str | None, cls: type[RestConnector]) -> str | None:
-        return vendor_base_url(self.settings, connector_id, cls)
-
     def reach_for(self, shipped: ShippedDatabase, tls: SourceTls | None) -> Reach:
         if self.reach is not None:
             return self.reach(shipped)
@@ -254,23 +252,25 @@ class SyncActivities:
         fields = given_for(
             shipped.spec, config, await open_fields(self.vault, tenant_id, source_id, kind, key, cred)
         )
-        base_url = None if isinstance(shipped, ShippedDatabase) else self._base_url(shipped.id, shipped.cls)
-        cfg = ResolvedConfig(config.settings, config.auth_type, fields, base_url)
+        cfg = ResolvedConfig(
+            config.settings, config.auth_type, fields, vendor_base_url(self.settings, shipped)
+        )
         return Opened(shipped, cfg, key, per_second, config.tls)
 
     def _limited(
         self,
         opened: Opened,
-        shipped: Shipped,
+        cls: type[RestConnector] | type[Warehouse],
         tenant_id: str,
         source_id: str,
         sleep: Callable[[float], Any] | None = None,
     ) -> requests.Session:
         """A session behind the egress guard that spends the source's quota."""
-        policy = policy_for(shipped.cls, shipped.spec, opened.cfg, self.settings.acquire_private_hosts)
+        spec = opened.shipped.spec
+        policy = policy_for(cls, spec, opened.cfg, self.settings.acquire_private_hosts)
         limiter = Limiter.for_source(
             self.buckets,
-            shipped.spec,
+            spec,
             tenant_id=tenant_id,
             source_id=source_id,
             per_second=opened.per_second,
@@ -278,19 +278,28 @@ class SyncActivities:
         return limit(self.sessions(policy), limiter, sleep=sleep)
 
     @contextlib.contextmanager
-    def _connector(
-        self, opened: Opened, sync: SyncSourceInput, limits: Limits, started: datetime, progress: Progress
+    def connector(
+        self,
+        opened: Opened,
+        tenant_id: str,
+        source_id: str,
+        *,
+        limits: Limits,
+        clock: Callable[[], datetime] | None = None,
+        sleep: Callable[[float], Any] | None = None,
     ) -> Iterator[RestConnector | TableConnector]:
-        """The source's connector for a sync. Its clock is the run's start: every attempt reads up to the same
-        moment, the manifest's window."""
-        shipped = opened.shipped
-        if isinstance(shipped, ShippedDatabase):  # it connects a table at a time, on its own
-            yield shipped.cls(self.reach_for(shipped, opened.tls), clock=lambda: started, limits=limits)
+        """The source's connector. ``sleep``: how it waits for its rate, so that a sync stopped meanwhile ends."""
+        shipped, cls, clock = opened.shipped, over_https(opened.shipped), clock or _now
+        if cls is None:  # it connects a table at a time, on its own
+            assert isinstance(shipped, ShippedDatabase)  # noqa: S101 - every API is asked over HTTPS
+            yield shipped.cls(self.reach_for(shipped, opened.tls), clock=clock, limits=limits)
             return
-        # A long wait for a token ends when the activity is cancelled (the stop event's ``wait``).
-        session = self._limited(opened, shipped, sync.tenant_id, sync.source_id, progress.stop.wait)
+        session = self._limited(opened, cls, tenant_id, source_id, sleep)
         try:
-            yield shipped.cls(session, clock=lambda: started)
+            if issubclass(cls, Warehouse):
+                yield cls(session, clock=clock, limits=limits)
+            else:
+                yield cls(session, clock=clock)
         finally:
             session.close()
 
@@ -356,17 +365,11 @@ class SyncActivities:
         """The connector's ``check`` with the source's credential, behind the egress guard (P4-T5a, ADR-0118)."""
         context.tenant_id_var.set(inp.tenant_id)
         opened = await self.open_source(inp.org_id, inp.tenant_id, inp.source_id, READ_CHANNELS)
-        shipped = opened.shipped
-        if isinstance(shipped, ShippedDatabase):
+        limits = Limits()
+        if isinstance(opened.shipped, ShippedDatabase):
             limits = for_check(await panel_limits(self.config))
-            database = shipped.cls(self.reach_for(shipped, opened.tls), limits=limits)
-            result = await asyncio.to_thread(database.check, opened.cfg)
-            return CheckSourceResult(result.ok, result.reason)
-        session = self._limited(opened, shipped, inp.tenant_id, inp.source_id)
-        try:
-            result = await asyncio.to_thread(shipped.cls(session, clock=_now).check, opened.cfg)
-        finally:
-            session.close()
+        with self.connector(opened, inp.tenant_id, inp.source_id, limits=limits) as connector:
+            result = await asyncio.to_thread(connector.check, opened.cfg)
         return CheckSourceResult(result.ok, result.reason)
 
     # ----------------------------------------------------------------------------------------------- extract
@@ -383,7 +386,7 @@ class SyncActivities:
             or PICKERS.get(shipped.id) != "browse"
         ):
             raise refused("the source's drive is not listed by DCS")
-        session = self._limited(opened, shipped, inp.tenant_id, inp.source_id)
+        session = self._limited(opened, shipped.cls, inp.tenant_id, inp.source_id)
         folder = Pick(inp.folder_id, "folder", inp.drive_id) if inp.folder_id else None
         connector = shipped.cls(session, clock=_now)
         assert isinstance(connector, DriveConnector)  # noqa: S101 - is_drive above
@@ -443,8 +446,7 @@ class SyncActivities:
             fields = given_for(shipped.spec, config, fields)
         settings = {**config.settings, FILES_SETTING: picks} if drive else config.settings
         database = isinstance(shipped, ShippedDatabase)
-        base_url = None if isinstance(shipped, ShippedDatabase) else self._base_url(shipped.id, shipped.cls)
-        cfg = ResolvedConfig(settings, config.auth_type, fields, base_url)
+        cfg = ResolvedConfig(settings, config.auth_type, fields, vendor_base_url(self.settings, shipped))
         if database:
             chosen, unknown = table_selections(config, sync.full_refresh), list[str]()
         else:
@@ -507,7 +509,15 @@ class SyncActivities:
         )
         with tempfile.TemporaryDirectory(prefix="sync-", dir=self.workdir) as tmp:
             opened = Opened(shipped, cfg, key, per_second, config.tls)
-            with self._connector(opened, sync, limits, started, progress) as connector:
+            # Its clock is the run's start: every attempt reads up to the same moment, the manifest's window
+            with self.connector(
+                opened,
+                sync.tenant_id,
+                sync.source_id,
+                limits=limits,
+                clock=lambda: started,
+                sleep=progress.stop.wait,
+            ) as connector:
                 todo = [c for c in chosen if c.name not in kept]
                 work = Path(tmp)
                 if sync.inbox:
@@ -923,12 +933,11 @@ async def credential_row(s: Any, org_id: uuid.UUID, source_id: uuid.UUID, kind: 
     ).one_or_none()
 
 
-def vendor_base_url(
-    settings: ControlSettings, connector_id: str | None, cls: type[RestConnector]
-) -> str | None:
-    """The connector's address at the vendor simulator when the deployment names one; else its own (``None``)."""
-    url = settings.vendor_simulator_url
-    return simulator.simulated_base_url(connector_id or "", cls.BASE_URL, url) if url else None
+def vendor_base_url(settings: ControlSettings, shipped: Shipped | ShippedDatabase) -> str | None:
+    """The connector's address at the vendor simulator when the deployment names one; else its own (``None``), as is a
+    database's its driver connects to."""
+    url, cls = settings.vendor_simulator_url, over_https(shipped)
+    return simulator.simulated_base_url(shipped.id, cls.BASE_URL, url) if url and cls is not None else None
 
 
 async def open_fields(

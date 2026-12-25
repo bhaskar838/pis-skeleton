@@ -110,6 +110,25 @@ SPEC: dict[str, Any] = {
         "snippet": {"language": "sql", "text": "CREATE ROLE {{user}} LOGIN PASSWORD '{{password}}';"},
     },
 }
+WAREHOUSE: dict[str, Any] = {  # asked over its vendor's HTTPS address (ADR-0173)
+    **SPEC,
+    "connector": "coldlake",
+    "version": "1.0.0",
+    "config_schema": {
+        "type": "object",
+        "properties": {"project": {"type": "string", "title": "Project", "maxLength": 63}},
+        "required": ["project"],
+        "additionalProperties": False,
+    },
+    "hosts": [],
+    "database": {
+        "engine": "bigquery",
+        "namespace": "dataset",
+        "transport": "https",
+        "networks": ["direct"],
+        "snippet": {"language": "shell", "text": "gcloud projects list"},
+    },
+}
 API: dict[str, Any] = {
     "connector_spec_version": "1.0",
     "connector": "pebbly",
@@ -231,6 +250,7 @@ class Worker:
 async def worker(control: Any, cluster: Any) -> AsyncIterator[Worker]:
     await seed_connector(cluster, SPEC)
     await seed_connector(cluster, API)
+    await seed_connector(cluster, WAREHOUSE)
     db = Database(cluster.control("dcs_control_acquire"), pool_size=1)
     w = Worker(control, db)
     control.state.workflows.handlers |= {STORE_CREDENTIAL_WORKFLOW: w.store, DISCOVER_SOURCE_WORKFLOW: w.look}
@@ -665,6 +685,32 @@ async def test_a_database_syncs_on_its_own_schedule(
     assert r.status_code == 200
     await env.run(acts.sync, SourceSchedulesInput(org["id"], org["tenant"]))
     assert fake.schedules[sync_schedule_id(org["tenant"], src["id"])].state.paused is True  # type: ignore[attr-defined]
+
+
+async def test_a_warehouse_is_asked_daily_and_nobody_pins_its_certificate(
+    control: Any, org: dict[str, Any], worker: Worker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ss, "WAREHOUSES", ("coldlake",))
+    lake = {"connector": "coldlake", "settings": {"project": "acme-analytics"}}
+    ca = authority("Stone Traders CA")
+    trusting = {"tls": {"mode": "ca", "certificate": ca.pem}}
+    why = ["/tls: a warehouse shows its vendor's certificate, which the public CAs sign"]
+    r = await control.client.post("/v1/sources", json=body(**lake, **trusting), headers=org["headers"])
+    assert r.status_code == 422 and r.json()["errors"] == why, r.text
+    src = await connected(control, org, **lake, tls={"mode": "public"})
+    assert src["schedule"]["every_minutes"] == src["schedule"]["default_minutes"] == 1440
+    r = await patch(control, org, src, trusting)
+    assert r.status_code == 422 and r.json()["errors"] == why, r.text
+    r = await control.client.post(f"/v1/sources/{src['id']}/certificate", headers=org["headers"])
+    assert r.status_code == 409 and r.json()["type"].endswith("vendors-certificate"), r.text
+
+    fake = FakeSchedules()
+    acts = ss.SourceScheduleActivities(
+        control.state.db, control.state.config, MemoryPublisher(), MemoryMailer(), client=lambda: fake
+    )
+    await ActivityEnvironment().run(acts.sync, SourceSchedulesInput(org["id"], org["tenant"]))
+    held = fake.schedules[sync_schedule_id(org["tenant"], src["id"])]
+    assert held.spec.intervals[0].every == timedelta(days=1)  # type: ignore[attr-defined]
 
 
 # ------------------------------------------------------------------------------------- what its server is trusted by

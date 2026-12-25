@@ -51,6 +51,7 @@ from urllib3.exceptions import ConnectTimeoutError, NameResolutionError
 from acquire_worker.sources import SourceTls
 from dcs_connector_sdk.rest import ConnectorError, RestConnector, default_session
 from dcs_connector_sdk.sql.base import Reach, Target, Tls
+from dcs_connector_sdk.sql.warehouse import Warehouse
 from dcs_connector_sdk.types import ResolvedConfig
 from dcs_contracts.connector_spec import ConnectorSpec
 
@@ -146,7 +147,7 @@ class EgressPolicy:
 
 
 def policy_for(
-    connector: type[RestConnector],
+    connector: type[RestConnector] | type[Warehouse],
     spec: ConnectorSpec,
     cfg: ResolvedConfig,
     private_hosts: Iterable[str] = (),

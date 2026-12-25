@@ -4,8 +4,9 @@ ADR-0154) and a paired machine's (P5-T8b, ADR-0164).
 **A source's schedule.** ``source.schedule`` holds what its owner chose:
 
 * null: the panel's default interval for its channel (SPEC §5.11: ``wheels.api_sync_minutes``, hourly;
-  ``wheels.db_sync_minutes``, every six hours; ``wheels.computer_sync_minutes``, once a day; a folder on a paired
-  machine ``wheels.folder_sync_minutes``, hourly: a look costs it little, ADR-0168);
+  ``wheels.db_sync_minutes``, every six hours; a warehouse's, which charges for what it is asked,
+  ``wheels.warehouse_sync_minutes``, once a day, ADR-0173; ``wheels.computer_sync_minutes``, once a day; a folder on
+  a paired machine ``wheels.folder_sync_minutes``, hourly: a look costs it little, ADR-0168);
 * ``{"every_minutes": n}``: its own interval;
 * ``{"every_minutes": null}``: no scheduled syncs (a person still syncs it from S-08).
 
@@ -83,6 +84,7 @@ from dcs_authz import Policy as RolePolicy
 from dcs_authz import default_policy
 from dcs_common import context
 from dcs_common.ids import workflow_id
+from dcs_contracts.connector_spec import WAREHOUSES
 from dcs_contracts.workflows import (
     BRIDGE_CHANNEL,
     CONTROL_TASK_QUEUE,
@@ -106,6 +108,7 @@ log = logging.getLogger(__name__)
 
 DEFAULT_KEY: Final = "wheels.api_sync_minutes"
 DB_DEFAULT_KEY: Final = "wheels.db_sync_minutes"
+WAREHOUSE_DEFAULT_KEY: Final = "wheels.warehouse_sync_minutes"
 COMPUTER_DEFAULT_KEY: Final = "wheels.computer_sync_minutes"
 FOLDER_DEFAULT_KEY: Final = "wheels.folder_sync_minutes"
 NIGHT_START_KEY: Final = "wheels.bridge_night_start_hour"
@@ -120,6 +123,7 @@ SETTINGS: Final = frozenset(  # a change asks every source's schedule again
     {
         DEFAULT_KEY,
         DB_DEFAULT_KEY,
+        WAREHOUSE_DEFAULT_KEY,
         COMPUTER_DEFAULT_KEY,
         FOLDER_DEFAULT_KEY,
         MIN_KEY,
@@ -173,12 +177,15 @@ class Policy:
     hold_hours: int = 4
     offline_minutes: int = 5
     folder_minutes: int = 60
+    warehouse_minutes: int = DAY_MINUTES
 
-    def default_for(self, channel: str, adapter: str | None = None) -> int:
-        """``adapter``: what reads a paired machine's source there."""
+    def default_for(self, channel: str, reader: str | None = None) -> int:
+        """``reader``: what reads the source (``reader_of``)."""
         if channel == BRIDGE_CHANNEL:
-            return self.folder_minutes if adapter in FOLDER_ADAPTERS else self.computer_minutes
-        return self.db_minutes if channel == "database" else self.default_minutes
+            return self.folder_minutes if reader in FOLDER_ADAPTERS else self.computer_minutes
+        if channel == "database":
+            return self.warehouse_minutes if reader in WAREHOUSES else self.db_minutes
+        return self.default_minutes
 
 
 async def policy_of(config: Any) -> Policy:
@@ -193,11 +200,13 @@ async def policy_of(config: Any) -> Policy:
         await config.get_int(HOLD_KEY),
         await config.get_int(OFFLINE_MINUTES),
         await config.get_int(FOLDER_DEFAULT_KEY),
+        await config.get_int(WAREHOUSE_DEFAULT_KEY),
     )
 
 
-def adapter_of(source: Source) -> str | None:
-    return (source.config or {}).get("adapter")
+def reader_of(source: Source) -> str | None:
+    """What reads the source: the adapter on a paired machine, else its connector."""
+    return (source.config or {}).get("adapter") or source.catalog_id
 
 
 # ---------------------------------------------------------------- what a source's schedule is
@@ -217,14 +226,14 @@ def stored(kind: Kind, every_minutes: int | None) -> dict[str, Any] | None:
 
 
 def interval_of(
-    choice: Mapping[str, Any] | None, policy: Policy, channel: str = "api", adapter: str | None = None
+    choice: Mapping[str, Any] | None, policy: Policy, channel: str = "api", reader: str | None = None
 ) -> int | None:
     """The interval that runs, in minutes (None: no scheduled syncs): never below the panel's shortest."""
     kind = kind_of(choice)
     if kind == "off":
         return None
     if kind == "default":
-        return max(policy.default_for(channel, adapter), policy.min_minutes)
+        return max(policy.default_for(channel, reader), policy.min_minutes)
     return max(int((choice or {})["every_minutes"]), policy.min_minutes)
 
 
@@ -274,11 +283,11 @@ def plan(
     org_active: bool = True,
     zone: str = "UTC",
     now: datetime | None = None,
-    adapter: str | None = None,
+    reader: str | None = None,
 ) -> Plan:
     """``zone``: the organisation's time zone, for a source read at night; ``now`` says its offset from UTC."""
     kind = kind_of(choice)
-    every = interval_of(choice, policy, channel, adapter)
+    every = interval_of(choice, policy, channel, reader)
     if channel not in SYNCED_CHANNELS or status == "deleted" or not org_active or every is None:
         return Plan(kind, None)
     offset = (
@@ -321,13 +330,13 @@ def freshness(
 
 def view(source: Source, policy: Policy, now: datetime) -> tuple[SourceScheduleOut, SourceFreshnessOut]:
     """S-01's and S-08's schedule and freshness of a synced source."""
-    every = interval_of(source.schedule, policy, source.channel, adapter_of(source))
+    every = interval_of(source.schedule, policy, source.channel, reader_of(source))
     fresh = freshness(source.status, every, source.last_sync_at, policy.factor, now, source.channel)
     return (
         SourceScheduleOut(
             kind=kind_of(source.schedule),
             every_minutes=every,
-            default_minutes=policy.default_for(source.channel, adapter_of(source)),
+            default_minutes=policy.default_for(source.channel, reader_of(source)),
             min_minutes=policy.min_minutes,
             paused=source.status == "paused",
         ),
@@ -396,7 +405,13 @@ async def plans_of(session: AsyncSession, org: Org, policy: Policy) -> list[tupl
     """Every synced source of ``org`` with what its schedule should be; deleted ones too, so their schedules go."""
     rows = (
         await session.execute(
-            select(Source.id, Source.channel, Source.status, Source.schedule, Source.config["adapter"].astext)
+            select(
+                Source.id,
+                Source.channel,
+                Source.status,
+                Source.schedule,
+                func.coalesce(Source.config["adapter"].astext, Source.catalog_id),
+            )
             .where(Source.org_id == org.id, Source.channel.in_(SYNCED_CHANNELS))
             .order_by(Source.id)
         )
@@ -405,9 +420,9 @@ async def plans_of(session: AsyncSession, org: Org, policy: Policy) -> list[tupl
     return [
         (
             str(sid),
-            plan(str(sid), channel, status, choice, policy, org_active=active, zone=zone, adapter=adapter),
+            plan(str(sid), channel, status, choice, policy, org_active=active, zone=zone, reader=reader),
         )
-        for sid, channel, status, choice, adapter in rows
+        for sid, channel, status, choice, reader in rows
     ]
 
 
@@ -556,7 +571,7 @@ class SourceScheduleActivities:
     async def _held_back(self, source: Source) -> dict[str, int]:
         """How long the machine may hold the job back for its office hours: only a source read at night waits."""
         policy = await policy_of(self.config)
-        every = interval_of(source.schedule, policy, source.channel, adapter_of(source))
+        every = interval_of(source.schedule, policy, source.channel, reader_of(source))
         night = every is not None and at_night(source.channel, every)
         return {HOLD_MINUTES: policy.hold_hours * 60 if night else 0}
 
@@ -629,7 +644,7 @@ class SourceScheduleActivities:
                 people: list[uuid.UUID] | None = None
                 for source in sources:
                     checked += 1
-                    every = interval_of(source.schedule, policy, source.channel, adapter_of(source))
+                    every = interval_of(source.schedule, policy, source.channel, reader_of(source))
                     found = freshness(
                         source.status, every, source.last_sync_at, policy.factor, now, source.channel
                     )

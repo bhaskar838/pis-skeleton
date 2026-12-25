@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
-from sqlalchemy import Column, DateTime, Integer, MetaData, String, Table
+from sqlalchemy import Boolean, Column, DateTime, Integer, MetaData, String, Table
 from sqlalchemy.dialects import mssql, mysql, oracle, postgresql, sqlite
 from sqlalchemy.sql import Select
 
@@ -77,6 +77,12 @@ def test_a_position_needs_a_value_per_column() -> None:
         statements.after([REGION, ID], ["eu"])
     with pytest.raises(ValueError, match="a value per ordering column"):
         statements.after([], [])
+
+
+def test_a_position_may_be_true_or_false() -> None:
+    current = Table("t", MetaData(), Column("is_current", Boolean), Column("id", Integer))
+    text = sql(statements.page(current, [current.c.is_current, current.c.id], 5, position=(False, 4)))
+    assert "t.is_current > :param_1 OR t.is_current = :param_1 AND t.id > :id_1" in text
 
 
 def test_a_page_holds_a_row_at_least() -> None:

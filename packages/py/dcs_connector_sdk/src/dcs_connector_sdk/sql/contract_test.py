@@ -2,12 +2,12 @@
 its spec and a database its tests seeded.
 
 Each engine's tests call ``run`` once with a ``Fixture``: the read-only user the spec's snippet made, how to reach the
-database, one table with a key and a cursor, and ``touch``, which moves that cursor on some rows as the database's
-owner. The cases:
+database (a warehouse: the session its requests go through, ADR-0173), one table with a key and a cursor, and ``touch``,
+which moves that cursor on some rows as the database's owner. The cases:
 
 * ``spec``: the spec keeps to Connector Spec v2 and has a database block.
-* ``check``: the check passes; a wrong secret fails it with ``unauthorized`` or ``forbidden``, and a closed port with
-  ``unreachable`` or ``timed_out``, each a reason code, never an exception.
+* ``check``: the check passes; a wrong secret (or access token) fails it with ``unauthorized`` or ``forbidden``, and a
+  closed port with ``unreachable`` or ``timed_out``, each a reason code, never an exception.
 * ``discover``: the same tables, keys and cursor candidates twice; every name a valid stream name; the fixture's table
   found with a key and its cursor among the candidates.
 * ``values``: every table discovery found reads, and every value is text, a whole number, a boolean or null (in the
@@ -35,6 +35,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 
+import requests
+from requests.adapters import BaseAdapter
 from sqlalchemy import Column, Connection, Integer, MetaData, Table, delete, false, insert, select, update
 from sqlalchemy.schema import CreateTable
 
@@ -43,6 +45,7 @@ from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.sql.base import Reach, TableConnector, Target, Tls
 from dcs_connector_sdk.sql.connector import DatabaseConnector
 from dcs_connector_sdk.sql.reading import Limits
+from dcs_connector_sdk.sql.warehouse import Warehouse
 from dcs_connector_sdk.state import CursorKind, StreamState, order
 from dcs_connector_sdk.types import (
     LogEvent,
@@ -74,7 +77,7 @@ MAX_SYNCS = 200
 @dataclass(frozen=True)
 class Fixture:
     cfg: ResolvedConfig  # the read-only user the spec's snippet made
-    reach: Reach
+    reach: Reach | requests.Session
     stream: str  # a table with a key and a cursor
     cursor: str
     touch: Callable[[int], None]  # moves the cursor of n rows past every other row's, as the database's owner
@@ -116,13 +119,36 @@ def _kept(value: Any, documents: bool) -> bool:
     return value is None or isinstance(value, str | int | bool)
 
 
+class _Nowhere(BaseAdapter):
+    """A network on which nothing answers."""
+
+    def send(self, *args: Any, **kwargs: Any) -> requests.Response:
+        raise requests.ConnectionError
+
+    def close(self) -> None:
+        """Nothing is open."""
+
+
+@contextmanager
+def _closed(_: ResolvedConfig) -> Iterator[Target]:
+    yield Target("localhost", "127.0.0.1", 9, Tls("none"))  # discard: nothing listens
+
+
 class _Suite:
     def __init__(self, cls: type[TableConnector], fixture: Fixture, now: datetime) -> None:
         self.cls, self.fixture, self.now = cls, fixture, now
         self.findings: list[Finding] = []
 
-    def connector(self, reach: Reach | None = None, **limits: Any) -> TableConnector:
-        return self.cls(reach or self.fixture.reach, clock=lambda: self.now, limits=Limits(**limits))
+    def connector(self, reach: Reach | requests.Session | None = None, **limits: Any) -> TableConnector:
+        way: Any = self.fixture.reach if reach is None else reach
+        return self.cls(way, clock=lambda: self.now, limits=Limits(**limits))
+
+    def nowhere(self) -> Reach | requests.Session:
+        if not issubclass(self.cls, Warehouse):
+            return _closed
+        session = requests.Session()
+        session.mount("https://", _Nowhere())
+        return session
 
     def note(self, case: str, stream: str | None, detail: str) -> None:
         self.findings.append(Finding(case, stream, detail))
@@ -151,18 +177,20 @@ class _Suite:
             self.note("check", None, f"the check failed ({result.reason})")
         auths = self.connector().spec()["auth"]
         secrets = [f["name"] for a in auths if a["type"] in KEY_AUTH for f in a["fields"] if f["secret"]]  # type: ignore[typeddict-item]
+        if cfg.auth_type == "oauth2":
+            secrets = ["access_token"]
         for name in sorted(set(secrets) & set(cfg.credentials)):
             wrong = replace(cfg, credentials={**cfg.credentials, name: cfg.credentials[name] + "-wrong"})
             self.refused("check", wrong, ("unauthorized", "forbidden"), f"a wrong {name}")
-
-        @contextmanager
-        def nowhere(_: ResolvedConfig) -> Iterator[Target]:
-            yield Target("localhost", "127.0.0.1", 9, Tls("none"))  # discard: nothing listens
-
-        self.refused("check", cfg, ("unreachable", "timed_out"), "a closed port", reach=nowhere)
+        self.refused("check", cfg, ("unreachable", "timed_out"), "a closed port", reach=self.nowhere())
 
     def refused(
-        self, case: str, cfg: ResolvedConfig, reasons: Sequence[str], what: str, reach: Reach | None = None
+        self,
+        case: str,
+        cfg: ResolvedConfig,
+        reasons: Sequence[str],
+        what: str,
+        reach: Reach | requests.Session | None = None,
     ) -> None:
         try:
             result = self.connector(reach, connect_timeout_s=5).check(cfg)

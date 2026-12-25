@@ -4,7 +4,8 @@ every worker spends one quota, and a Redis out of reach leaves a sync limited in
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
@@ -25,15 +26,28 @@ def client(redis_url: str) -> Iterator[Redis]:
     redis.close()
 
 
+def asked(take: Callable[[], Sequence[float]]) -> tuple[Sequence[float], float]:
+    """What the takes answered, and how long they took: a bucket refills meanwhile, by Redis's clock."""
+    began = time.monotonic()
+    return take(), time.monotonic() - began
+
+
+def as_expected(waits: Sequence[float], expected: Sequence[float], took: float) -> bool:
+    """Each wait is the one expected, or shorter by no more than the time the takes took on a busy machine."""
+    return len(waits) == len(expected) and all(
+        max(0.0, e - took) - 0.01 <= w <= e + 0.01 for w, e in zip(waits, expected, strict=True)
+    )
+
+
 @pytest.mark.integration
 def test_the_script_keeps_to_steps_arithmetic(client: Redis) -> None:
     buckets = RedisBuckets(client)
-    waits = [buckets.take("t:t_ab:rl:shop:s1", SLOW) for _ in range(5)]
+    waits, took = asked(lambda: [buckets.take("t:t_ab:rl:shop:s1", SLOW) for _ in range(5)])
     expected, bucket = [], None
     for _ in range(5):
         bucket, wait = step(bucket, 0.0, SLOW)
         expected.append(wait)
-    assert waits == pytest.approx(expected, abs=0.01)  # 0, 0, 0, 1000, 2000
+    assert as_expected(waits, expected, took), (waits, took)  # 0, 0, 0, 1000, 2000
     assert not buckets.away
 
 
@@ -41,8 +55,10 @@ def test_the_script_keeps_to_steps_arithmetic(client: Redis) -> None:
 def test_a_hold_empties_the_bucket_for_every_worker(client: Redis) -> None:
     one, two = RedisBuckets(client), RedisBuckets(client)  # two workers
     rate = Rate(10.0, 10)
-    assert one.take("rl:app:hubspot", rate, hold_s=30) == 0.0
-    assert two.take("rl:app:hubspot", rate) == pytest.approx(30.1, abs=0.05)
+    waits, took = asked(
+        lambda: [one.take("rl:app:hubspot", rate, hold_s=30), two.take("rl:app:hubspot", rate)]
+    )
+    assert as_expected(waits, [0.0, 30.1], took), (waits, took)
     assert two.take("rl:app:other", rate) == 0.0  # another quota is another bucket
 
 
@@ -51,9 +67,9 @@ def test_workers_that_ask_at_once_queue_in_turn(client: Redis) -> None:
     rate = Rate(4.0, 1)
     workers = [RedisBuckets(client) for _ in range(4)]
     with ThreadPoolExecutor(8) as pool:
-        waits = sorted(pool.map(lambda n: workers[n % 4].take("k", rate), range(8)))
+        waits, took = asked(lambda: sorted(pool.map(lambda n: workers[n % 4].take("k", rate), range(8))))
     expected = [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75]
-    assert waits == pytest.approx(expected, abs=0.1)  # by Redis's clock, whoever asks
+    assert as_expected(waits, expected, took), (waits, took)  # by Redis's clock, whoever asks
 
 
 @pytest.mark.integration

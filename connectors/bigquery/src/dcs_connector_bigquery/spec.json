@@ -1,0 +1,48 @@
+{
+  "connector_spec_version": "2.0",
+  "connector": "bigquery",
+  "version": "1.0.0",
+  "auth": [
+    { "type": "oauth2", "provider": "google" },
+    {
+      "type": "api_key",
+      "fields": [
+        {
+          "name": "service_account_key",
+          "title": "Service account key (JSON)",
+          "secret": true,
+          "pattern": "\"type\"\\s*:\\s*\"service_account\"",
+          "max_length": 4096
+        }
+      ],
+      "help": "The whole JSON file Google gives for a key of the service account the commands make. Paste all of it."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "title": "Project ID",
+        "description": "The Google Cloud project that holds your datasets, as the console shows it beside the project's name (acme-analytics-314159). What DCS asks BigQuery is charged to it.",
+        "pattern": "^([a-z0-9.-]{1,100}:)?[a-z][a-z0-9-]{4,28}[a-z0-9]$",
+        "maxLength": 140
+      }
+    },
+    "required": ["project"],
+    "additionalProperties": false
+  },
+  "streams": [],
+  "rate_limit": { "strategy": "fixed", "default_rps": 20, "burst": 40 },
+  "database": {
+    "engine": "bigquery",
+    "namespace": "dataset",
+    "transport": "https",
+    "networks": ["direct"],
+    "snippet": {
+      "language": "shell",
+      "text": "gcloud iam service-accounts create dcs-reader --project={{database}} --display-name=\"DCS (reads only)\"\ngcloud projects add-iam-policy-binding {{database}} --member=serviceAccount:dcs-reader@{{database}}.iam.gserviceaccount.com --role=roles/bigquery.dataViewer --condition=None\ngcloud projects add-iam-policy-binding {{database}} --member=serviceAccount:dcs-reader@{{database}}.iam.gserviceaccount.com --role=roles/bigquery.jobUser --condition=None\ngcloud iam service-accounts keys create dcs-reader.json --iam-account=dcs-reader@{{database}}.iam.gserviceaccount.com",
+      "help": "Only needed without the Google sign-in. Run the commands in Cloud Shell, then paste the file dcs-reader.json here and delete it there. DCS may then read every dataset of the project; to let it read some alone, leave the second command out and share each dataset with the service account as BigQuery Data Viewer."
+    }
+  }
+}

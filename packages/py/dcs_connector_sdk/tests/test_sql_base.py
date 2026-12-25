@@ -71,6 +71,8 @@ class Opened:
     rows: list[dict[str, Any]]
     key: tuple[str, ...]
     cursor: Cursor | None
+    enforced: bool = True
+    mark: str | None = None
 
     def not_a_key(self) -> bool:
         return False

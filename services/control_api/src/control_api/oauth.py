@@ -43,7 +43,7 @@ from sqlalchemy import delete, select
 
 from control_api import audit, reauth, source_schedules
 from control_api.config.catalog import oauth_app_id_key, oauth_client_id_key
-from control_api.connectors import MENDABLE, _api_source, _not_shipped, released, transit_recipient
+from control_api.connectors import MENDABLE, _not_shipped, _read_source, released, transit_recipient
 from control_api.deps import OrgContext
 from control_api.models import OAuthState
 from control_api.schemas import OAuthStartOut, SourceOut
@@ -53,7 +53,7 @@ from dcs_common.ids import workflow_id
 from dcs_common.problem import ProblemError, not_found
 from dcs_connector_sdk import simulator
 from dcs_connector_sdk.oauth import Provider, authorize_url, challenge_of, new_verifier, scopes_for
-from dcs_contracts.connector_spec import ConnectorSpec
+from dcs_contracts.connector_spec import ConnectorSpec, is_database
 from dcs_contracts.workflows import (
     ACQUIRE_TASK_QUEUE,
     EXCHANGE_CODE_WORKFLOW,
@@ -236,7 +236,7 @@ async def start(state: AppState, ctx: OrgContext, provider_id: str, source_id: u
     expires = now + STATE_TTL
     redirect_uri = state.settings.oauth_redirect_uri
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
-        source = await _api_source(session, ctx, source_id)
+        source = await _read_source(session, ctx, source_id)
         if source.config.get("auth_type") != "oauth2":
             raise _not_oauth()
         version = await released(session, source.catalog_id or "")
@@ -257,9 +257,14 @@ async def start(state: AppState, ctx: OrgContext, provider_id: str, source_id: u
                 slug="oauth-app-missing",
                 detail=f"DCS's {provider.title} app is not set up on this deployment yet.",
             )
-        chosen = list(source.config.get("streams") or []) or [
-            s["name"] for s in spec["streams"] if s["default"]
-        ]
+        if is_database(
+            spec
+        ):  # its tables are found once DCS may look: what it asks for never depends on them
+            chosen = list(provider.connector_scopes.get(version.connector_id, {}))
+        else:
+            chosen = list(source.config.get("streams") or []) or [
+                s["name"] for s in spec["streams"] if s["default"]
+            ]
         scopes = scopes_for(provider, version.connector_id, chosen)
         server = _account_server(provider, source.config)
         verifier_box = None
@@ -406,7 +411,7 @@ async def callback(
             exc.extensions["source_id"] = str(claims.source_id)
         raise
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
-        source = await _api_source(session, ctx, claims.source_id)  # deleted meanwhile: 404
+        source = await _read_source(session, ctx, claims.source_id)  # deleted meanwhile: 404
     if error is not None:
         reason = error if error in VENDOR_ERRORS else "other"
         await _refused(state, ctx, claims.source_id, provider.id, f"vendor_{reason}")

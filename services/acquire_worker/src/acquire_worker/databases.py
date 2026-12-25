@@ -3,7 +3,9 @@ ones for a check or a discovery someone waits for, and which of a sync's states 
 
 The connector (``dcs_connector_sdk.sql``) opens a read-only session per table to the address the egress guard checked
 (``egress.database_reach``); landing, Bronze, checkpoints and the manifest are the ones API sources use. A database
-spends no rate budget: a sync reads one table at a time, on one connection.
+spends no rate budget: a sync reads one table at a time, on one connection. A warehouse (``sql.warehouse``, ADR-0173) is
+asked over HTTPS as an API is, behind the same guard and rate, and says what its owner is charged: a sync keeps within
+``max_scan_bytes``.
 """
 
 from __future__ import annotations
@@ -33,6 +35,7 @@ async def panel_limits(config: ConfigRegistry) -> Limits:
         lookback=timedelta(minutes=await config.get_int("wheels.db_lookback_minutes")),
         reread=timedelta(days=await config.get_int("wheels.db_reread_days")),
         max_value_bytes=await config.get_int("wheels.db_max_value_kib") * 1024,
+        max_scan_bytes=await config.get_int("wheels.warehouse_max_scan_gib") * 1024**3,
     )
 
 

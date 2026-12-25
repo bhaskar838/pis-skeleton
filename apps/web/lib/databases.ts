@@ -139,6 +139,10 @@ export const DATABASE_REASONS: Record<string, ReasonText> = {
     title: "The connection could not be secured",
     help: "DCS reads a database only over TLS, with a certificate for this host name that a public authority signed. Check the host name, and that the server offers TLS.",
   },
+  cost_limit: {
+    title: "It would cost you too much",
+    help: "The warehouse charges you for what DCS's queries scan, and this would pass the limit DCS keeps to in one sync. A view costs the most, or a table whose changes are not read by the column it is partitioned by: choose the table behind the view, or that column.",
+  },
   version_unsupported: {
     title: "The server is too old",
     help: "DCS cannot read this version of the database. The oldest one it reads is named beside the snippet.",

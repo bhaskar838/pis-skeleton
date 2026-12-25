@@ -957,6 +957,30 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         used_from="P5",
     ),
     SettingDef(
+        "wheels.warehouse_sync_minutes",
+        "wheels",
+        "Warehouse sync interval (minutes)",
+        "How often a warehouse (BigQuery, Snowflake) syncs unless its owner chose otherwise. A warehouse charges its "
+        "owner for what DCS asks it, and is usually loaded once a day itself.",
+        "int",
+        1440,
+        min=60,
+        max=10_080,
+        used_from="P5",
+    ),
+    SettingDef(
+        "wheels.warehouse_max_scan_gib",
+        "wheels",
+        "BigQuery scan limit per sync (GiB)",
+        "The most data one sync's queries may scan in a client's BigQuery project, all its tables together: Google "
+        "charges the client by it. Past it a table is read as it lies, which is free, or waits for the next sync.",
+        "int",
+        10,
+        min=1,
+        max=1_024,
+        used_from="P5",
+    ),
+    SettingDef(
         "wheels.db_statement_timeout_s",
         "wheels",
         "Database statement timeout (seconds)",
