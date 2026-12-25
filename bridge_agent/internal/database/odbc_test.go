@@ -73,7 +73,7 @@ func software(t *testing.T, more ...string) (*odbctest.Driver, *DataSources, set
 			"(2025, 'A-1', 1, 1000000.125, 3, 0, NULL, '2024-04-03 09:15:00', x'')",
 		"CREATE VIEW owed AS SELECT party, total FROM bills",
 	}, more...)...)
-	d := &DataSources{start: driver.Start, installed: func() ([]odbc.Installation, error) {
+	d := &DataSources{files: true, start: driver.Start, installed: func() ([]odbc.Installation, error) {
 		return []odbc.Installation{{Name: "Shop", Driver: "SQLite", Bits: 64}, {Name: "Shop", Driver: "Old", Bits: 32}}, nil
 	}}
 	resource, err := d.Offer(map[string]string{"source": "64:Shop", "user": "reader", "password": "a;b"})
@@ -199,6 +199,26 @@ func TestAKeyThatIsNoLongerOne(t *testing.T) {
 	}
 }
 
+// A driver may say that an index is unique, and not that it is of some of the rows only.
+func TestAKeyOnlyAnIndexTellsOf(t *testing.T) {
+	driver, d, resource := software(t, "CREATE TABLE members (email VARCHAR(20) NOT NULL, active BIT)",
+		"CREATE UNIQUE INDEX one_active ON members (email) WHERE active", "INSERT INTO members VALUES ('a@x', 1), ('b@x', 0)")
+	driver.Keyed = true
+	if found, _ := catalogOf(t, d, resource, 100); !slices.Equal(found["members"].GetPrimaryKey(), []string{"email"}) {
+		t.Errorf("%v", found["members"])
+	}
+	read := readJob(func(spec *bridgev1.ReadTable) {
+		spec.Table, spec.Key = &bridgev1.TableRef{Name: "members"}, []string{"email"}
+	})
+	if done, err := d.Do(t.Context(), resource, read, &kept{}); err != nil || done.GetTableRead().GetRows() != 2 {
+		t.Fatalf("%v, %v", done, err)
+	}
+	driver.Do(t, "INSERT INTO members VALUES ('a@x', 0)")
+	if _, err := d.Do(t.Context(), resource, read, &kept{}); reasonOf(err) != bridgev1.JobReason_JOB_REASON_KEY_NOT_UNIQUE {
+		t.Error(err)
+	}
+}
+
 // Access keeps a moment finer than its driver says it: a page that ends where the last one did is not read for ever.
 func TestACursorThatDoesNotMoveOn(t *testing.T) {
 	_, d, resource := software(t, "UPDATE bills SET changed = '2024-04-02 11:30:00.7'")
@@ -246,6 +266,7 @@ func TestWhyAnODBCSourceIsNotRead(t *testing.T) {
 		reason bridgev1.JobReason
 	}{
 		{said("HYT00", 0, "execute"), bridgev1.JobReason_JOB_REASON_TIMED_OUT},
+		{said("57014", 1, "execute"), bridgev1.JobReason_JOB_REASON_TIMED_OUT},
 		{said("42S02", 0, "prepare"), bridgev1.JobReason_JOB_REASON_TABLE_NOT_FOUND},
 		{said("08S01", 0, "read"), unreachable},
 		{said("42000", -1907, "execute"), unauthorized},

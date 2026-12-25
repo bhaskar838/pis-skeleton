@@ -43,8 +43,10 @@ scripts:
 overrides:
   deb:
     depends: [ca-certificates, passwd, systemd]
+    suggests: [unixodbc]  # for a data source of an ODBC driver's (ADR-0189), which most owners do not have
   rpm:
     depends: [ca-certificates, shadow-utils, systemd]
+    suggests: [unixODBC]
 
 deb:
   signature:

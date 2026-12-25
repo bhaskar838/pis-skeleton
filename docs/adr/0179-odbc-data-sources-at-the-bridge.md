@@ -1,6 +1,6 @@
 # ADR-0179: Access files and ODBC data sources at the Bridge
 - Status: Accepted (P5-T5c1). Builds on ADR-0177 (the agent reads databases), ADR-0161 (the agent) and ADR-0169 (what
-  may start a program). DCS's side of it, and Linux, are the rest of P5-T5c
+  may start a program). DCS's side of it is ADR-0180; Linux, and what real drivers corrected in §5, ADR-0189
 - Date: 2026-12-25
 - Spec references: §5.8 (databases), §5.9 (Bridge adapters: `odbc`); Phase 5 plan D6, D10
 

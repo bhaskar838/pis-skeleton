@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	// Speaks is the version of the conversation between an agent and its helper. The two come together, but a helper the
-	// installer brought may meet a newer agent.
+	// Speaks is the version of the conversation between an agent and its helper. The two come together: another version is a
+	// fault in how a release was built.
 	Speaks = 1
 	// Rows go to the agent some at a time.
 	someRows  = 500

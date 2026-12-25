@@ -12,8 +12,10 @@ import (
 
 // TestMain is also the program these tests start: this test's own.
 func TestMain(m *testing.M) {
-	if strings.HasPrefix(filepath.Base(os.Args[0]), "dcs-bridge-odbc32-") {
-		echo("32")
+	for _, bits := range []string{"32", "64"} {
+		if strings.HasPrefix(filepath.Base(os.Args[0]), "dcs-bridge-odbc"+bits+"-") {
+			echo(bits)
+		}
 	}
 	if len(os.Args) > 1 {
 		switch os.Args[1] {

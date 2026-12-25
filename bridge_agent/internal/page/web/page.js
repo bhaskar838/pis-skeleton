@@ -84,7 +84,7 @@ const ENGINES = {
 // And for an Access file or an ODBC data source.
 const DATA_SOURCES = {
   RESOURCE_STATE_UNREACHABLE:
-    "cannot be opened. Was the file moved, does another program keep it to itself, or is the database switched off?",
+    "cannot be opened. Was the file moved, does another program keep it to itself, or is the database switched off? Some drivers say the same of a wrong user or password.",
   RESOURCE_STATE_UNAUTHORIZED: "refuses the user or the password. Remove it here and add it again with the right ones.",
   RESOURCE_STATE_DRIVER_MISSING:
     "needs a driver this computer does not have. For an Access file install Microsoft's “Access Database Engine 2016 Redistributable”; for a data source, the driver its software came with.",

@@ -11,6 +11,10 @@
 #                             named as scripts/bridge_release.py takes them. Its environment sets what a release is built
 #                             with: DCS_BRIDGE_VERSION, DCS_BRIDGE_UPDATE_KEYS (as control-api's), DCS_BRIDGE_RELAY,
 #                             DCS_BRIDGE_DOWNLOADS; DCS_BRIDGE_SIGN, a command that signs the Windows program it is given
+#   scripts/go.sh odbc DIR    build into DIR the program ODBC drivers run in on Linux, for this computer's processor (a
+#                             Linux of that processor alone can). `agent` puts it into the agent: this computer's it
+#                             builds itself, others it takes from the folder DCS_BRIDGE_ODBC. A release without one of
+#                             them is refused, but for DCS_BRIDGE_WITHOUT_ODBC=1 (a test's)
 #   scripts/go.sh packages PROGRAMS DIR   the deb and rpm of the programs `agent` put there, into DIR, for the same
 #                             DCS_BRIDGE_VERSION; signed when SIGNING_KEY names an OpenPGP key's file (NFPM_PASSPHRASE)
 #   scripts/go.sh baseline    keep the contract as released: later changes are checked against it (at a phase's gate)
@@ -70,6 +74,20 @@ each() { local dir; for dir in $(modules); do (cd "$dir" && "$@"); done; }
 # Most agents run on Windows, and what is written for one system is not seen when the other is checked.
 on_windows() { (cd bridge_agent && GOOS=windows "$@"); }
 
+# An ODBC driver is somebody's C, so on Linux it needs a program with cgo, which the agent, without, carries (ADR-0189).
+# It runs with any glibc from this one on: Ubuntu 22.04's, Debian 12's and Red Hat 9's have it.
+GLIBC=2.34
+odbc() {
+  local out needs
+  if [ "$(go env GOHOSTOS)" != linux ]; then echo "a Linux computer builds this" >&2; exit 1; fi
+  mkdir -p "$1"; out=$(cd "$1" && pwd)/dcs-bridge-odbc_linux_$(go env GOHOSTARCH)
+  (cd bridge_agent && CGO_ENABLED=1 go build -trimpath -ldflags "-s -w" -o "$out" ./cmd/dcs-bridge-odbc)
+  needs=$(objdump -T "$out" | grep -o 'GLIBC_[0-9.]*' | cut -d_ -f2 | sort -V | tail -1)
+  if [ "$(printf '%s\n' "$GLIBC" "$needs" | sort -V | tail -1)" != "$GLIBC" ]; then
+    echo "$out needs glibc $needs: older computers than this one could not run it" >&2; exit 1
+  fi
+}
+
 # A 32-bit ODBC driver needs a 32-bit program, which the agent for Windows carries inside itself (ADR-0179).
 agent() {
   local out helper=cmd/dcs-bridge/dcs-bridge-odbc32.exe flags="-s -w" of=dcs-pis.app/bridge/agent/internal
@@ -83,6 +101,20 @@ agent() {
   set_to "$of/config.Downloads" "${DCS_BRIDGE_DOWNLOADS:-}"
   signed() { if [ -n "${DCS_BRIDGE_SIGN:-}" ]; then bash -c "$DCS_BRIDGE_SIGN"' "$1"' sign "$1"; fi; }
   mkdir -p "$1"; out=$(cd "$1" && pwd)
+  local arch drivers=${DCS_BRIDGE_ODBC:-}
+  if [ -n "$drivers" ]; then drivers=$(cd "$drivers" && pwd); fi
+  for arch in amd64 arm64; do
+    rm -f "bridge_agent/cmd/dcs-bridge/dcs-bridge-odbc_linux_$arch"
+    if [ -f "$drivers/dcs-bridge-odbc_linux_$arch" ]; then
+      cp "$drivers/dcs-bridge-odbc_linux_$arch" bridge_agent/cmd/dcs-bridge/
+    elif [ "$(go env GOHOSTOS)/$(go env GOHOSTARCH)" = "linux/$arch" ]; then
+      odbc bridge_agent/cmd/dcs-bridge
+    elif [ -n "$version" ] && [ "${DCS_BRIDGE_WITHOUT_ODBC:-}" != 1 ]; then
+      echo "DCS_BRIDGE_ODBC: no dcs-bridge-odbc_linux_$arch there, which 'scripts/go.sh odbc' builds on such a Linux" >&2; exit 1
+    else
+      echo "the agent for Linux on $arch will read no ODBC data source: it was built elsewhere" >&2
+    fi
+  done
   export CGO_ENABLED=0
   tool github.com/google/go-licenses/v2
   (cd bridge_agent
@@ -101,9 +133,11 @@ agent() {
      -o "$out/dcs-bridge_windows_amd64.exe" ./cmd/dcs-bridge
    rm "$helper"
    signed "$out/dcs-bridge_windows_amd64.exe"
-   local arch
    for arch in amd64 arm64; do
-     GOOS=linux GOARCH=$arch go build -trimpath -ldflags "$flags" -o "$out/dcs-bridge_linux_$arch" ./cmd/dcs-bridge
+     helper=cmd/dcs-bridge/dcs-bridge-odbc_linux_$arch
+     GOOS=linux GOARCH=$arch go build -trimpath -tags "$([ ! -f "$helper" ] || echo odbcunix)" -ldflags "$flags" \
+       -o "$out/dcs-bridge_linux_$arch" ./cmd/dcs-bridge
+     rm -f "$helper"
    done)
   # the one for this machine says its version, or that the keys it was built with are none
   local here; here="$out/dcs-bridge_$(go env GOHOSTOS)_$(go env GOHOSTARCH)$(go env GOEXE)"
@@ -137,8 +171,9 @@ case "${1:-}" in
     tools
     each "$BIN/go-licenses" check --ignore dcs-pis.app --allowed_licenses="$LICENCES" ./...
     on_windows "$BIN/go-licenses" check --ignore dcs-pis.app --allowed_licenses="$LICENCES" ./... ;;
+  odbc) odbc "${2:?where to put it}" ;;
   agent) agent "${2:?where to put them}" ;;
   packages) packages "${2:?where the programs are}" "${3:?where to put them}" ;;
   baseline) tools; "$BIN/buf" build --path contracts/bridge --exclude-source-info -o "$BASELINE" ;;
-  *) sed -n '2,16p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,20p' "$0" >&2; exit 2 ;;
 esac

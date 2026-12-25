@@ -41,7 +41,7 @@ func access(t *testing.T) *DataSources {
 			t.Fatal(err)
 		}
 	}
-	helpers, err := update.NewHelpers(t.TempDir(), carried)
+	helpers, err := update.NewHelpers(t.TempDir(), carried, 32)
 	if err != nil {
 		t.Fatal(err)
 	}

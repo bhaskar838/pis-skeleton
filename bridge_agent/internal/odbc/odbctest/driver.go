@@ -186,7 +186,8 @@ func (o open) Describe(t *odbc.Table) error {
 		return err
 	}
 	last := ""
-	err = o.each("SELECT l.name, l.\"unique\" AND NOT l.partial, i.name FROM pragma_index_list('"+t.Name+"') l, "+
+	// of an index of some rows only it does not say so, as PostgreSQL's drivers do not
+	err = o.each("SELECT l.name, l.\"unique\", i.name FROM pragma_index_list('"+t.Name+"') l, "+
 		"pragma_index_info(l.name) i ORDER BY l.name, i.seqno", func(cell []string) {
 		if cell[0] != last {
 			last = cell[0]

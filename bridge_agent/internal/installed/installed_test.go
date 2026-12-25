@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -159,6 +160,24 @@ func ask(t *testing.T, given config.Config, method, path string, body any) map[s
 	return now
 }
 
+// opens waits until the agent has opened a resource, which its page says.
+func opens(t *testing.T, given config.Config, id string) {
+	t.Helper()
+	state := ""
+	for end := time.Now().Add(within); time.Now().Before(end); time.Sleep(time.Second) {
+		resources, _ := ask(t, given, http.MethodGet, "/api/status", nil)["resources"].([]any)
+		for _, one := range resources {
+			if is, _ := one.(map[string]any); is["id"] == id {
+				state, _ = is["state"].(string)
+			}
+		}
+		if state == "RESOURCE_STATE_READY" {
+			return
+		}
+	}
+	t.Errorf("a driver does not open it: %s", state)
+}
+
 func TestAComputerFromInstallingToRemoving(t *testing.T) {
 	path := config.DefaultPath()
 	home := filepath.Dir(path)
@@ -227,14 +246,28 @@ func TestAComputerFromInstallingToRemoving(t *testing.T) {
 		t.Errorf("%v", end)
 	}
 
+	// a driver of somebody else's, in the program the agent carries for them
+	now = ask(t, given, http.MethodPost, "/api/resources", map[string]any{
+		"adapter": "ADAPTER_ODBC", "label": "Old shop", "values": driven(t),
+	})
+	if resources, _ = now["resources"].([]any); len(resources) != 2 {
+		t.Fatalf("%v", now)
+	}
+	shop, _ := resources[1].(map[string]any)["id"].(string)
+	opens(t, given, shop)
+
 	// the next release over it: the same agent, with all it knew
 	install(t, next)
 	hello = wait(t, "the next release has called", o.said)
-	if hello.GetAgentVersion() != next || len(hello.GetInventory().GetResources()) != 1 ||
-		hello.GetInventory().GetResources()[0].GetResourceId() != id {
+	var known []string
+	for _, one := range hello.GetInventory().GetResources() {
+		known = append(known, one.GetResourceId())
+	}
+	if hello.GetAgentVersion() != next || !slices.Equal(known, []string{id, shop}) {
 		t.Errorf("%v", hello)
 	}
 	look(t, given)
+	opens(t, given, shop)
 
 	remove(t)
 	gone(t, given)

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The Bridge Agent's installers as an owner meets them (ADR-0183): two releases built for this system and signed with keys
-# made for the test, then a computer from installing to removing (bridge_agent/internal/installed). For a computer that
+# made for the test, then a computer from installing to removing (bridge_agent/internal/installed), which on Linux has
+# unixODBC and SQLite's driver for it (unixodbc, libsqliteodbc). For a computer that
 # may be thrown away: CI's, or the build server's Linux, where the test leaves only the account dcs-bridge.
 #   scripts/ci/bridge_installers.sh [folder to leave the installers in]
 set -euo pipefail
@@ -12,6 +13,7 @@ agent=bridge_agent/packaging
 openssl ecparam -name prime256v1 -genkey -noout -out "$work/update.pem" 2> /dev/null
 DCS_BRIDGE_UPDATE_KEYS=test=$(openssl ec -in "$work/update.pem" -pubout -outform DER 2> /dev/null | base64 | tr -d '\n')
 export DCS_BRIDGE_UPDATE_KEYS
+export DCS_BRIDGE_WITHOUT_ODBC=1  # what reads data sources on Linux is built for this computer's processor alone
 
 case "$(uname -s)" in
   MINGW* | MSYS*)

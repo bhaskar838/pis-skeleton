@@ -51,6 +51,7 @@ type table struct {
 	// The columns the database itself holds every row to: the primary key, or none of whose columns can be empty.
 	keys    [][]string
 	primary []string
+	partly  bool // a unique index may be of some of the rows only, and nothing says so
 	foreign []reference
 }
 
@@ -100,8 +101,11 @@ func (t *table) key() []string {
 
 // holds says whether the database itself holds the table's rows to key.
 func (t *table) holds(key []string) bool {
-	named := slices.Sorted(slices.Values(key))
-	return slices.ContainsFunc(append([][]string{t.primary}, t.keys...), func(own []string) bool {
+	all, named := [][]string{t.primary}, slices.Sorted(slices.Values(key))
+	if !t.partly {
+		all = append(all, t.keys...)
+	}
+	return slices.ContainsFunc(all, func(own []string) bool {
 		return len(own) > 0 && slices.Equal(slices.Sorted(slices.Values(own)), named)
 	})
 }

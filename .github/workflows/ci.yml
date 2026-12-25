@@ -234,8 +234,11 @@ jobs:
       - run: uv run python -m mapping_worker.embeddings
       - uses: actions/setup-go@v7
         with: {go-version-file: go.work, cache-dependency-path: "**/go.sum"}
+      - name: PostgreSQL's ODBC drivers, which DCS Bridge's tests read a database through (ADR-0189)
+        run: sudo apt-get install -y -q --no-install-recommends unixodbc odbc-postgresql
       - name: The relay on the Control DB, the agent, and what they read beside DCS's own connectors (ADR-0159, ADR-0177)
         run: uv run pytest tests/bridge -q -m integration -W ignore::DeprecationWarning
+        env: {DCS_TEST_ODBC: "1"}
       - name: Disk left (says whether a failure above was a full disk)
         if: always()
         run: df -h / && docker system df
@@ -251,7 +254,10 @@ jobs:
       - run: bash scripts/ci/install_golangci_lint.sh
       - run: bash scripts/go.sh check
       - run: bash scripts/go.sh lint
+      - name: unixODBC with SQLite's driver, for the agent's tests of data sources (ADR-0189)
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends unixodbc libsqliteodbc
       - run: bash scripts/go.sh test
+        env: {DCS_TEST_ODBC: "1"}
       - run: bash scripts/go.sh vuln
       - run: bash scripts/go.sh licences
       - run: bash scripts/go.sh agent "$RUNNER_TEMP/agent"  # as the installers get it, the 32-bit helper inside
@@ -289,6 +295,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v7
         with: {go-version-file: go.work, cache-dependency-path: "**/go.sum"}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends unixodbc libsqliteodbc
       - run: bash scripts/ci/bridge_installers.sh "$RUNNER_TEMP/installers" 2>&1 | tee "$RUNNER_TEMP/installers.log"
         shell: bash
         env: {GOTOOLCHAIN: local, DOTNET_CLI_TELEMETRY_OPTOUT: "1", DOTNET_NOLOGO: "1"}

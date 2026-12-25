@@ -327,7 +327,7 @@ export const ODBC_REASONS: Record<string, ReasonText> = {
   ...OFFICE_DATABASE_REASONS,
   unreachable: {
     title: "It could not be opened",
-    help: "The Access file was moved or renamed, or another program keeps it to itself. Or the data source's server does not answer. Check it on the DCS Bridge page on that computer.",
+    help: "The Access file was moved or renamed, or another program keeps it to itself. Or the data source's server does not answer, or refused the user or password: not every driver says which. Check it on the DCS Bridge page on that computer.",
   },
   unauthorized: {
     title: "The sign-in was refused",

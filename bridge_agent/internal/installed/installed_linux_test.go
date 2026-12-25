@@ -4,15 +4,21 @@ package installed
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
+
+	_ "modernc.org/sqlite" // makes the file a driver reads
 
 	"dcs-pis.app/bridge/agent/internal/config"
 )
@@ -79,6 +85,46 @@ func listens(t *testing.T, given config.Config) {
 	if pages != 1 {
 		t.Errorf("%d pages", pages)
 	}
+}
+
+// driven is a data source set up for this whole computer: a file of SQLite's, whose driver has to be here.
+func driven(t *testing.T) map[string]string {
+	t.Helper()
+	found, _ := filepath.Glob("/usr/lib/*/odbc/libsqlite3odbc.so")
+	if len(found) == 0 {
+		t.Fatal("this test needs SQLite's ODBC driver: libsqliteodbc")
+	}
+	dir, err := os.MkdirTemp("/srv", "dcs-test-") // not /tmp: the agent has one of its own
+	if err != nil {
+		t.Fatal(err)
+	}
+	const list = "/etc/odbc.ini"
+	before, none := os.ReadFile(list)
+	t.Cleanup(func() {
+		err := os.Remove(list)
+		if none == nil {
+			err = os.WriteFile(list, before, 0o644) //nolint:gosec // as it was: everybody's
+		}
+		if err := errors.Join(err, os.RemoveAll(dir)); err != nil {
+			t.Error(err)
+		}
+	})
+	file := filepath.Join(dir, "shop.db")
+	db, err := sql.Open("sqlite", file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(t.Context(), "CREATE TABLE parties (id INTEGER PRIMARY KEY, name TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(db.Close(), os.Chmod(dir, 0o755)); err != nil { //nolint:gosec // the agent's account reads it
+		t.Fatal(err)
+	}
+	text := fmt.Appendf(slices.Clip(before), "\n[DCS test shop]\nDriver = %s\nDatabase = %s\n", found[0], file)
+	if err := os.WriteFile(list, text, 0o644); err != nil { //nolint:gosec // as above
+		t.Fatal(err)
+	}
+	return map[string]string{"source": "64:DCS test shop"}
 }
 
 func gone(t *testing.T, _ config.Config) {

@@ -17,7 +17,7 @@ make dev | make reset | make seed | make test | make test-go | make test-e2e | m
 Python: ruff + mypy strict, async SQLAlchemy, Pydantic v2. TS: strict, server components by default, shadcn/ui.
 Go: golangci-lint (`.golangci.yml`), standard library first; no module may start a program (`os/exec` is denied),
 but for `bridge_agent/internal/update/start.go`, which starts only an agent DCS signed (ADR-0169) or the program it
-carries for 32-bit ODBC drivers (ADR-0179).
+carries for ODBC drivers (ADR-0179, ADR-0189).
 Commit format: conventional commits.
 
 ## Repo map (Phase 0 + 0.5)
@@ -720,13 +720,17 @@ Commit format: conventional commits.
   the agent do jobs there). What an engine's owner has to do first is in the page's `ENGINES`. `internal/lan`: addresses
   of the office only, checked when connecting; Tally's reader uses it too.
   `internal/odbc` (ADR-0179): what an ODBC driver knows of a data source, asked in a process of its own (a `Source` behind
-  `Converse`, a `Client` in the agent; `manager.go`, `questions.go`: Windows' driver manager without cgo); `database/odbc.go`
-  is the adapter: an Access file or a System DSN, the statements of any database, `guessKey` where a driver knows no keys.
-  `update.Helpers` starts the process: the agent's own program (`dcs-bridge odbc`), or for 32-bit drivers
-  `cmd/dcs-bridge-odbc`, which `scripts/go.sh agent` builds and embeds (tag `odbc32`). `odbctest` is a driver over SQLite
-  for every system's tests; on Windows they read `testdata/*.mdb` with its real ones (`DCS_ODBC_HELPER32`: the 32-bit
-  program, as CI's `agent-windows` makes it). `cmd/dcs-bridge/sources.go` offers the adapter on Windows; the tag
-  `odbcstandin` builds an agent for `tests/bridge` whose Access files are SQLite's (ADR-0180), never one to install.
+  `Converse`, a `Client` in the agent; `manager.go`, `questions.go`: Windows' driver manager without cgo, Linux' unixODBC
+  with it, `manager_linux.go`, ADR-0189); `database/odbc.go` is the adapter: an Access file or a System DSN, the
+  statements of any database, `guessKey` where a driver knows no keys. `update.Helpers` starts the process: the agent's
+  own program (`dcs-bridge odbc`), or, for 32-bit drivers and for all of Linux', `cmd/dcs-bridge-odbc`, which
+  `scripts/go.sh agent` builds and embeds (tags `odbc32`, `odbcunix`: the agent itself stays without cgo; `go.sh odbc`
+  builds Linux' for its own processor alone). `odbctest` is a driver over SQLite for every system's tests; on Windows they
+  read `testdata/*.mdb` with its real ones (`DCS_ODBC_HELPER32`: the 32-bit program, as CI's `agent-windows` makes it).
+  Only an index of Access' counts as a key without asking the data (`partly`). `tests/bridge/test_odbc_databases.py` reads
+  a PostgreSQL through both of its drivers (`DCS_TEST_ODBC`: they must be there). `cmd/dcs-bridge/sources.go` offers the
+  adapter where a helper can run; the tag `odbcstandin` builds an agent for `tests/bridge` whose Access files are SQLite's
+  (ADR-0180), never one to install.
   `internal/folder` (ADR-0168): a folder's new and changed files, for both kinds of folder: each once it holds still, the
   oldest first; `ledger.go` remembers what was sent and by which job, and counts only a job DCS says it kept; no file name in
   a log; `share_windows.go` signs in to a share.

@@ -50,10 +50,11 @@ func TestTheHelpersOfAnAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	helpers, err := NewHelpers(dir, program)
+	helpers, err := NewHelpers(dir, program, 32)
 	if err != nil {
 		t.Fatal(err)
 	}
+	helpers.native = true // whatever this build of the tests is
 	start := func(bits int) odbc.Process {
 		t.Helper()
 		it, err := helpers.Start(bits)
@@ -84,10 +85,23 @@ func TestTheHelpersOfAnAgent(t *testing.T) {
 		t.Errorf("%v, %v", files, err)
 	}
 
-	if helpers, err = NewHelpers(dir, nil); err != nil {
+	// an agent into which no driver can be loaded carries what it needs, or has nothing
+	if helpers, err = NewHelpers(dir, program, strconv.IntSize); err != nil {
 		t.Fatal(err)
 	}
-	for _, bits := range []int{32, 16} {
+	helpers.native = false
+	says(t, start(strconv.IntSize), "64")
+	if !helpers.Any() {
+		t.Error("it has one")
+	}
+	if helpers, err = NewHelpers(dir, nil, 32); err != nil {
+		t.Fatal(err)
+	}
+	helpers.native = false
+	if helpers.Any() {
+		t.Error("it has none")
+	}
+	for _, bits := range []int{strconv.IntSize, 32, 16} {
 		if _, err := helpers.Start(bits); !errors.Is(err, odbc.ErrNoHelper) {
 			t.Errorf("%d bits: %v", bits, err)
 		}

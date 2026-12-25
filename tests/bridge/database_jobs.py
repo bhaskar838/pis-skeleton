@@ -82,9 +82,33 @@ class Offer:
     schema: str = ""
     old: bool = False  # Oracle's: read it as a server of before release 12 is
 
+    def typed(self) -> dict[str, str]:
+        return {
+            "engine": str(self.engine),
+            "computer": self.host,
+            "port": "" if self.port is None else str(self.port),
+            "database": self.database,
+            "schema": self.schema,
+            "user": self.user,
+            "password": self.password,
+        }
+
+
+@dataclass(frozen=True)
+class DataSource:
+    """A data source of this computer's, read through its ODBC driver (ADR-0189)."""
+
+    name: str
+    user: str
+    password: str
+    old: bool = False
+
+    def typed(self) -> dict[str, str]:
+        return {"source": f"64:{self.name}", "user": self.user, "password": self.password}
+
 
 def ask(
-    offer: Offer,
+    offer: Offer | DataSource,
     folder: Path,
     jobs: Mapping[str, pb.DiscoverTables | pb.ReadTable],
     state: str = "READY",
@@ -100,16 +124,12 @@ def ask(
         else:
             job.read_table.CopyFrom(spec)
         (folder / f"{name}.job.json").write_text(json_format.MessageToJson(job), encoding="utf-8")
-    typed = {
-        "engine": str(offer.engine),
-        "computer": offer.host,
-        "port": "" if offer.port is None else str(offer.port),
-        "database": offer.database,
-        "schema": offer.schema,
-        "user": offer.user,
-        "password": offer.password,
+    given = {
+        "Offer": offer.typed(),
+        "Folder": str(folder),
+        "State": f"RESOURCE_STATE_{state}",
+        "Old": offer.old,
     }
-    given = {"Offer": typed, "Folder": str(folder), "State": f"RESOURCE_STATE_{state}", "Old": offer.old}
     ran = subprocess.run(  # noqa: S603 - built above
         [str(reader()), "-test.run", "TestJobsOnARealServer", "-test.v"],
         cwd=AGENT / "internal" / "database",

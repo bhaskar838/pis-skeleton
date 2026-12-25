@@ -144,7 +144,7 @@ func run(ctx context.Context, path string, console io.Writer, tell func(string))
 	if err != nil {
 		return err
 	}
-	helpers, err := update.NewHelpers(given.DataDir, helper32)
+	helpers, err := update.NewHelpers(given.DataDir, helper, helperBits)
 	if err != nil {
 		return err
 	}

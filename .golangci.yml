@@ -51,7 +51,7 @@ linters:
       - {path: _test\.go$, linters: [gosec], text: "G101|G103|G304|G402|G703"}
       - {path: '^(bridge_agent/)?internal/update/start\.go$', linters: [forbidigo], text: 'os\.StartProcess'}
       # ODBC is a C library: these two files hand it the places of what it reads and fills (ADR-0179)
-      - {path: '^(bridge_agent/)?internal/odbc/(manager|questions)\.go$', linters: [gosec], text: G103}
+      - {path: '^(bridge_agent/)?internal/odbc/(manager|manager_windows|questions)\.go$', linters: [gosec], text: G103}
 formatters:
   enable: [gofmt, goimports]
   settings:

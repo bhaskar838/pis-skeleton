@@ -1,6 +1,8 @@
-//go:build !odbc32
+//go:build !(windows && odbc32) && !(linux && odbcunix && (amd64 || arm64))
 
 package main
 
-// helper32: this build has none, and reads no source whose driver has 32 bits.
-var helper32 []byte
+// helper: this build has none, and reads no source whose driver it cannot load itself.
+var helper []byte
+
+const helperBits = 0

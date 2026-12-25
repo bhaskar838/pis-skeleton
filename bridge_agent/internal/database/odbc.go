@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,11 +25,17 @@ import (
 type DataSources struct {
 	start     func(bits int) (odbc.Process, error)
 	installed func() ([]odbc.Installation, error)
+	files     bool // Access files too: Windows has drivers for them
 }
 
 // NewDataSources is the adapter for ODBC. start starts a helper for drivers of that many bits.
 func NewDataSources(start func(bits int) (odbc.Process, error)) *DataSources {
-	return &DataSources{start: start, installed: odbc.Installed}
+	return &DataSources{start: start, installed: odbc.Installed, files: runtime.GOOS == "windows"}
+}
+
+// NewAccessFiles is the adapter as Windows has it, on any system, with a stand-in for its drivers (tests/bridge).
+func NewAccessFiles(start func(bits int) (odbc.Process, error)) *DataSources {
+	return &DataSources{start: start, installed: odbc.Installed, files: true}
 }
 
 // Kind is Adapter's.
@@ -50,20 +57,45 @@ type source struct {
 
 const accessFile = "file"
 
+// A driver changes some values: PostgreSQL's gives a date that never ends as today's.
+const ownReader = "PostgreSQL, MySQL, MariaDB, SQL Server and Oracle are read more exactly without a driver: choose “A database” " +
+	"for them."
+
 // Form is Adapter's.
 func (d *DataSources) Form() work.Form {
-	choices := []work.Choice{{Value: accessFile, Title: "An Access file (.mdb or .accdb)"}}
+	var choices []work.Choice
+	if d.files {
+		choices = append(choices, work.Choice{Value: accessFile, Title: "An Access file (.mdb or .accdb)"})
+	}
 	found, _ := d.installed() //nolint:errcheck // those that can be seen are offered
 	for _, one := range found {
-		choices = append(choices, work.Choice{
-			Value: strconv.Itoa(one.Bits) + ":" + one.Name, Title: fmt.Sprintf("%s (%s, %d-bit)", one.Name, one.Driver, one.Bits),
-		})
+		title := fmt.Sprintf("%s (%s, %d-bit)", one.Name, one.Driver, one.Bits)
+		if !d.files { // where all have as many
+			title = fmt.Sprintf("%s (%s)", one.Name, one.Driver)
+		}
+		choices = append(choices, work.Choice{Value: strconv.Itoa(one.Bits) + ":" + one.Name, Title: title})
+	}
+	if !d.files {
+		if len(choices) == 0 {
+			choices = []work.Choice{{Title: "This computer has no data source yet"}}
+		}
+		return work.Form{
+			Title: "An ODBC data source",
+			Help: "For software that keeps its data in a database this computer has an ODBC driver for. DCS Bridge only reads: it " +
+				"never changes anything. A data source is in this list once it is set up for the whole computer in unixODBC's " +
+				"file /etc/odbc.ini. " + ownReader,
+			Fields: []work.Field{
+				{Name: "source", Title: "What to read", Default: choices[0].Value, Choices: choices},
+				{Name: "user", Title: "User, if it asks for one"},
+				{Name: "password", Title: "Password, if it has one", Secret: true},
+			},
+		}
 	}
 	return work.Form{
 		Title: "An Access file or an ODBC data source",
 		Help: "For software that keeps its data in a Microsoft Access file, or in a database this computer has an ODBC driver for. " +
 			"DCS Bridge only reads: it never changes anything. A data source is in this list once it is set up in Windows' “ODBC " +
-			"Data Sources”, under “System DSN”.",
+			"Data Sources”, under “System DSN”. " + ownReader,
 		Fields: []work.Field{
 			{Name: "source", Title: "What to read", Default: accessFile, Choices: choices},
 			{Name: "file", Title: `Only for an Access file: where it is, such as D:\Billing\data.mdb`},
@@ -76,7 +108,7 @@ func (d *DataSources) Form() work.Form {
 // Offer is Adapter's.
 func (d *DataSources) Offer(values map[string]string) (settings.Resource, error) {
 	at := source{User: strings.TrimSpace(values["user"]), Password: values["password"]}
-	if chosen := values["source"]; chosen == accessFile {
+	if chosen := values["source"]; chosen == accessFile && d.files {
 		at.File = strings.Trim(strings.TrimSpace(values["file"]), `"`) // as Windows' "Copy as path" gives it
 		if err := isFile(at.File); err != nil {
 			return settings.Resource{}, err
@@ -86,7 +118,11 @@ func (d *DataSources) Offer(values map[string]string) (settings.Resource, error)
 		i := slices.IndexFunc(found, func(one odbc.Installation) bool {
 			return strconv.Itoa(one.Bits)+":"+one.Name == chosen
 		})
-		if i < 0 {
+		switch {
+		case i < 0 && !d.files && len(found) == 0:
+			return settings.Resource{}, errors.Join(settings.Wrong(
+				"This computer has no data source. Set one up in /etc/odbc.ini first, with the driver its software came with."), err)
+		case i < 0:
 			return settings.Resource{}, errors.Join(settings.Wrong("Choose what to read."), err)
 		}
 		at.Name, at.Bits = found[i].Name, found[i].Bits
@@ -133,13 +169,15 @@ func sourceOf(resource settings.Resource) (at source, err error) {
 }
 
 // Place is Adapter's.
-func (*DataSources) Place(resource settings.Resource) string {
+func (d *DataSources) Place(resource settings.Resource) string {
 	at, err := sourceOf(resource)
 	switch {
 	case err != nil:
 		return ""
 	case at.File != "":
 		return at.File
+	case !d.files:
+		return fmt.Sprintf("Data source “%s”", at.Name)
 	default:
 		return fmt.Sprintf("Data source “%s” (%d-bit)", at.Name, at.Bits)
 	}
@@ -168,7 +206,8 @@ func (d *DataSources) to(resource settings.Resource) opener {
 			client, err := odbc.Dial(ctx, func() (odbc.Process, error) { return d.start(way.bits) },
 				&odbc.Open{Connection: way.connection, Within: min(within.statement, dialling)})
 			if err == nil {
-				return &odbcSession{client: client, within: within, dialect: odbcWords(client.About())}, nil
+				is := client.About()
+				return &odbcSession{client: client, within: within, dialect: odbcWords(is), partly: is.System != accessSystem}, nil
 			}
 			err = odbcSaid(ctx, err)
 			var why *work.Failure
@@ -242,7 +281,7 @@ func odbcSaid(ctx context.Context, err error) error {
 		return work.Fail(odbcReason(trouble), trouble)
 	case errors.Is(err, odbc.ErrHelper): // it is the driver that ends one
 		return work.Fail(bridgev1.JobReason_JOB_REASON_SOURCE_ERROR, err)
-	case errors.Is(err, odbc.ErrNoHelper):
+	case errors.Is(err, odbc.ErrNoHelper), errors.Is(err, odbc.ErrUnfit):
 		return work.Fail(bridgev1.JobReason_JOB_REASON_DRIVER_MISSING, err)
 	default:
 		return err
@@ -256,11 +295,12 @@ const (
 
 func odbcReason(is *odbc.Trouble) bridgev1.JobReason {
 	switch {
-	case slices.Contains([]string{"IM002", "IM003", "IM014"}, is.State): // no such source or driver; one of other bits
+	case slices.Contains([]string{"IM002", "IM003", "IM014"}, is.State), // no such source or driver; one of other bits
+		is.State == "01000" && is.During == odbc.Connecting: // unixODBC's, for a library that is not there
 		return bridgev1.JobReason_JOB_REASON_DRIVER_MISSING
 	case strings.HasPrefix(is.State, "28"), is.State == "42501", is.Native == accessPassword, is.Native == accessNoRight:
 		return bridgev1.JobReason_JOB_REASON_UNAUTHORIZED
-	case strings.HasPrefix(is.State, "HYT"):
+	case strings.HasPrefix(is.State, "HYT"), is.State == "57014": // the latter is PostgreSQL's own, and Db2's
 		return bridgev1.JobReason_JOB_REASON_TIMED_OUT
 	case is.During == odbc.Connecting, strings.HasPrefix(is.State, "08"):
 		return bridgev1.JobReason_JOB_REASON_UNREACHABLE
@@ -271,13 +311,16 @@ func odbcReason(is *odbc.Trouble) bridgev1.JobReason {
 	}
 }
 
+// accessSystem is what Access' drivers say they read.
+const accessSystem = "ACCESS"
+
 // odbcWords are a data source's: the names of its tables are quoted as its driver says.
 func odbcWords(is odbc.About) *dialect {
 	d := &dialect{open: is.Quote, shut: is.Quote, place: question, limit: nowhere, plain: true}
 	if is.Quote == "[" {
 		d.shut = "]"
 	}
-	if is.System == "ACCESS" || is.System == "Microsoft SQL Server" {
+	if is.System == accessSystem || is.System == "Microsoft SQL Server" {
 		d.limit = topFirst // its driver would sort the whole table for every page
 	}
 	return d
@@ -287,6 +330,7 @@ type odbcSession struct {
 	client  *odbc.Client
 	within  limits
 	dialect *dialect
+	partly  bool // see table: PostgreSQL's driver keeps to itself which rows an index is of. Access has no such index.
 }
 
 func (s *odbcSession) words() *dialect { return s.dialect }
@@ -305,7 +349,11 @@ func (s *odbcSession) query(ctx context.Context, asked statement, take func([]va
 	var taken error
 	err := s.client.Ask(ctx, ask, func(cells []odbc.Cell) error {
 		row = row[:0]
-		for _, cell := range cells {
+		for i, cell := range cells {
+			// some drivers no longer know what the highest of a column's dates is
+			if cell.Kind == odbc.Text && i < len(asked.gives) && asked.gives[i].driver.Kind() == odbc.Moment {
+				cell.Kind = odbc.Moment
+			}
 			row = append(row, odbcValue(cell))
 		}
 		taken = take(row)
@@ -425,7 +473,9 @@ func (s *odbcSession) readable(t *odbc.Table) bool {
 
 // described is a table as every engine describes one.
 func (s *odbcSession) described(ctx context.Context, from *odbc.Table) (*table, error) {
-	t := &table{place: place{from.Schema, from.Name}, view: from.View, rows: from.Rows, primary: from.Primary}
+	t := &table{
+		place: place{from.Schema, from.Name}, view: from.View, rows: from.Rows, primary: from.Primary, partly: s.partly,
+	}
 	leads := map[string]bool{}
 	for _, index := range from.Indexes {
 		leads[index.Columns[0]] = true
@@ -480,7 +530,11 @@ func (s *odbcSession) guessKey(ctx context.Context, t *table, indexes []odbc.Ind
 		if lacks {
 			continue
 		}
-		t.primary = index.Columns
+		if t.partly {
+			t.keys = [][]string{index.Columns}
+		} else {
+			t.primary = index.Columns
+		}
 		for i := range t.columns {
 			if slices.Contains(index.Columns, t.columns[i].name) {
 				t.columns[i].nullable = false

@@ -41,7 +41,8 @@ func TestARemovedAgentLeavesNothing(t *testing.T) {
 	home := t.TempDir()
 	data, logs := filepath.Join(home, "data"), filepath.Join(home, "logs")
 	put(t, data, "vault.key", "identity.sealed", "settings.sealed", "policy.sealed", "spool.db", "spool.db-wal", "spool.db-shm",
-		"page.key", "pairing-code", "update/state.json", "update/1.2.0/dcs-bridge", "update/helper/x.exe", ".next-123",
+		"page.key", "pairing-code", "update/state.json", "update/1.2.0/dcs-bridge", "helper/dcs-bridge-odbc32-1a2b.exe",
+		".next-123", "helper/.next-456",
 		"unreadable-20261224-101500/vault.key", "unreadable-20261224-101500/settings.sealed")
 	put(t, logs, "bridge.log", "bridge.1.log", "bridge.2.log", "service.log")
 	put(t, home, LinkFile, "agent.json")
@@ -64,11 +65,11 @@ func TestARemovedAgentLeavesNothing(t *testing.T) {
 func TestWhatIsNotTheAgentsStays(t *testing.T) {
 	home := t.TempDir()
 	shared := filepath.Join(home, "shared")
-	put(t, shared, "vault.key", "Books 2025.xlsx", "exports/a.csv", "sealed.txt", "bridge.log")
+	put(t, shared, "vault.key", "Books 2025.xlsx", "exports/a.csv", "sealed.txt", "bridge.log", "helper/notes.txt")
 	if err := Wipe(home, shared, shared); err != nil {
 		t.Fatal(err)
 	}
-	if found := left(t, shared); !slices.Equal(found, []string{"Books 2025.xlsx", "exports/a.csv", "sealed.txt"}) {
+	if found := left(t, shared); !slices.Equal(found, []string{"Books 2025.xlsx", "exports/a.csv", "helper/notes.txt", "sealed.txt"}) {
 		t.Error(found)
 	}
 }

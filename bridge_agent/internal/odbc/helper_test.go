@@ -217,7 +217,7 @@ func TestAHelperThatIsNotOne(t *testing.T) {
 		"another release": {func(_ io.Reader, output io.Writer) error {
 			return gob.NewEncoder(output).Encode(&Reply{Speaks: 2, Done: true})
 		}, "it speaks 2, and this agent 1"},
-		"crashes at once": {func(io.Reader, io.Writer) error { return nil }, ErrHelper.Error()},
+		"never says a word": {func(io.Reader, io.Writer) error { return nil }, ErrUnfit.Error()},
 		"crashes when it signs in": {func(input io.Reader, output io.Writer) error {
 			return Converse(input, output, func(*Open) (Source, error) { return nil, errors.New("crash") })
 		}, ErrHelper.Error()},

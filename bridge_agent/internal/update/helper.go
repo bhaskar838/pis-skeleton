@@ -5,9 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"sync"
 
@@ -20,32 +22,41 @@ const (
 	helperVerb   = "odbc"
 )
 
-// Helpers starts the processes ODBC drivers run in (ADR-0179). A driver needs a program of as many bits as it has. The
-// agent is one; the other, for the 32-bit drivers of old software, it carries inside itself: so it is what DCS signed,
-// and never of another release.
+// Helpers starts the processes ODBC drivers run in. A driver needs a program that can load it, of as many bits as it has.
+// Where the agent itself is one, it is started again (odbc.Native); what else is needed it carries inside itself, so that
+// it is what DCS signed and never of another release: for the 32-bit drivers of old software on Windows (ADR-0179), and
+// for every driver on Linux (ADR-0189).
 type Helpers struct {
 	own     string
 	dir     string
 	carried []byte
+	bits    int // of the drivers it is for
+	native  bool
 
 	mu sync.Mutex
 }
 
-// NewHelpers keeps the program the agent carries (none: empty) in a folder in the agent's own.
-func NewHelpers(dataDir string, carried []byte) (*Helpers, error) {
+// NewHelpers keeps the program the agent carries (none: empty), for drivers of that many bits, in a folder in the agent's
+// own.
+func NewHelpers(dataDir string, carried []byte, bits int) (*Helpers, error) {
 	own, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}
-	return &Helpers{own: own, dir: filepath.Join(dataDir, helperFolder), carried: carried}, nil
+	return &Helpers{
+		own: own, dir: filepath.Join(dataDir, helperFolder), carried: carried, bits: bits, native: odbc.Native,
+	}, nil
 }
+
+// Any says whether this agent can read any data source at all.
+func (h *Helpers) Any() bool { return h.native || len(h.carried) > 0 }
 
 // Start starts a helper for drivers of that many bits.
 func (h *Helpers) Start(bits int) (odbc.Process, error) {
 	switch {
-	case bits == strconv.IntSize:
+	case bits == strconv.IntSize && h.native:
 		return startHelper(h.own, helperVerb)
-	case bits == 32 && len(h.carried) > 0:
+	case bits == h.bits && len(h.carried) > 0:
 		program, err := h.unpacked()
 		if err != nil {
 			return nil, err
@@ -65,7 +76,10 @@ func (h *Helpers) unpacked() (string, error) {
 		return "", err
 	}
 	sum := sha256.Sum256(h.carried)
-	name := "dcs-bridge-odbc32-" + hex.EncodeToString(sum[:6]) + ".exe"
+	name := fmt.Sprintf("dcs-bridge-odbc%d-%s", h.bits, hex.EncodeToString(sum[:6]))
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
 	path := filepath.Join(h.dir, name)
 	there, err := os.ReadFile(path) //nolint:gosec // a name of its own making
 	if err == nil && bytes.Equal(there, h.carried) {

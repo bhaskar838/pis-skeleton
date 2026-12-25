@@ -29,6 +29,9 @@ var ErrHelper = errors.New("the ODBC helper ended")
 // ErrNoHelper is an agent that has no helper for drivers of that many bits.
 var ErrNoHelper = errors.New("this build of the agent has no helper for such drivers")
 
+// ErrUnfit is a helper that ended before it said a word: this computer's system is older than those it runs on.
+var ErrUnfit = errors.New("the ODBC helper does not run on this computer")
+
 // Client is the agent's end: one open data source in a helper of its own.
 type Client struct {
 	helper Process
@@ -53,6 +56,9 @@ func Dial(ctx context.Context, start func() (Process, error), asked *Open) (_ *C
 	}()
 	speaks := 0
 	err = c.answers(ctx, asked.Within, func(reply *Reply) error { speaks = reply.Speaks; return nil })
+	if errors.Is(err, ErrHelper) {
+		err = ErrUnfit
+	}
 	if err == nil && speaks != Speaks {
 		err = fmt.Errorf("the ODBC helper is of another release: it speaks %d, and this agent %d", speaks, Speaks)
 	}

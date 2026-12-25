@@ -1,4 +1,4 @@
-//go:build windows
+//go:build windows || (linux && cgo)
 
 package odbc
 
@@ -79,7 +79,7 @@ func (c *connection) Find(only *Place) (found []Table, err error) {
 		t := Table{Place: Place{Schema: cell(2), Name: cell(3)}}
 		switch kind := strings.ToUpper(cell(4)); kind {
 		case "TABLE", "BASE TABLE", "SYNONYM", "ALIAS", "LINK", "PASS-THROUGH":
-		case "VIEW", "MATERIALIZED VIEW":
+		case "VIEW", "MATERIALIZED VIEW", "MATVIEW":
 			t.View = true
 		default:
 			return nil
@@ -296,13 +296,23 @@ type (
 	}
 )
 
+// words are the day, and what is said after it, and after its time, of one before the year 1.
+func (d odbcDate) words() (day, era string) {
+	year := int(d.year)
+	if year < 0 {
+		year, era = -year, " BC"
+	}
+	return fmt.Sprintf("%04d-%02d-%02d", year, d.month, d.day), era
+}
+
 func readDate(c *connection, column int, _ uint64) (Cell, error) {
 	var at odbcDate
 	there, err := c.fixed(column, typeDate, unsafe.Pointer(&at), unsafe.Sizeof(at))
 	if err != nil || !there {
 		return Cell{}, err
 	}
-	return Cell{Kind: Day, Text: fmt.Sprintf("%04d-%02d-%02d", at.year, at.month, at.day)}, nil
+	day, era := at.words()
+	return Cell{Kind: Day, Text: day + era}, nil
 }
 
 func readTime(c *connection, column int, _ uint64) (Cell, error) {
@@ -320,11 +330,12 @@ func readTimestamp(c *connection, column int, _ uint64) (Cell, error) {
 	if err != nil || !there {
 		return Cell{}, err
 	}
-	text := fmt.Sprintf("%04d-%02d-%02d %02d:%02d:%02d", at.year, at.month, at.day, at.hour, at.minute, at.second)
+	day, era := at.words()
+	text := day + fmt.Sprintf(" %02d:%02d:%02d", at.hour, at.minute, at.second)
 	if at.billionths != 0 {
 		text += fmt.Sprintf(".%06d", at.billionths/1000)
 	}
-	return Cell{Kind: Moment, Text: text}, nil
+	return Cell{Kind: Moment, Text: text + era}, nil
 }
 
 func readBinary(c *connection, column int, most uint64) (Cell, error) {
@@ -340,15 +351,19 @@ type held struct {
 	kind   int // of ODBC's types in C
 	at     unsafe.Pointer
 	length int    // in bytes, or sqlNull
-	wide   uint64 // letters
+	size   uint64 // letters
 }
 
 // hold has a value ready for a driver. A number goes as text, which every driver takes for one. A date and a time do not:
 // some drivers know their words and some, Office's for Access among them, only their numbers; and a floating-point
 // number would lose its last digits.
-func hold(one Bound) (*held, error) {
+func (c *connection) hold(one Bound) (*held, error) {
 	if one.Text == nil {
-		return &held{kind: typeWide, at: unsafe.Pointer(new(uint16)), length: sqlNull}, nil
+		kind := typeWide
+		if c.narrow {
+			kind = typeNarrow
+		}
+		return &held{kind: kind, at: unsafe.Pointer(new(uint16)), length: sqlNull}, nil
 	}
 	text := *one.Text
 	switch kindOf(one.Type) {
@@ -374,9 +389,18 @@ func hold(one Bound) (*held, error) {
 		}
 	default:
 	}
+	if c.narrow {
+		raw, all := toSystem(text)
+		if !all { // it would be compared with another text
+			return nil, &Trouble{State: "22018", During: "bind"}
+		}
+		length := len(raw)
+		raw = append(raw, 0)
+		return &held{kind: typeNarrow, at: unsafe.Pointer(&raw[0]), length: length, size: uint64(length)}, nil
+	}
 	wide, length := wideOf(text)
 	//nolint:gosec // a length
-	return &held{kind: typeWide, at: unsafe.Pointer(&wide[0]), length: 2 * length, wide: uint64(length)}, nil
+	return &held{kind: typeWide, at: unsafe.Pointer(&wide[0]), length: 2 * length, size: uint64(length)}, nil
 }
 
 // momentOf reads a date, a time of day or both, and says which it was.
@@ -394,6 +418,18 @@ func momentOf(text string) (at time.Time, form Kind, err error) {
 
 // Ask is Source's: one SELECT, whose values are bound, and asked.Rows of its rows at the most.
 func (c *connection) Ask(asked *Ask, take func([]Cell) error) error {
+	err := c.run(asked)
+	if !c.narrow && len(asked.Bound) > 0 && refusesWide(err) {
+		c.narrow = true
+		err = c.run(asked)
+	}
+	if err != nil {
+		return err
+	}
+	return c.rows(asked, take)
+}
+
+func (c *connection) run(asked *Ask) error {
 	c.begin()
 	_, _, _ = c.setStmtAttr.Call(c.stmt, stmtQueryTimeout, uintptr(max(1, asked.Within/time.Second)), 0)
 	most := uintptr(min(asked.Rows, math.MaxInt32))
@@ -406,14 +442,14 @@ func (c *connection) Ask(asked *Ask, take func([]Cell) error) error {
 	var pinned runtime.Pinner
 	defer pinned.Unpin()
 	for i, one := range asked.Bound {
-		held, err := hold(one)
+		held, err := c.hold(one)
 		if err != nil {
 			return err
 		}
 		pinned.Pin(held.at)
 		pinned.Pin(&held.length)
 		code := went(c.bindParam.Call(c.stmt, arg(i+1), paramInput, arg(held.kind), arg(one.Type),
-			uintptr(max(one.Size, held.wide, 1)), arg(one.Digits), uintptr(held.at), arg(held.length),
+			uintptr(max(one.Size, held.size, 1)), arg(one.Digits), uintptr(held.at), arg(held.length),
 			uintptr(unsafe.Pointer(&held.length))))
 		if !good(code) {
 			return c.failed("bind")
@@ -422,6 +458,11 @@ func (c *connection) Ask(asked *Ask, take func([]Cell) error) error {
 	if code := went(c.execute.Call(c.stmt)); code != sqlNoData && !good(code) {
 		return c.failed("execute")
 	}
+	return nil
+}
+
+// rows hands take the rows of the statement that ran.
+func (c *connection) rows(asked *Ask, take func([]Cell) error) error {
 	columns, err := c.result()
 	if err != nil {
 		return err

@@ -24,6 +24,7 @@ build/
 # go: the pinned generators and checkers (`scripts/go.sh tools`), and the helper the agent for Windows carries
 .tools/
 bridge_agent/cmd/dcs-bridge/dcs-bridge-odbc32.exe
+bridge_agent/cmd/dcs-bridge/dcs-bridge-odbc_linux_*
 
 # node
 node_modules/

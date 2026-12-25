@@ -16,25 +16,29 @@ For who releases the agent. What is behind each step: ADR-0169 (releases and upd
   licence for DCS, as the founder agreed on 2026-12-25.
 
 ## Each release
-1. On Windows, in Git Bash, from a clean checkout of the release's commit:
+1. On a Linux with an x64 processor and on one with an arm64, from a clean checkout of the release's commit, with gcc:
+   `bash scripts/go.sh odbc odbc/`. It is what reads ODBC data sources on Linux, and only such a computer builds it
+   (ADR-0189). Put both files into one folder of the Windows computer.
+2. On Windows, in Git Bash, from a clean checkout of the same commit:
 
        export DCS_BRIDGE_VERSION=1.2.0 DCS_BRIDGE_UPDATE_KEYS=2027-01=MFkw...
        export DCS_BRIDGE_CERTIFICATE=<thumbprint> DCS_BRIDGE_TIMESTAMP=<address>
        export DCS_BRIDGE_SIGN="pwsh -NoProfile -File $PWD/bridge_agent/packaging/windows/sign.ps1"
+       export DCS_BRIDGE_ODBC=<the folder of step 1>
        bash scripts/go.sh agent dist/
        bash scripts/go.sh packages dist/ installers/
        pwsh bridge_agent/packaging/windows/build.ps1 -Version 1.2.0 -Programs dist -Out installers
 
    Every file is signed now. Whatever changes one of them from here on makes a new release necessary.
-2. The manifest, signed by KMS, and the folder that is served:
+3. The manifest, signed by KMS, and the folder that is served:
 
        uv run python scripts/bridge_release.py make --version 1.2.0 --replaces-from 1.0.0 \
            --programs dist/ --installers installers/ --out release/ --key-id 2027-01 --kms <key ARN>
 
-3. Put all of `release/` but `release.json` where `wheels.bridge_downloads_url` points. Nothing there is ever changed or
+4. Put all of `release/` but `release.json` where `wheels.bridge_downloads_url` points. Nothing there is ever changed or
    deleted: an agent or a browser may ask for an older one.
-4. Give `release.json` to DCS: M-06, or `POST /v1/admin/bridge/releases`. It is offered to nobody yet.
-5. Raise it on M-06: 5%, a day, 25%, a day, 100%. Look at how many computers connect with it. S-07 offers a release's
+5. Give `release.json` to DCS: M-06, or `POST /v1/admin/bridge/releases`. It is offered to nobody yet.
+6. Raise it on M-06: 5%, a day, 25%, a day, 100%. Look at how many computers connect with it. S-07 offers a release's
    installers from 100% on.
 
 ## When it goes wrong

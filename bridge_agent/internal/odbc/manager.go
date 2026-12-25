@@ -1,11 +1,11 @@
-//go:build windows
+//go:build windows || (linux && cgo)
 
 package odbc
 
 import (
 	"errors"
 	"math"
-	"strings"
+	"slices"
 	"time"
 	"unicode/utf16"
 	"unsafe"
@@ -295,6 +295,12 @@ func (c *connection) bytes(column, kind, width int, most uint64) ([]byte, bool, 
 	}
 }
 
+// refusesWide says whether a driver failed because it knows no text but the system's own code page.
+func refusesWide(err error) bool {
+	var why *Trouble
+	return errors.As(err, &why) && slices.Contains([]string{"HY003", "HYC00", "07006", "HY004"}, why.State)
+}
+
 // text is a value as the driver writes it.
 func (c *connection) text(column int, most uint64) (string, bool, error) {
 	if !c.narrow {
@@ -302,8 +308,7 @@ func (c *connection) text(column int, most uint64) (string, bool, error) {
 		if err == nil {
 			return fromWide(raw), there, nil
 		}
-		var why *Trouble
-		if !errors.As(err, &why) || !strings.Contains(" HY003 HYC00 07006 HY004 ", " "+why.State+" ") {
+		if !refusesWide(err) {
 			return "", false, err
 		}
 		c.narrow = true // it was not asked for a piece yet: such a driver refuses the type itself

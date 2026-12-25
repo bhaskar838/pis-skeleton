@@ -12,6 +12,8 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"dcs-pis.app/bridge/agent/internal/update"
+	"dcs-pis.app/bridge/agent/internal/work"
 	protocol "dcs-pis.app/bridge/protocol"
 	bridgev1 "dcs-pis.app/bridge/protocol/bridge/v1"
 )
@@ -32,7 +34,14 @@ func TestJobsOnARealServer(t *testing.T) {
 	if asked.Old {
 		oracleFetches = 99
 	}
-	it := New()
+	var it work.Adapter = New()
+	if asked.Offer["source"] != "" { // through an ODBC driver of this computer's, in a process of its own
+		helpers, err := update.NewHelpers(t.TempDir(), nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		it = NewDataSources(helpers.Start)
+	}
 	resource, err := it.Offer(asked.Offer)
 	if err != nil {
 		t.Fatal(err)

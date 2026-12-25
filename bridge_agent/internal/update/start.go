@@ -14,8 +14,8 @@ import (
 
 // This file is the one place at the Bridge that starts a program (.golangci.yml, ADR-0169, ADR-0179), and what it starts
 // is the Bridge's own: the keeper starts the installed program again, or a release whose signature and hash it has just
-// checked, as "work"; and the agent starts itself, or the 32-bit program it carries, as the process an ODBC driver runs
-// in (helper.go). Nothing DCS sends becomes a program's name or an argument.
+// checked, as "work"; and the agent starts itself, or the small program it carries, as the process an ODBC driver runs in
+// (helper.go). Nothing DCS sends becomes a program's name or an argument.
 
 // stopWithin is what the agent gets to put its work away. systemd and Windows wait 30 seconds for the service.
 const stopWithin = 25 * time.Second

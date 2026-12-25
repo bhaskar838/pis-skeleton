@@ -1,5 +1,7 @@
-// Command dcs-bridge-odbc is the process a 32-bit ODBC driver runs in (ADR-0179). It is built for 32-bit Windows, carried
-// inside the agent, and started by it alone: it speaks with the agent over its input and output, and with nobody else.
+// Command dcs-bridge-odbc is the process an ODBC driver runs in where the agent cannot load it: one of 32 bits on Windows
+// (ADR-0179), any on Linux, where this is the only program of the Bridge with anything of C in it (ADR-0189). It is
+// carried inside the agent and started by it alone: it speaks with the agent over its input and output, and with nobody
+// else.
 package main
 
 import (

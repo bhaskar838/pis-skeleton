@@ -184,6 +184,25 @@ func listens(t *testing.T, given config.Config) {
 	}
 }
 
+// driven is an Access file, which every Windows reads with a 32-bit driver of its own.
+func driven(t *testing.T) map[string]string {
+	t.Helper()
+	shop, err := os.ReadFile(filepath.Join("..", "database", "testdata", "shop.mdb"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, err := os.MkdirTemp(known(t, windows.FOLDERID_ProgramData), "dcs-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	file := filepath.Join(dir, "shop.mdb")
+	if err := os.WriteFile(file, shop, 0o644); err != nil { //nolint:gosec // every account of the computer reads it
+		t.Fatal(err)
+	}
+	return map[string]string{"source": "file", "file": file}
+}
+
 func gone(t *testing.T, _ config.Config) {
 	t.Helper()
 	manager, err := mgr.Connect()

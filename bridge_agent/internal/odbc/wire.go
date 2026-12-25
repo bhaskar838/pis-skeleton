@@ -2,8 +2,9 @@
 //
 // A driver is somebody's old library. It may crash, hang, or be made for 32-bit programs only, so it never runs in the
 // agent: a helper process has it, and speaks with the agent over its input and output (Serve and Client). The helper is
-// this same program, or beside it one built for 32 bits, and does only what the agent asks: open a data source, say what
-// it holds, run a SELECT the agent wrote.
+// this same program where drivers can be loaded into it (Native), or a small one it carries: for drivers of 32 bits on
+// Windows, and on Linux for all, as the agent itself has nothing of C in it (ADR-0189). It does only what the agent asks:
+// open a data source, say what it holds, run a SELECT the agent wrote.
 package odbc
 
 import (

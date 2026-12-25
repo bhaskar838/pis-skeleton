@@ -23,14 +23,15 @@ var (
 		"vault.key", "unreadable-*", // the vault's key, and vaults set aside with theirs
 		"*.sealed", "spool.db*", "page.key", CodeFile, "update", ".next-*",
 	}
-	inLogs = []string{"bridge.log", "bridge.*.log", "service.log"}
-	inHome = []string{LinkFile, ".next-*"}
+	inHelper = []string{"dcs-bridge-odbc*", ".next-*"} // what ODBC drivers run in (ADR-0179)
+	inLogs   = []string{"bridge.log", "bridge.*.log", "service.log"}
+	inHome   = []string{LinkFile, ".next-*"}
 )
 
 // Wipe deletes what the agent keeps in its folders, and each folder that is empty then. It goes by the agent's own names:
 // an administrator may have pointed it at a folder with other things in it. agent.json is the administrator's, and stays.
 func Wipe(home, data, logs string) error {
-	return errors.Join(rid(data, inData), rid(logs, inLogs), rid(home, inHome))
+	return errors.Join(rid(filepath.Join(data, "helper"), inHelper), rid(data, inData), rid(logs, inLogs), rid(home, inHome))
 }
 
 func rid(dir string, of []string) error {
