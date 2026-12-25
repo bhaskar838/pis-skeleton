@@ -58,6 +58,7 @@ def test_the_image_ships_the_workspaces_connectors() -> None:
         "mariadb",
         "meta_ads",
         "mongodb",
+        "mssql",
         "mysql",
         "odbc",
         "odoo",

@@ -11,7 +11,7 @@ column, ``place`` its order), and are asked once."""
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
@@ -193,8 +193,9 @@ class Asked(Dictionary):
 
     ONE: ClassVar[str]  # what ends a query that is about one table: `` AND TABLE_NAME = :name``
 
-    def __init__(self, conn: Connection, name: str | None = None) -> None:
-        self.conn, self.name = conn, name
+    def __init__(self, conn: Connection, name: str | None = None, **given: Any) -> None:
+        """``given``: what else its queries ask with."""
+        self.conn, self.name, self.given = conn, name, given
         self._kept: dict[str, list[Any]] = {}
 
     def rows(self, query: str) -> list[Any]:
@@ -202,19 +203,25 @@ class Asked(Dictionary):
         again here."""
         if query not in self._kept:
             if self.name is None:
-                rows = list(self.conn.execute(text(query)))
+                rows = list(self.conn.execute(text(query), self.given))
             else:
-                asked = self.conn.execute(text(query + self.ONE), {"name": self.name})
+                asked = self.conn.execute(text(query + self.ONE), {"name": self.name, **self.given})
                 rows = [r for r in asked if r.name == self.name]
             if rows and hasattr(rows[0], "place"):
                 rows.sort(key=lambda r: int(r.place))
             self._kept[query] = rows
         return self._kept[query]
 
+    def tells_apart(self, field: Field) -> bool:
+        """Whether rows can be told apart, and put in order, by a column as DCS reads it."""
+        return True
+
     def indexed(self, rows: Iterable[Any]) -> dict[str, dict[str, Indexed]]:
         """Indexes from a row for each of their columns: ``index_name`` and ``unique_``."""
         found: dict[str, dict[str, Indexed]] = defaultdict(dict)
-        read = {(table, f.name) for table, fields in self.fields().items() for f in fields}
+        read = {
+            (table, f.name) for table, fields in self.fields().items() for f in fields if self.tells_apart(f)
+        }
         for r in rows:
             index = found[str(r.name)].setdefault(str(r.index_name), Indexed(bool(int(r.unique_))))
             index.columns.append(str(r.field) if (r.name, r.field) in read else None)
@@ -232,10 +239,54 @@ class Asked(Dictionary):
         return dict(found)
 
 
+class Spaces:
+    """The dictionaries of a source with several namespaces, as one ``discovery.Catalogue``: ``of`` gives a
+    namespace's, once."""
+
+    def __init__(self, of: Callable[[str], Dictionary]) -> None:
+        self._of, self._kept = of, dict[str, Dictionary]()
+
+    def of(self, schema: str | None) -> Dictionary:
+        if schema is None:
+            raise ValueError("a table of this source is in a namespace")
+        if schema not in self._kept:
+            self._kept[schema] = self._of(schema)
+        return self._kept[schema]
+
+    def get_table_names(self, schema: str | None = None) -> list[str]:
+        return self.of(schema).get_table_names()
+
+    def get_view_names(self, schema: str | None = None) -> list[str]:
+        return self.of(schema).get_view_names()
+
+    def get_multi_columns(
+        self, schema: str | None = None, *, kind: ObjectKind = ObjectKind.ANY
+    ) -> dict[Place, list[ReflectedColumn]]:
+        return self.of(schema).get_multi_columns()
+
+    def get_multi_pk_constraint(
+        self, schema: str | None = None, *, kind: ObjectKind = ObjectKind.ANY
+    ) -> dict[Place, ReflectedPrimaryKeyConstraint]:
+        return self.of(schema).get_multi_pk_constraint()
+
+    def get_multi_unique_constraints(
+        self, schema: str | None = None
+    ) -> dict[Place, list[ReflectedUniqueConstraint]]:
+        return self.of(schema).get_multi_unique_constraints()
+
+    def get_multi_indexes(self, schema: str | None = None) -> dict[Place, list[ReflectedIndex]]:
+        return self.of(schema).get_multi_indexes()
+
+    def get_multi_foreign_keys(
+        self, schema: str | None = None
+    ) -> dict[Place, list[ReflectedForeignKeyConstraint]]:
+        return self.of(schema).get_multi_foreign_keys()
+
+
 def _whole(columns: list[str | None]) -> list[str]:
     """The columns, or none when DCS cannot read every one of them."""
     named = [c for c in columns if c is not None]
     return named if len(named) == len(columns) else []
 
 
-__all__ = ["Asked", "Declared", "Dictionary", "Field", "Indexed", "Link"]
+__all__ = ["Asked", "Declared", "Dictionary", "Field", "Indexed", "Link", "Spaces"]

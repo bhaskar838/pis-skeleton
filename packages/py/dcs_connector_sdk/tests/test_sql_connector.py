@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 from sqlalchemy import (
     Column,
+    ColumnElement,
     Connection,
     Integer,
     MetaData,
@@ -727,6 +728,29 @@ def test_an_integer_cursor_has_no_lookback(db: Path) -> None:
     assert records(quiet) == []  # read at the cursor before: not kept again
     assert next(e for e in quiet if isinstance(e, RecordBatch)).positions == ()
     assert final(quiet) == state
+
+
+class Overtaken(Lite):
+    """An engine on which a change numbered 30 is still under way at first."""
+
+    under_way = 30
+
+    def upper_bound(self, conn: Connection, cursor: Column[Any]) -> ColumnElement[bool] | None:
+        assert not conn.closed  # asked in the session that reads the rows
+        return cursor < self.under_way
+
+
+def test_a_change_others_have_passed_is_waited_for(db: Path) -> None:
+    connector, stream = Overtaken(nearby, clock=Clock()), "counters_e5a4fa99"
+    selection = StreamSelection(stream, cursor="version")
+    first = run(connector, db, selection)
+    state = final(first)
+    assert (len(records(first)), state.cursor) == (3, 20)  # all of the table, and no further than is certain
+    again = run(connector, db, selection, state={stream: state})
+    assert [r["version"] for r in paged(again)] == [20]
+    connector.under_way = 31
+    last = run(connector, db, selection, state={stream: final(again)})
+    assert [r["version"] for r in records(last)] == [30] and final(last).cursor == 30
 
 
 def test_a_chosen_key_and_cursor_must_be_the_tables(db: Path) -> None:

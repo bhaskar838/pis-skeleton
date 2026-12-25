@@ -130,8 +130,10 @@ class DatabaseConnector(TableConnector):
         compare it another (MySQL's ``ENUM``), which skips rows."""
         return column
 
-    def upper_bound(self, table: Table, cursor: Column[Any]) -> ColumnElement[bool] | None:
-        """An engine's bound on what an increment may read yet (SQL Server's ``MIN_ACTIVE_ROWVERSION()``)."""
+    def upper_bound(self, conn: Connection, cursor: Column[Any]) -> ColumnElement[bool] | None:
+        """An engine's bound on what may be read by a cursor yet (SQL Server's ``MIN_ACTIVE_ROWVERSION()``): beyond it
+        are changes whose transactions may commit later than others that come after them. Asked before the rows are, in
+        a statement of its own: what was committed below it by then, no later statement can miss."""
         return None
 
     def reason_for(self, exc: SQLAlchemyError) -> CheckReason:
@@ -295,9 +297,9 @@ class SqlTable:
 
     def high_water(self) -> Scalar:
         assert self._cursor is not None  # noqa: S101 - asked of a table with a cursor
-        return encode(
-            self.connector.adapt(self.conn.execute(statements.high_water(self.table, self._cursor)).scalar())
-        )
+        below = self.connector.upper_bound(self.conn, self._cursor)
+        query = statements.high_water(self.table, self._cursor, below=below)
+        return encode(self.connector.adapt(self.conn.execute(query).scalar()))
 
     def snapshot(self, position: Position | None, size: PageSize) -> Iterator[Chunk]:
         yield from self._pages(self._key, position, size)
@@ -315,7 +317,7 @@ class SqlTable:
             after = tuple(bound(v, python_type(c.type)) for v, c in zip(position, columns, strict=True))
         cursor = None if since is None else self._cursor
         order = [c if c is cursor else self.connector.ordered(c) for c in columns]
-        below = None if cursor is None else self.connector.upper_bound(self.table, cursor)
+        below = None if cursor is None else self.connector.upper_bound(self.conn, cursor)
         while True:
             asked = size.rows
             query = statements.page(

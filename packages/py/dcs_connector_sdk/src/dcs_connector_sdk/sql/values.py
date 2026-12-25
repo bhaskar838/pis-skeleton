@@ -19,6 +19,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import math
+import struct
 import uuid
 from collections.abc import Mapping
 from datetime import date, datetime, time, timedelta
@@ -77,6 +78,15 @@ def _number(value: float | Decimal) -> str:
     if value.is_infinite():
         return "Infinity" if value > 0 else "-Infinity"
     return str(value)
+
+
+def single(value: float) -> float:
+    """A four-byte float a driver has widened, as the shortest number that is the same four bytes: 0.1, not
+    0.10000000149011612."""
+    if value - value != 0:  # infinite, or no number
+        return value
+    held = struct.pack("<f", value)
+    return next(n for n in (float(f"{value:.{d}g}") for d in range(1, 10)) if struct.pack("<f", n) == held)
 
 
 def _json(value: Any) -> str:

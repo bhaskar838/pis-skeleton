@@ -6,19 +6,20 @@ from __future__ import annotations
 
 import hashlib
 import ssl
+from typing import Any
 
 import certifi
 
 from dcs_connector_sdk.sql.base import Tls
 
 
-def held_to(fingerprint: str) -> type[ssl.SSLSocket]:
-    """A TLS socket that ends when the server shows another certificate than the one with ``fingerprint``, before
-    anything is written to it."""
+def held_to(fingerprint: str, made_as: type[Any] = ssl.SSLSocket) -> type[Any]:
+    """A TLS socket (or an ``SSLObject``, TLS made in memory) that ends when the server shows another certificate than
+    the one with ``fingerprint``, before anything is written to it."""
 
-    class Held(ssl.SSLSocket):
-        def do_handshake(self, block: bool = False) -> None:
-            super().do_handshake(block)
+    class Held(made_as):  # type: ignore[misc]
+        def do_handshake(self, *args: Any, **kwargs: Any) -> None:
+            super().do_handshake(*args, **kwargs)
             shown = self.getpeercert(binary_form=True) or b""
             if hashlib.sha256(shown).hexdigest() != fingerprint:
                 raise ssl.SSLCertVerificationError("not the certificate its owner pinned")
@@ -32,6 +33,7 @@ def tls_context(tls: Tls) -> ssl.SSLContext:
     if tls.pinned_sha256 is not None:
         context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN  # trusted as it is, whoever signed it
         context.sslsocket_class = held_to(tls.pinned_sha256)
+        context.sslobject_class = held_to(tls.pinned_sha256, ssl.SSLObject)
     return context
 
 

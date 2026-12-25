@@ -31,6 +31,7 @@ members = [
     "dcs-connector-mariadb",
     "dcs-connector-meta-ads",
     "dcs-connector-mongodb",
+    "dcs-connector-mssql",
     "dcs-connector-mysql",
     "dcs-connector-odoo",
     "dcs-connector-onedrive",
@@ -997,6 +998,23 @@ requires-dist = [
 ]
 
 [[package]]
+name = "dcs-connector-mssql"
+version = "1.0.0"
+source = { editable = "connectors/mssql" }
+dependencies = [
+    { name = "dcs-connector-sdk" },
+    { name = "pyodbc" },
+    { name = "sqlalchemy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+    { name = "pyodbc", specifier = ">=5.2" },
+    { name = "sqlalchemy", specifier = ">=2.0.36" },
+]
+
+[[package]]
 name = "dcs-connector-mysql"
 version = "1.0.0"
 source = { editable = "connectors/mysql" }
@@ -1661,6 +1679,7 @@ dependencies = [
     { name = "dcs-connector-mariadb" },
     { name = "dcs-connector-meta-ads" },
     { name = "dcs-connector-mongodb" },
+    { name = "dcs-connector-mssql" },
     { name = "dcs-connector-mysql" },
     { name = "dcs-connector-odoo" },
     { name = "dcs-connector-onedrive" },
@@ -1751,6 +1770,7 @@ requires-dist = [
     { name = "dcs-connector-mariadb", editable = "connectors/mariadb" },
     { name = "dcs-connector-meta-ads", editable = "connectors/meta_ads" },
     { name = "dcs-connector-mongodb", editable = "connectors/mongodb" },
+    { name = "dcs-connector-mssql", editable = "connectors/mssql" },
     { name = "dcs-connector-mysql", editable = "connectors/mysql" },
     { name = "dcs-connector-odoo", editable = "connectors/odoo" },
     { name = "dcs-connector-onedrive", editable = "connectors/onedrive" },

@@ -13,7 +13,7 @@ from sqlalchemy.exc import NoSuchTableError
 from sqlalchemy.sql.elements import quoted_name
 
 from dcs_connector_sdk.sql import dictionary
-from dcs_connector_sdk.sql.dictionary import Asked, Dictionary, Field, Indexed, Link
+from dcs_connector_sdk.sql.dictionary import Asked, Dictionary, Field, Indexed, Link, Spaces
 from dcs_connector_sdk.sql.discovery import Hints, cursor_kind, discover, python_type
 
 
@@ -186,6 +186,46 @@ def test_one_tables_catalog_is_that_tables_whatever_the_server_finds() -> None:
         kept_catalog(conn)
         assert list(Kept(conn, "orders").indexes()) == ["orders"]
         assert Kept(conn, "Orders").indexes() == {} == Kept(conn, "ORDERS").links()
+
+
+class Several(Kept):
+    """One of several namespaces: its queries name it, and it has a type whose values cannot be told apart."""
+
+    ONE = " AND name = :name"
+
+    def __init__(self, conn: Connection, space: str, name: str | None = None) -> None:
+        super().__init__(conn, name, space=space)
+        self.namespace = space
+
+    def tables(self) -> Mapping[str, tuple[bool, int | None]]:
+        return {
+            str(r.name): (False, None)
+            for r in self.rows("SELECT DISTINCT name FROM indexes_ WHERE :space = 'a'")
+        }
+
+    def tells_apart(self, field: Field) -> bool:
+        return field.name != "b"
+
+
+def test_a_source_of_several_namespaces_asks_each_once() -> None:
+    with create_engine("sqlite://").connect() as conn:
+        kept_catalog(conn)
+        whole = Spaces(lambda space: Several(conn, space))
+        assert whole.of("a") is whole.of("a")
+        assert (whole.get_table_names("a"), whole.get_table_names("b")) == (["ORDERS", "orders"], [])
+        assert whole.get_view_names("a") == []
+        assert set(whole.get_multi_columns("a")) == {("a", "orders"), ("a", "ORDERS")}
+        assert whole.get_multi_unique_constraints("a") == {}
+        keys = {i["name"]: i["column_names"] for i in whole.get_multi_indexes("a")[("a", "orders")]}
+        assert keys["one"] == [None, "a"]  # an index over what cannot tell rows apart is no key
+        assert [link["referred_table"] for link in whole.get_multi_foreign_keys("a")[("a", "orders")]] == [
+            "parts",
+            "orders",
+        ]
+        with pytest.raises(NotImplementedError):
+            whole.get_multi_pk_constraint("a")
+        with pytest.raises(ValueError, match="namespace"):
+            whole.of(None)
 
 
 def test_a_package_says_every_part_itself() -> None:

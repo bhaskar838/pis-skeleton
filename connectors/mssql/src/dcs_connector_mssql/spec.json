@@ -1,0 +1,71 @@
+{
+  "connector_spec_version": "2.0",
+  "connector": "mssql",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "basic",
+      "fields": [
+        {
+          "name": "user",
+          "title": "User",
+          "secret": false,
+          "pattern": "^[^\\u0000-\\u001f]+$",
+          "max_length": 128
+        },
+        {
+          "name": "password",
+          "title": "Password",
+          "secret": true,
+          "pattern": "^[^\\u0000-\\u001f]+$",
+          "max_length": 128
+        }
+      ],
+      "help": "The read-only user the snippet makes: a SQL Server login, not a Windows account. DCS never asks for an owner's or an administrator's password."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Host",
+        "description": "The server's name, as DCS reaches it: a public name, or the server's own name behind an SSH bastion. For an availability group, one server of it: DCS does not follow an address that sends it on to others.",
+        "format": "hostname",
+        "maxLength": 253
+      },
+      "port": {
+        "type": "integer",
+        "title": "Port",
+        "description": "Often 1433. A named instance has a port of its own: SQL Server Configuration Manager shows it, under TCP/IP.",
+        "minimum": 1,
+        "maximum": 65535,
+        "default": 1433
+      },
+      "database": {
+        "type": "string",
+        "title": "Database",
+        "description": "The one database to read. DCS finds the tables of every schema in it.",
+        "pattern": "^[^\\u0000-\\u001f]+$",
+        "maxLength": 128
+      }
+    },
+    "required": ["host", "port", "database"],
+    "additionalProperties": false
+  },
+  "hosts": ["host"],
+  "streams": [],
+  "rate_limit": { "strategy": "fixed", "default_rps": 10 },
+  "database": {
+    "engine": "mssql",
+    "namespace": "schema",
+    "default_namespaces": ["dbo"],
+    "transport": "tls",
+    "networks": ["direct", "ssh", "bridge"],
+    "snippet": {
+      "language": "sql",
+      "text": "USE [master];\nCREATE LOGIN {{user}} WITH PASSWORD = {{password}};\nUSE {{database}};\nCREATE USER {{user}} FOR LOGIN {{user}};\nALTER ROLE db_datareader ADD MEMBER {{user}};",
+      "help": "Run it as an administrator, in SQL Server Management Studio, Azure Data Studio or sqlcmd. The user may read every table of this database, now and later, and change nothing. On Azure SQL Database, run the second line in the database master, and the last two in this one. The server must take SQL Server logins, not only Windows ones. DCS reads SQL Server 2012 and later."
+    }
+  }
+}

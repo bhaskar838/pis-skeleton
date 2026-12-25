@@ -3,8 +3,9 @@
 # sandboxes have their own images (parse-docs.Dockerfile, ADR-0028; restore.Dockerfile, ADR-0034). The acquire
 # worker's connectors are workspace packages too: each names its class under the `dcs.connectors` entry points.
 # The compose `command` selects the process. Non-root, no dev dependencies.
-# Target `mapping` is the same image plus the mapping worker's embedding model (ADR-0060); the default target, the
-# last stage, has no model.
+# Target `mapping` is the same image plus the mapping worker's embedding model (ADR-0060), target `acquire` the same plus
+# Microsoft's ODBC driver, which the SQL Server connector reads through (ADR-0186); the default target, the last stage,
+# has neither.
 
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS build
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
@@ -70,6 +71,7 @@ COPY connectors/mongodb/pyproject.toml connectors/mongodb/pyproject.toml
 COPY connectors/bigquery/pyproject.toml connectors/bigquery/pyproject.toml
 COPY connectors/snowflake/pyproject.toml connectors/snowflake/pyproject.toml
 COPY connectors/oracle/pyproject.toml connectors/oracle/pyproject.toml
+COPY connectors/mssql/pyproject.toml connectors/mssql/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-workspace
 COPY packages/py packages/py
 COPY services/control_api services/control_api
@@ -124,6 +126,7 @@ COPY connectors/mongodb/src connectors/mongodb/src
 COPY connectors/bigquery/src connectors/bigquery/src
 COPY connectors/snowflake/src connectors/snowflake/src
 COPY connectors/oracle/src connectors/oracle/src
+COPY connectors/mssql/src connectors/mssql/src
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
 # The embedding model, pinned to one revision and checked file by file against its SHA-256 (mapping_worker.embeddings)
@@ -166,6 +169,16 @@ FROM service AS mapping
 COPY --from=model --chown=dcs:dcs /opt/dcs/models /opt/dcs/models
 ENV DCS_EMBEDDING_MODEL_DIR=/opt/dcs/models/bge-small-en-v1.5
 CMD ["python", "-m", "mapping_worker.worker"]
+
+# The acquire worker: Microsoft's ODBC Driver 18 for SQL Server, from Microsoft's signed repository. Building it accepts
+# the driver's licence terms for DCS (P5-Q16); the image is for DCS's own servers, never handed on.
+FROM service AS acquire
+USER root
+COPY scripts/install_msodbcsql.sh infra/docker/microsoft.asc /tmp/
+RUN bash /tmp/install_msodbcsql.sh /tmp/microsoft.asc \
+ && rm -rf /var/lib/apt/lists/* /tmp/install_msodbcsql.sh /tmp/microsoft.asc
+USER dcs
+CMD ["python", "-m", "acquire_worker.worker"]
 
 # Every other Python service (the default target)
 FROM service AS runtime

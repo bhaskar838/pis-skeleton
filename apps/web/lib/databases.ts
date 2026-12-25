@@ -139,6 +139,16 @@ const ORACLE: Quoting = {
   namespace: "",
   password: inQuotes,
 };
+
+/** SQL Server's names stand in brackets, and a password is a text in Unicode: without the N, a letter its own code page
+ * lacks would become another. */
+const MSSQL: Quoting = {
+  quote: (name) => `[${name.replaceAll("]", "]]")}]`,
+  literal: (text) => `N'${text.replaceAll("'", "''")}'`,
+  namespace: "dbo",
+  password: (typed) => `N'${typed.replaceAll("'", "''")}'`,
+};
+
 /** What the snippet needs of an engine: how it quotes a name, and the namespace most databases keep their tables in. */
 const SNIPPETS: Record<string, Quoting> = {
   postgres: {
@@ -152,6 +162,7 @@ const SNIPPETS: Record<string, Quoting> = {
   bigquery: BIGQUERY,
   snowflake: SNOWFLAKE,
   oracle: ORACLE,
+  mssql: MSSQL,
 };
 
 export function defaultNamespace(engine: string): string {
@@ -358,7 +369,7 @@ export const DATABASE_REASONS: Record<string, ReasonText> = {
     title: "Not allowed",
     help: "The server does not let this user in from DCS's address, or lets them read nothing here. Run the snippet's GRANT lines again, for each schema DCS should read.",
   },
-  not_found: { title: "Not found", help: "The server has no database, or no table, by this name. Check the settings." },
+  not_found: { title: "Not found", help: "The server has no database, or no table, by this name, or does not let this user into it. Check the settings, and that the user was made in that database." },
   rate_limited: { title: "The database is busy", help: "It has no free connections for now. Try again later." },
   unreachable: {
     title: "DCS could not reach the database",

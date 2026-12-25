@@ -16,8 +16,15 @@ from pathlib import Path
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509.oid import NameOID
+
+PrivateKey = ec.EllipticCurvePrivateKey | rsa.RSAPrivateKey
+
+
+def rsa_key() -> rsa.RSAPrivateKey:
+    """For a server that shows no other kind (SQL Server)."""
+    return rsa.generate_private_key(public_exponent=65_537, key_size=2_048)
 
 
 def _names(hosts: tuple[str, ...]) -> x509.SubjectAlternativeName:
@@ -35,7 +42,7 @@ class Issued:
     """A certificate with its private key."""
 
     certificate: x509.Certificate
-    key: ec.EllipticCurvePrivateKey
+    key: PrivateKey
 
     @property
     def pem(self) -> str:
@@ -65,16 +72,23 @@ class Issued:
             context.load_cert_chain(cert, key)
         return context
 
-    def server(self, *hosts: str, name: str = "db.internal", days: int = 90) -> Issued:
+    def server(
+        self, *hosts: str, name: str = "db.internal", days: int = 90, key: PrivateKey | None = None
+    ) -> Issued:
         """A server's certificate this one signs."""
-        return issue(name, *hosts, signer=self, days=days)
+        return issue(name, *hosts, signer=self, days=days, key=key)
 
 
 def issue(
-    name: str, *hosts: str, signer: Issued | None = None, ca: bool | None = None, days: int = 365
+    name: str,
+    *hosts: str,
+    signer: Issued | None = None,
+    ca: bool | None = None,
+    days: int = 365,
+    key: PrivateKey | None = None,
 ) -> Issued:
     """``ca`` None: no basic constraints, as some servers sign themselves. ``days`` below 0: expired."""
-    key, now = ec.generate_private_key(ec.SECP256R1()), datetime.now(UTC)
+    key, now = key or ec.generate_private_key(ec.SECP256R1()), datetime.now(UTC)
     subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
     builder = (
         x509.CertificateBuilder()

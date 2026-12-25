@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import struct
 import uuid
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from decimal import Decimal
@@ -11,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from dcs_connector_sdk.sql.values import TooLargeError, decode, encode
+from dcs_connector_sdk.sql.values import TooLargeError, decode, encode, single
 
 
 @pytest.mark.parametrize(
@@ -112,6 +113,13 @@ def test_a_type_no_engine_returns_is_refused() -> None:
 )
 def test_an_encoded_value_decodes_to_what_the_column_binds(value: Any, python_type: type[Any]) -> None:
     assert decode(encode(value), python_type) == value
+
+
+def test_a_four_byte_float_is_the_shortest_number_that_is_it() -> None:
+    widened = struct.unpack("<f", struct.pack("<f", 0.1))[0]
+    assert widened != 0.1 and single(widened) == 0.1
+    assert (single(1200.0), single(0.0), single(16777216.0)) == (1200.0, 0.0, 16777216.0)
+    assert single(float("inf")) == float("inf") and str(single(float("nan"))) == "nan"
 
 
 def test_decode_without_a_type_keeps_the_value() -> None:

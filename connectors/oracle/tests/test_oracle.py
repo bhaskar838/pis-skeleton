@@ -27,7 +27,7 @@ from acquire_worker.sources import SourceTls
 from control_api.certificates_testing import Issued, authority, issue, tls_server
 from dcs_connector_oracle import Oracle
 from dcs_connector_oracle import catalog as catalog_module
-from dcs_connector_oracle.catalog import Catalog, Declared, declared, interval, iso, single
+from dcs_connector_oracle.catalog import Catalog, Declared, declared, interval, iso
 from dcs_connector_oracle.connector import READ_ONLY, REFUSE_WRITES, SETTINGS, Session, _as_kept, kept_name
 from dcs_connector_oracle.wire import RedirectedError, Sockets, way
 from dcs_connector_sdk.rest import ConnectorError
@@ -562,13 +562,6 @@ def test_a_moment_is_written_as_python_writes_one(sent: str, kept: str) -> None:
 )
 def test_an_interval_is_written_by_iso_8601(sent: str, kept: str) -> None:
     assert interval(sent) == kept
-
-
-def test_a_four_byte_float_is_the_shortest_number_that_is_it() -> None:
-    widened = struct.unpack("<f", struct.pack("<f", 0.1))[0]
-    assert widened != 0.1 and single(widened) == 0.1
-    assert (single(1200.0), single(0.0)) == (1200.0, 0.0)
-    assert single(float("inf")) == float("inf") and str(single(float("nan"))) == "nan"
 
 
 @pytest.mark.parametrize(

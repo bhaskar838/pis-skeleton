@@ -670,6 +670,11 @@ services:
 
   acquire-worker:
     <<: *python-service
+    image: dcs-pis/acquire-worker:local
+    build:  # the Python image plus Microsoft's ODBC driver (ADR-0186)
+      context: .
+      dockerfile: infra/docker/python.Dockerfile
+      target: acquire
     command: ["python", "-m", "acquire_worker.worker"]
     volumes:
       - dcs-keys:/var/lib/dcs/keys

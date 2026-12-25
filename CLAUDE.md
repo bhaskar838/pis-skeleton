@@ -121,7 +121,8 @@ Commit format: conventional commits.
   (ADR-0185) is such a catalog for every engine that reads its own: `Asked` puts the rows of its queries together
   (`index_name`, `place` ...), and `Declared` is a column's type in the server's words, with how it is asked for and bound.
   `SELECTS_ONLY`: the session refuses to send anything but a `SELECT` (the engine's own words in `own_statements`), where a
-  read-only transaction is not enough; `between_pages`: begin another transaction. `sql.base.TableConnector`
+  read-only transaction is not enough; `between_pages`: begin another transaction; `upper_bound`: what is asked before a
+  page of changes, for a cursor others may have passed; `dictionary.Spaces`: a catalog per schema. `sql.base.TableConnector`
   is what every engine shares (`DatabaseConnector` is it over SQLAlchemy), `reading` its words, `tls` its context: an
   engine without SQL is a `TableConnector` (ADR-0172). `sql/odbc.py`'s `Odbc` (ADR-0180) connects nowhere: the spec of what
   an ODBC driver on a client's computer reads, without `auth` (`connector_spec.on_the_machine`: never a source DCS signs in
@@ -201,7 +202,11 @@ Commit format: conventional commits.
   (ADR-0185): python-oracledb's thin mode, one schema a source; `wire.py` stands where the driver looks for `socket`, so it
   opens one connection to the checked address and follows no redirect (`redirected`); dates are asked for as text
   (`TO_CHAR`: nanoseconds, years BC); a transaction a page (ORA-01555); `tests/oracle_server.py` starts the real server
-  (`DCS_TEST_ORACLE=host:port:password` uses one that runs)
+  (`DCS_TEST_ORACLE=host:port:password` uses one that runs). `mssql` (ADR-0186): pyodbc over Microsoft's driver
+  (`scripts/install_msodbcsql.sh`; in the Dockerfile's target `acquire` alone), which is told the server is a `Gate` on
+  127.0.0.1 (`gate.py`): that goes to the checked address, makes TLS and follows no redirect; a value goes back in its
+  column's type and collation; `rowversion` is read below `MIN_ACTIVE_ROWVERSION()`, asked first; `tests/tds_server.py` is
+  a stand-in server, and a real one (`mssql_server.py`, `DCS_TEST_MSSQL=host:port:password`) runs on x86 only: CI
 - `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
   (catalog entry v1; internal data, not a contract) and against each other (the ID is the file's name; no name for
   two systems), shipped in the image (`DCS_CATALOG_DIR`) and loaded by bootstrap at every deploy. The seeds are the

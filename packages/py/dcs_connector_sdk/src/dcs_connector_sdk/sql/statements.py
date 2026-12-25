@@ -4,8 +4,8 @@ reflection found, never from text.
 * ``page``: one keyset page. ``order`` is the key (a snapshot) or the cursor then the key (an increment); ``after``
   the values of the last row read, written out as ``k1 > v1 OR (k1 = v1 AND k2 > v2) ...``, which every engine reads
   alike (row-value comparison is not portable); ``since`` the cursor's start, inclusive; ``below`` an engine's upper
-  bound (SQL Server's ``MIN_ACTIVE_ROWVERSION()``).
-* ``high_water``: the cursor's highest value, when a snapshot starts.
+  bound (what SQL Server's ``MIN_ACTIVE_ROWVERSION()`` was just before).
+* ``high_water``: the cursor's highest value, when a snapshot starts, under the same bound.
 * ``not_a_key``: a row when the columns an owner named as a table's key are empty or repeated in some rows;
 * ``select_all``: a table with no key, read in one streamed statement that ends by itself past the row guard;
 * ``probe``: ``SELECT 1``, for a connection check.
@@ -61,8 +61,11 @@ def select_all(table: FromClause, limit: int) -> Select[Any]:
     return select(*table.columns).limit(limit)
 
 
-def high_water(table: FromClause, cursor: ColumnClause[Any]) -> Select[Any]:
-    return select(func.max(cursor)).select_from(table)
+def high_water(
+    table: FromClause, cursor: ColumnClause[Any], *, below: ColumnElement[bool] | None = None
+) -> Select[Any]:
+    query = select(func.max(cursor)).select_from(table)
+    return query if below is None else query.where(below)
 
 
 def not_a_key(table: FromClause, key: Sequence[ColumnClause[Any]]) -> Select[Any]:

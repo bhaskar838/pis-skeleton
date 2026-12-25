@@ -94,6 +94,9 @@ def test_high_water_select_all_and_probe() -> None:
     assert sql(statements.high_water(TABLE, UPDATED)) == (
         "SELECT max(sales.orders.updated_at) AS max_1 \nFROM sales.orders"
     )
+    assert sql(statements.high_water(TABLE, UPDATED, below=ID < 7)).endswith(
+        "FROM sales.orders \nWHERE sales.orders.id < :id_1"
+    )
     whole = sql(statements.select_all(TABLE, 11))
     assert whole.startswith("SELECT sales.orders.region") and whole.endswith("LIMIT :param_1")
     assert sql(statements.probe()) == "SELECT :param_1 AS anon_1"

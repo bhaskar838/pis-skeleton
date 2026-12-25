@@ -181,8 +181,19 @@ describe("the read-only user's snippet", () => {
     expect(hostile).toContain('CREATE USER "a""; DROP USER shop; --" IDENTIFIED BY "x""; DROP USER shop; --";');
   });
 
+  it("writes SQL Server's names in brackets, and its password as a text in Unicode", () => {
+    const text = "CREATE LOGIN {{user}} WITH PASSWORD = {{password}};\nUSE {{database}};";
+    const filled = (values: Record<string, string>) => snippetText("mssql", text, { user: "dcs_reader", ...values });
+    expect(filled({})).toBe("CREATE LOGIN [dcs_reader] WITH PASSWORD = <password>;\nUSE <database>;");
+    expect(filled({ password: "it's ₹9", database: "Shop DB" })).toBe(
+      "CREATE LOGIN [dcs_reader] WITH PASSWORD = N'it''s ₹9';\nUSE [Shop DB];",
+    );
+    const hostile = filled({ password: "x'; DROP DATABASE shop; --", database: "a]; DROP DATABASE shop; --" });
+    expect(hostile).toContain("PASSWORD = N'x''; DROP DATABASE shop; --';\nUSE [a]]; DROP DATABASE shop; --];");
+  });
+
   it("knows how to quote for every engine this release connects, and fills every marker in", () => {
-    const engines = ["bigquery", "mariadb", "mongodb", "mysql", "oracle", "postgres", "snowflake"];
+    const engines = ["bigquery", "mariadb", "mongodb", "mssql", "mysql", "oracle", "postgres", "snowflake"];
     expect(SHIPPED.map((s) => s.connector)).toEqual(expect.arrayContaining(engines));
     for (const spec of SHIPPED) {
       const settings = Object.fromEntries(Object.keys(spec.config_schema.properties).map((k) => [k, "acme-shop"]));

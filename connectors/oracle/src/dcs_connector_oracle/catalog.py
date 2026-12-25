@@ -14,7 +14,6 @@ value: a ``BFILE`` (a file beside the database), a ``VECTOR`` (a model's numbers
 from __future__ import annotations
 
 import re
-import struct
 from collections import defaultdict
 from collections.abc import Callable, Mapping
 from datetime import datetime
@@ -26,6 +25,7 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from dcs_connector_sdk.sql import dictionary
 from dcs_connector_sdk.sql.dictionary import Asked, Field, Indexed, Link
+from dcs_connector_sdk.sql.values import single
 
 HERE: Final = "SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')"  # the schema the session was set to
 TABLES: Final = (
@@ -145,15 +145,6 @@ def interval(text: str) -> str:
     return f"{'-' if found[1] == '-' else ''}P{date}{'T' if clock else ''}{clock}"
 
 
-def single(value: float) -> float:
-    """A four-byte float the driver has widened, as the shortest number that is the same four bytes: 0.1, not
-    0.10000000149011612."""
-    if value - value != 0:  # infinite, or no number
-        return value
-    held = struct.pack("<f", value)
-    return next(n for n in (float(f"{value:.{d}g}") for d in range(1, 10)) if struct.pack("<f", n) == held)
-
-
 class Declared(dictionary.Declared):
     """``NUMBER(12,2)``, ``TIMESTAMP(6) WITH TIME ZONE``: how its values are asked for and bound."""
 
@@ -271,4 +262,4 @@ class Catalog(Asked):
         return self.linked(self.rows(LINKS))
 
 
-__all__ = ["READ_AS", "Catalog", "Declared", "declared", "interval", "iso", "single"]
+__all__ = ["READ_AS", "Catalog", "Declared", "declared", "interval", "iso"]

@@ -1,0 +1,23 @@
+[project]
+name = "dcs-connector-mssql"
+version = "1.0.0"
+description = "DCS connector for Microsoft SQL Server and Azure SQL Database: tables and views read in sessions that only read (P5-T1d, ADR-0186)"
+requires-python = ">=3.12,<3.13"
+# A database connector stands on the Connector SDK's database layer and its engine's driver (import-linter, ADR-0152):
+# pyodbc (MIT-0) over Microsoft's ODBC Driver 18, which the image installs (infra/docker/python.Dockerfile) and which no
+# package here brings, and SQLAlchemy Core.
+dependencies = [
+  "dcs-connector-sdk",
+  "pyodbc>=5.2",
+  "sqlalchemy>=2.0.36",
+]
+
+[project.entry-points."dcs.database_connectors"]
+mssql = "dcs_connector_mssql:SqlServer"
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dcs_connector_mssql"]

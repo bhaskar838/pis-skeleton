@@ -57,6 +57,7 @@ const NAMES: Record<string, string> = {
   bigquery: "BigQuery",
   mariadb: "MariaDB",
   mongodb: "MongoDB",
+  mssql: "SQL Server",
   mysql: "MySQL",
   odbc: "Access or ODBC data source", // what a driver on the owner's computer reads (ADR-0180)
   postgres: "PostgreSQL",
