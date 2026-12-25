@@ -613,11 +613,15 @@ Commit format: conventional commits.
   with `?plan=` (`planItem`, `connectPlanned*`). H-01 names a paired computer once it is `overdue`, never one merely off
   for the night. O-05
   `onboarding/status` (ADR-0146): `lib/onboarding.ts`'s `stages` from the APIs H-01 reads, `hidden` where the person
-  may not read one; `LiveRefresh` on the events that move a stage. S-04 `sources/new/database/[connector]` (ADR-0156):
-  `lib/databases.ts` fills the spec's snippet in the browser (each engine's quoting in `SNIPPETS`; the password never
-  travels for it), words a database's reasons (`databaseReason`) and keeps the tables chosen (`Picks`);
-  `components/sources/database-tables.tsx` is the chooser on S-04 and S-08's Tables tab. `isSynced(channel)` is an API,
-  a database or a paired computer; a database's runs and tabs say tables and datasets, not streams. S-07 `sources/bridge`
+  may not read one; `LiveRefresh` on the events that move a stage. S-04 `sources/new/database/[connector]` (ADR-0156,
+  ADR-0176): `lib/databases.ts` fills the spec's snippet in the browser (each engine's quoting in `SNIPPETS`, a test fills
+  every shipped spec's; the password never travels for it), words a database's reasons (`databaseReason`; a warehouse's in
+  `WAREHOUSE_REASONS`) and keeps the tables chosen (`Picks`); in `components/sources/`, `database-tables.tsx` is the
+  chooser on S-04 and S-08's Tables tab, `database-connection.tsx` the form both share (`useWhere`: the settings, and
+  directly or through an SSH server; `elsewhere` asks for the credential again) and S-08's settings, `database-server.tsx`
+  what an owner does at their own server (`SshServer`, `ServerTrust`, `KeyPair`): DCS tests nothing while one of them
+  waits. `isSynced(channel)` is an API, a database or a paired computer; a database's runs and tabs say tables and
+  datasets, not streams. S-07 `sources/bridge`
   (P5-T8b, ADR-0164): `lib/bridge.ts` words a computer's state (`machineState`), its reasons (`bridgeReason`: a new reason
   of the agent, the relay or the worker needs words, a test checks) and a company's form, a folder in words of its own
   (`isFolder`, `FOLDER_REASONS`, ADR-0168); `components/sources/`

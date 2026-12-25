@@ -36,6 +36,7 @@ import {
   SyncControls,
 } from "@/components/sources/api-source-controls";
 import { BridgeSettings } from "@/components/sources/bridge-settings";
+import { DatabaseConnection } from "@/components/sources/database-connection";
 import { DatabaseTables } from "@/components/sources/database-tables";
 import { DriveFiles } from "@/components/sources/drive-files";
 import { SourceSettings } from "@/components/sources/source-settings";
@@ -43,6 +44,7 @@ import { call } from "@/lib/api";
 import { adapterLabel, fromDayText, isFolder, machineState, placesOf } from "@/lib/bridge";
 import { authLabel, connectorLabel, needsSignIn, oauthAuth, providerLabel, signinNotice } from "@/lib/connectors";
 import { requireContext } from "@/lib/context";
+import { trustText, unconfirmed } from "@/lib/databases";
 import { DRIVE_CONNECTORS, driveLabel, picksOf } from "@/lib/drives";
 import { parserLabel } from "@/lib/ingest";
 import { can } from "@/lib/org";
@@ -55,7 +57,10 @@ import {
   drivePicker,
   foundTables,
   lookIntoDatabase,
+  makeKeyPair,
   saveDriveFiles,
+  serverCertificate,
+  sshHostKey,
   startSignIn,
   syncSource,
   tableColumns,
@@ -102,7 +107,8 @@ interface Props {
 // connector, sign-in and sync now to the overview, a Streams tab, and its settings and credential; a Schedule tab and
 // its freshness (P4-T6a, ADR-0125). An OAuth source (P4-T5b2, ADR-0122) signs in at its provider's page; `/oauth/callback` returns
 // here with `signin` (and `reason`), which only ever pick fixed words. A database source (P5-T8a, ADR-0156) is the same
-// with tables for streams. One on a paired computer (P5-T8b, ADR-0164) says how that computer stands, and its settings are
+// with tables for streams; its Settings are where it is, the SSH server on the way and what its certificate is trusted by
+// (P5-T8c, ADR-0176). One on a paired computer (P5-T8b, ADR-0164) says how that computer stands, and its settings are
 // where the company is read and from which day.
 export default async function SourcePage({ params, searchParams }: Props) {
   const { membership } = await requireContext();
@@ -166,6 +172,18 @@ export default async function SourcePage({ params, searchParams }: Props) {
           </Notice>
         </div>
       ) : null}
+      {tab !== "settings" && source.database && (source.status === "error" || unconfirmed(source.database)) ? (
+        <div className="mb-4">
+          <Notice tone={source.status === "error" ? "danger" : "warning"}>
+            {source.status === "error"
+              ? "Your SSH server showed another host key than the one you confirmed, so DCS stopped syncing. If you replaced the server, confirm its new key; if nobody did, someone else may be answering in its place."
+              : "DCS signs in through your SSH server once you have confirmed that it is yours."}{" "}
+            <Link href={`${base}?tab=settings`} className="underline underline-offset-4">
+              Look at its host key
+            </Link>
+          </Notice>
+        </div>
+      ) : null}
       {tab !== "streams" && source.api?.files && source.api.files.length === 0 && canWrite ? (
         <div className="mb-4">
           <Notice tone="warning">
@@ -203,8 +221,9 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 
 /** The provider an OAuth source signs in with, from its connector's spec; none for any other source. */
 async function providerOf(source: Source, orgId: string): Promise<string | undefined> {
-  if (source.api?.auth_type !== "oauth2" || !/^[a-z][a-z0-9_]{1,47}$/.test(source.api.connector)) return undefined;
-  const connector = await call<Connector>(`/v1/connectors/${source.api.connector}`, { org: orgId });
+  const how = source.api ?? source.database;
+  if (how?.auth_type !== "oauth2" || !/^[a-z][a-z0-9_]{1,47}$/.test(how.connector)) return undefined;
+  const connector = await call<Connector>(`/v1/connectors/${how.connector}`, { org: orgId });
   return connector.ok ? (oauthAuth(connector.data)?.provider ?? undefined) : undefined;
 }
 
@@ -216,7 +235,7 @@ async function Overview({ source, orgId, canWrite }: { source: Source; orgId: st
   const database = source.database ?? undefined;
   const api = source.api ?? database; // how it signs in: an app's or a database's
   const bridge = source.bridge ?? undefined;
-  const lastReason = last ? runReason(last.reason, source.channel, bridge?.adapter) : undefined;
+  const lastReason = last ? runReason(last.reason, source.channel, bridge?.adapter ?? database?.connector) : undefined;
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <Card>
@@ -261,11 +280,15 @@ async function Overview({ source, orgId, canWrite }: { source: Source; orgId: st
                   {api.credential
                     ? `Held${api.credential_updated_at ? `, saved ${relativeTime(api.credential_updated_at)}` : ""}`
                     : api.auth_type === "oauth2"
-                      ? "None: sign in to the app"
+                      ? `None: sign in to ${database ? connectorLabel(database.connector) : "the app"}`
                       : "None: save one in Settings"}
                 </Fact>
                 {database ? (
-                  <Fact label="Tables read">{formatNumber(database.tables.length)}</Fact>
+                  <>
+                    <Fact label="Tables read">{formatNumber(database.tables.length)}</Fact>
+                    <Fact label="Reached">{database.ssh ? "Through your SSH server" : "Directly"}</Fact>
+                    <Fact label="Trusted by">{trustText(database.tls, Boolean(database.ssh))}</Fact>
+                  </>
                 ) : (
                   <Fact label="Streams read">{formatNumber(source.api?.streams.length ?? 0)}</Fact>
                 )}
@@ -273,8 +296,10 @@ async function Overview({ source, orgId, canWrite }: { source: Source; orgId: st
               {source.status === "needs_reauth" && api.credential ? (
                 <Notice tone="danger">
                   {api.auth_type === "oauth2"
-                    ? "The app stopped accepting DCS's sign-in. Sign in again."
-                    : `The ${database ? "database" : "app"} stopped accepting the credential. Save a new one in Settings.`}
+                    ? `${database ? connectorLabel(database.connector) : "The app"} stopped accepting DCS's sign-in. Sign in again.`
+                    : api.auth_type === "generated_key_pair"
+                      ? `${connectorLabel(api.connector)} stopped accepting DCS's key. Give it the key again, as Settings shows it.`
+                      : `The ${database ? "database" : "app"} stopped accepting the credential. Save a new one in Settings.`}
                 </Notice>
               ) : null}
               {canWrite && provider && needsSignIn(source) ? (
@@ -284,7 +309,8 @@ async function Overview({ source, orgId, canWrite }: { source: Source; orgId: st
                 <SyncControls
                   sourceId={source.id}
                   channel={source.channel}
-                  ready={source.status === "active" && api.credential && database?.tables.length !== 0}
+                  connector={database?.connector}
+                  ready={source.status === "active" && api.credential && database?.tables.length !== 0 && !unconfirmed(database)}
                   sync={syncSource}
                   check={checkSource}
                 />
@@ -448,7 +474,7 @@ async function History({ source, orgId, cursor }: { source: Source; orgId: strin
         <TBody>
           {runs.map((r) => {
             const st = runStatus(r);
-            const reason = runReason(r.reason, source.channel, source.bridge?.adapter);
+            const reason = runReason(r.reason, source.channel, source.bridge?.adapter ?? source.database?.connector);
             return (
               <TR key={r.id}>
                 <TD title={formatDateTime(r.created_at)}>{relativeTime(r.created_at)}</TD>
@@ -496,6 +522,7 @@ async function Streams({ source, orgId, canWrite }: { source: Source; orgId: str
         <DatabaseTables
           sourceId={source.id}
           initial={held.data}
+          connector={source.database.connector}
           chosen={source.database.tables}
           canWrite={canWrite}
           look={lookIntoDatabase}
@@ -603,6 +630,20 @@ async function SyncedSettings({ source, orgId, canWrite }: { source: Source; org
   if (!id || !/^[a-z][a-z0-9_]{1,47}$/.test(id)) return null;
   const connector = await call<Connector>(`/v1/connectors/${id}`, { org: orgId });
   if (!connector.ok) return <ApiState result={connector} returnTo={`/sources/${source.id}?tab=settings`} />;
+  if (source.database) {
+    return (
+      <DatabaseConnection
+        source={source}
+        connector={connector.data}
+        canWrite={canWrite}
+        save={updateConnection}
+        certificate={serverCertificate}
+        hostKey={sshHostKey}
+        newKey={makeKeyPair}
+        startSignIn={startSignIn}
+      />
+    );
+  }
   return (
     <ConnectionSettings
       source={source}

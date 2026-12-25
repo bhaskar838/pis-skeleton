@@ -7,7 +7,7 @@ import { ApiState } from "@/components/api-state";
 import { call } from "@/lib/api";
 import { connectorLabel } from "@/lib/connectors";
 import { requireContext } from "@/lib/context";
-import { databaseConnectors } from "@/lib/databases";
+import { databaseConnectors, engineLine, isWarehouse } from "@/lib/databases";
 import { can } from "@/lib/org";
 
 export const metadata: Metadata = { title: "Connect a database" };
@@ -40,10 +40,12 @@ export default async function DatabasesPage() {
                 <Card className="h-full transition-colors hover:bg-muted">
                   <CardHeader>
                     <CardTitle>{connectorLabel(c.connector)}</CardTitle>
-                    <CardDescription>Over TLS, with a read-only user</CardDescription>
+                    <CardDescription>{engineLine(c)}</CardDescription>
                   </CardHeader>
                   <CardContent className="text-sm text-muted-foreground">
-                    Its tables and views, read whole at first and then only what changed.
+                    {isWarehouse(c.connector)
+                      ? "Its tables and views, once a day by default: the vendor charges you for what is asked of it."
+                      : "Its tables and views, read whole at first and then only what changed."}
                   </CardContent>
                 </Card>
               </Link>

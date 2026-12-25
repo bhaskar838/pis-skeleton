@@ -2,11 +2,24 @@
  * Database sources (S-04, S-08, S-09; P5-T8a, ADR-0156): the engines this release connects, the snippet that makes
  * DCS's read-only user, the body `POST /v1/sources` takes, and the tables an owner chooses. The API checks everything
  * again. A password lives in the form until control-api has it: the snippet is filled in here, in the browser, so the
- * password never travels to be put into it.
+ * password never travels to be put into it. How a database is reached and trusted (P5-T8c, ADR-0176): directly or
+ * through its owner's SSH server, and by whose certificate; and the warehouses, asked at their vendor's own address.
  */
-import type { Connector, DatabaseSourceIn, SourceColumn, SourceTable, TableChoice } from "@dcs/api-client";
+import type {
+  Connector,
+  ConnectorAuth,
+  DatabaseSource,
+  DatabaseSourceIn,
+  DatabaseSsh,
+  DatabaseSshIn,
+  DatabaseTls,
+  DatabaseTlsIn,
+  SourceColumn,
+  SourceTable,
+  TableChoice,
+} from "@dcs/api-client";
 
-import { credentialErrors, credentialValues, SOURCE_NAME_MAX } from "./connectors";
+import { authLabel, credentialErrors, credentialValues, hostChanged, providerLabel, SOURCE_NAME_MAX } from "./connectors";
 import type { ReasonText } from "./ingest";
 
 export const TABLES_MAX = 200; // the API's limit for one source
@@ -22,9 +35,51 @@ export function appConnectors<T extends Pick<Connector, "database">>(connectors:
   return connectors.filter((c) => !c.database);
 }
 
+/** The engines asked over their vendor's own address, which charges their owner for what is asked
+ * (`connector_spec.WAREHOUSES`): no host to name, no certificate to trust, no SSH server. */
+const WAREHOUSES = new Set(["bigquery", "snowflake"]);
+
+export function isWarehouse(connector: string | null | undefined): boolean {
+  return WAREHOUSES.has(connector ?? "");
+}
+
+/** Whether DCS can reach this kind of database through an SSH server of its owner's (ADR-0175). */
+export function takesSsh(connector: Pick<Connector, "database">): boolean {
+  return connector.database?.networks.includes("ssh") ?? false;
+}
+
+/** What S-04's list says of an engine: how DCS gets to it. */
+export function engineLine(connector: Pick<Connector, "connector" | "database">): string {
+  if (isWarehouse(connector.connector)) return "At its vendor's own address, reading only";
+  return takesSsh(connector) ? "Over TLS or through your SSH server, with a read-only user" : "Over TLS, with a read-only user";
+}
+
 // ---------------------------------------------------------------- the read-only user
 
-type Quoting = { quote: (name: string) => string; literal: (text: string) => string; namespace: string };
+/** The way a warehouse or a database signs DCS in with a key DCS makes for the source itself (ADR-0174). */
+export const GENERATED = "generated_key_pair";
+
+/** The ways S-04 offers to sign in, in the spec's order: fields to type, the vendor's own page, or DCS's own key. */
+export function databaseAuths(connector: Pick<Connector, "auth">): ConnectorAuth[] {
+  return connector.auth.filter((a) => (a.type === "oauth2" ? Boolean(a.provider) : a.type === GENERATED || (a.fields ?? []).length > 0));
+}
+
+/** A sign-in as the choice between them names it: a provider's page, or the one thing to paste. */
+export function databaseAuthOption(auth: ConnectorAuth): string {
+  if (auth.type === "oauth2") return `Sign in with ${providerLabel(auth.provider)}`;
+  const only = auth.fields?.length === 1 ? auth.fields[0] : undefined;
+  return only?.title ?? authLabel(auth.type);
+}
+
+type Quoting = {
+  quote: (name: string) => string;
+  literal: (text: string) => string;
+  namespace: string;
+  /** The name as it stands after an @ sign, where that is another way of writing it. */
+  after?: (name: string) => string;
+  /** What stands for a value not typed yet; `<name>` without it. */
+  missing?: (key: string) => string;
+};
 
 /** MySQL's way, and MariaDB's: a backslash in a text escapes too. One database is one source: there is no schema. */
 const MYSQL: Quoting = {
@@ -36,6 +91,31 @@ const MYSQL: Quoting = {
 /** MongoDB's snippet is JavaScript, run in its own shell. A source is one database there too. */
 const MONGODB: Quoting = { quote: JSON.stringify, literal: JSON.stringify, namespace: "" };
 
+/** One word of a shell command: as it is when nothing in it means anything to a shell, else in quotes. */
+const shellWord = (text: string) => (/^[A-Za-z0-9._:-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`);
+
+/** BigQuery's are commands for Google's Cloud Shell; its one name is the project's. A project of an organisation's
+ * domain (`example.com:shop`) is written the other way round in a service account's address. */
+const BIGQUERY: Quoting = {
+  quote: shellWord,
+  literal: shellWord,
+  namespace: "",
+  after: (name) => shellWord(name.includes(":") ? name.split(":").reverse().join(".") : name),
+  missing: () => "PROJECT_ID", // a shell reads < and > itself
+};
+
+/** Snowflake keeps a name written without quotes in capitals, and DCS reads a plain name the same way: it stays
+ * without. Any other is quoted, and one its owner typed in quotes is that exact name. */
+const SNOWFLAKE: Quoting = {
+  quote: (name) => {
+    if (/^[A-Za-z_][A-Za-z0-9_$]*$/.test(name)) return name;
+    const exact = name.length > 2 && name.startsWith('"') && name.endsWith('"') ? name.slice(1, -1).replaceAll('""', '"') : name;
+    return `"${exact.replaceAll('"', '""')}"`;
+  },
+  literal: MYSQL.literal,
+  namespace: "",
+};
+
 /** What the snippet needs of an engine: how it quotes a name, and the namespace most databases keep their tables in. */
 const SNIPPETS: Record<string, Quoting> = {
   postgres: {
@@ -46,6 +126,8 @@ const SNIPPETS: Record<string, Quoting> = {
   mysql: MYSQL,
   mariadb: MYSQL,
   mongodb: MONGODB,
+  bigquery: BIGQUERY,
+  snowflake: SNOWFLAKE,
 };
 
 export function defaultNamespace(engine: string): string {
@@ -60,12 +142,21 @@ export function defaultNamespace(engine: string): string {
 export function snippetText(engine: string, text: string, values: Record<string, string>): string {
   const how = SNIPPETS[engine];
   if (!how) return text;
-  return text.replace(/'\{\{(\w+)\}\}'|\{\{(\w+)\}\}/g, (_, literal?: string, name?: string) => {
+  const missing = how.missing ?? ((key: string) => `<${key}>`);
+  return text.replace(/'\{\{(\w+)\}\}'|\{\{(\w+)\}\}/g, (_, literal: string | undefined, name: string | undefined, at: number) => {
     const key = literal ?? name ?? "";
     const value = Object.prototype.hasOwnProperty.call(values, key) ? (values[key] ?? "").trim() : "";
-    if (literal) return value ? how.literal(value) : `'<${key}>'`;
-    return value ? how.quote(value) : `<${key}>`;
+    if (literal) return value ? how.literal(value) : `'${missing(key)}'`;
+    if (!value) return missing(key);
+    return how.after && text[at - 1] === "@" ? how.after(value) : how.quote(value);
   });
+}
+
+/** What a snippet is filled in with: the settings by their names, the credential, and what a warehouse calls its
+ * database (BigQuery's project). */
+export function snippetValues(settings: Record<string, unknown>, more: Record<string, string> = {}): Record<string, string> {
+  const typed = Object.fromEntries(Object.entries(settings).map(([k, v]) => [k, v === undefined || v === null ? "" : String(v)]));
+  return { ...typed, database: typed.database ?? typed.project ?? "", ...more };
 }
 
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"; // none that read alike
@@ -84,15 +175,19 @@ export function newPassword(length = 32, random: (bytes: Uint8Array) => Uint8Arr
 
 // ---------------------------------------------------------------- connecting
 
-/** The body of `POST /v1/sources` for a database, or what is wrong with the form. */
+/** The body of `POST /v1/sources` for a database, or what is wrong with the form. A sign-in at a vendor's page and a
+ * key DCS makes have no fields, so nothing to send. `ssh` and `tls` are sent only where they are not the usual way. */
 export function databaseBody(input: {
   connector: Pick<Connector, "connector" | "auth">;
+  auth?: ConnectorAuth;
   name: string;
   values: Record<string, string>;
   settings: Record<string, unknown>;
+  ssh?: DatabaseSshIn;
+  tls?: DatabaseTlsIn;
 }): { body: DatabaseSourceIn } | { errors: Record<string, string> } {
-  const auth = input.connector.auth[0];
-  const fields = auth?.fields ?? [];
+  const auth = input.auth ?? input.connector.auth[0];
+  const fields = auth?.type === "oauth2" ? [] : (auth?.fields ?? []);
   const typed = credentialValues(fields, input.values);
   const errors: Record<string, string> = Object.fromEntries(
     Object.entries(credentialErrors(fields, typed)).map(([k, v]) => [`credentials.${k}`, v]),
@@ -108,10 +203,109 @@ export function databaseBody(input: {
       auth_type: auth?.type ?? "",
       name,
       settings: input.settings,
-      credentials: typed,
+      ...(fields.length > 0 ? { credentials: typed } : {}),
+      ...(input.ssh?.mode === "tunnel" ? { ssh: input.ssh } : {}),
+      ...(input.tls && input.tls.mode !== "public" ? { tls: input.tls } : {}),
     },
   };
 }
+
+// ---------------------------------------------------------------- the way there: an SSH server (ADR-0175)
+
+export interface SshForm {
+  mode: DatabaseSshIn["mode"];
+  host: string;
+  port: string;
+  user: string;
+}
+
+/** The form for the SSH server a source is reached through, or for one it is not yet. */
+export function sshForm(now?: DatabaseSsh | null): SshForm {
+  if (!now) return { mode: "direct", host: "", port: "22", user: "dcs" };
+  return { mode: "tunnel", host: now.host, port: String(now.port), user: now.user };
+}
+
+/** What the API takes, or what is wrong with each field; its own rules, said here first. */
+export function readSsh(form: SshForm): { ssh: DatabaseSshIn } | { errors: Record<string, string> } {
+  if (form.mode === "direct") return { ssh: { mode: "direct", port: 22 } };
+  const host = form.host.trim();
+  const user = form.user.trim();
+  const port = form.port.trim() === "" ? 22 : Number(form.port);
+  const errors: Record<string, string> = {};
+  if (host === "") errors.host = "Required.";
+  else if (!/^[A-Za-z0-9._:-]{1,253}$/.test(host)) errors.host = "The server's name or address alone, without ssh:// or a user.";
+  if (user === "") errors.user = "Required.";
+  else if (!/^[A-Za-z0-9._@\\+-]{1,64}$/.test(user)) errors.user = "This does not look like a user's name.";
+  if (!Number.isInteger(port) || port < 1 || port > 65535) errors.port = "A port from 1 to 65535.";
+  return Object.keys(errors).length > 0 ? { errors } : { ssh: { mode: "tunnel", host, port, user } };
+}
+
+/** Where a database is, as it is saved or as it is being typed. */
+export interface Place {
+  settings: Record<string, unknown>;
+  ssh?: { mode?: DatabaseSshIn["mode"]; host?: string | null; port?: number | string; user?: string | null } | null;
+}
+
+/** Whether DCS would sign in to another host than the one its credential was typed for: another database's name, or
+ * another SSH server, which says what machine that name means. It is typed again then (the API's rule, ADR-0166 §4). */
+export function elsewhere(connector: Pick<Connector, "hosts">, saved: Place, now: Place): boolean {
+  if (hostChanged(connector, saved.settings, now.settings)) return true;
+  const through = ({ ssh }: Place) => (!ssh || ssh.mode === "direct" ? null : (ssh.host ?? ""));
+  const [was, is] = [through(saved), through(now)];
+  if (was === null || is === null) return was !== is;
+  return hostChanged({ hosts: ["host"] }, { host: was }, { host: is });
+}
+
+/** Whether the owner still has to confirm the SSH server's host key: DCS signs in to no server they have not. */
+export function unconfirmed(database: Pick<DatabaseSource, "ssh"> | null | undefined): boolean {
+  return Boolean(database?.ssh) && !database?.ssh?.host_key;
+}
+
+/** The command that prints the same fingerprint on the server itself, by the kind of key it showed. */
+export function hostKeyCommand(algorithm: string): string {
+  const kind = algorithm.startsWith("ecdsa") ? "ecdsa" : algorithm.includes("ed25519") ? "ed25519" : "rsa";
+  return `ssh-keygen -lf /etc/ssh/ssh_host_${kind}_key.pub`;
+}
+
+// ---------------------------------------------------------------- the server's certificate (ADR-0166)
+
+export interface TrustForm {
+  mode: "public" | "ca";
+  certificate: string;
+  checkName: boolean;
+}
+
+const CERTIFICATE_MAX = 65_536; // the API's
+
+/** What a database's server is to be trusted by, or what is wrong. A private key pasted with the certificate is
+ * stopped here: it never leaves the browser. */
+export function readTrust(form: TrustForm): { tls: DatabaseTlsIn } | { error: string } {
+  if (form.mode === "public") return { tls: { mode: "public", check_name: true } };
+  const certificate = form.certificate.trim();
+  if (certificate === "") return { error: "Paste the certificate, or choose its file." };
+  if (certificate.includes("PRIVATE KEY")) {
+    return { error: "This holds a private key. Nothing was sent: paste the certificate alone, and keep the key to yourself." };
+  }
+  if (!certificate.includes("-----BEGIN CERTIFICATE-----")) {
+    return { error: "This is not a certificate in PEM form, which starts with -----BEGIN CERTIFICATE-----." };
+  }
+  if (certificate.length > CERTIFICATE_MAX) return { error: "This is larger than 64 KiB: use your region's certificates, not every region's." };
+  return { tls: { mode: "ca", certificate, check_name: form.checkName } };
+}
+
+/** What a source's server is trusted by now, in words. */
+export function trustText(tls: Pick<DatabaseTls, "mode" | "check_name">, tunnelled = false): string {
+  if (tls.mode === "pinned") return "One certificate, the server's own";
+  if (tls.mode === "ca") return tls.check_name ? "Your own authority's certificate" : "Your own authority's certificate, whatever name the server's has";
+  return tunnelled ? "The SSH connection, and TLS where the database offers it" : "A public authority";
+}
+
+/** A certificate's fingerprint as `openssl x509 -fingerprint -sha256` prints it. */
+export function fingerprintText(sha256: string): string {
+  return (sha256.toUpperCase().match(/.{1,2}/g) ?? []).join(":");
+}
+
+// ---------------------------------------------------------------- why it stopped
 
 /** What a failed check, look or sync of a database means, by the connector's reason code (never the engine's words). */
 export const DATABASE_REASONS: Record<string, ReasonText> = {
@@ -127,17 +321,17 @@ export const DATABASE_REASONS: Record<string, ReasonText> = {
   rate_limited: { title: "The database is busy", help: "It has no free connections for now. Try again later." },
   unreachable: {
     title: "DCS could not reach the database",
-    help: "Check the host and port, and that its firewall accepts connections from DCS. A database that is not open to the internet needs an SSH tunnel or the DCS Bridge, which are coming.",
+    help: "Check the host and port, and that its firewall accepts connections from DCS. One that is not open to the internet is reached through an SSH server of yours: choose that way under Where it is.",
   },
   vendor_error: { title: "The database had a problem", help: "It answered with an error of its own. Try again later." },
   invalid_settings: { title: "Settings do not fit", help: "The database does not accept these settings. Check the host, the port and the names." },
   blocked_address: {
     title: "Address not allowed",
-    help: "DCS connects only to public internet addresses, and this host has a private one. A database inside your network needs an SSH tunnel or the DCS Bridge, which are coming.",
+    help: "DCS connects only to public internet addresses, and this host has a private one. One inside your network is reached through an SSH server of yours: choose that way under Where it is.",
   },
   tls_failed: {
     title: "The connection could not be secured",
-    help: "DCS reads a database only over TLS, with a certificate for this host name that a public authority signed. Check the host name, and that the server offers TLS.",
+    help: "The server offers no TLS, or DCS does not trust its certificate: it is for another host name, or signed by an authority of your own or your provider's. Check the host name, or say what to trust it by.",
   },
   cost_limit: {
     title: "It would cost you too much",
@@ -186,8 +380,30 @@ export const DATABASE_REASONS: Record<string, ReasonText> = {
   source_deleted: { title: "Source removed", help: "The source was removed before the sync began." },
 };
 
-export function databaseReason(code: string | null | undefined): ReasonText | undefined {
+/** The same of a warehouse, where they mean something else: no host, no port, no password, and a vendor's address. */
+export const WAREHOUSE_REASONS: Record<string, ReasonText> = {
+  unauthorized: {
+    title: "The warehouse refused the sign-in",
+    help: "It did not accept DCS's key or sign-in. Check that the lines were run with the key shown, for the account and user named in the settings.",
+  },
+  forbidden: {
+    title: "Not allowed",
+    help: "The warehouse signed DCS in, but lets it read nothing here. Run the lines that give it access again. If you named a warehouse of your own, let DCS use that one too.",
+  },
+  not_found: { title: "Not found", help: "The account, project or database was not found, or DCS may not see it. Check the settings." },
+  rate_limited: { title: "The warehouse asked DCS to slow down", help: "It refused more requests for now, or a limit of your account's is reached. Try again later." },
+  unreachable: { title: "The warehouse did not answer", help: "Check the account in the settings, and try again in a few minutes." },
+  vendor_error: { title: "The warehouse had a problem", help: "It answered with an error of its own. Try again later." },
+  invalid_settings: { title: "Settings do not fit", help: "The warehouse does not accept these settings. Check the names, and paste the key again whole." },
+  tls_failed: { title: "The connection could not be secured", help: "The warehouse's address did not show its vendor's certificate. Check the account in the settings." },
+  timed_out: { title: "The warehouse took too long", help: "A query ran past the time DCS allows. Reading a table's changes by the column it is partitioned or clustered by usually helps." },
+  source_needs_reauth: { title: "The warehouse stopped accepting DCS's sign-in", help: "Sign in again, or give it DCS's key again, in Settings." },
+};
+
+/** `connector`: the source's, where it is known; a warehouse's reasons have words of their own. */
+export function databaseReason(code: string | null | undefined, connector?: string | null): ReasonText | undefined {
   if (!code) return undefined;
+  if (isWarehouse(connector) && Object.prototype.hasOwnProperty.call(WAREHOUSE_REASONS, code)) return WAREHOUSE_REASONS[code];
   if (Object.prototype.hasOwnProperty.call(DATABASE_REASONS, code)) return DATABASE_REASONS[code];
   return { title: "Stopped", help: `The sync stopped (${code}).` };
 }

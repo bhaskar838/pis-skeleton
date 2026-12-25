@@ -256,5 +256,6 @@ describe("OAuth sign-in", () => {
     expect(needsSignIn({ status: "needs_reauth", api: { ...api, credential: true } })).toBe(true);
     expect(needsSignIn({ status: "needs_reauth", api: { auth_type: "api_key", credential: false } })).toBe(false);
     expect(needsSignIn({ status: "active", api: null })).toBe(false);
+    expect(needsSignIn({ status: "needs_reauth", api: null, database: { ...api, credential: false } })).toBe(true); // a warehouse
   });
 });

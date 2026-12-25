@@ -234,6 +234,8 @@ describe("database sources (P5-T8a)", () => {
   it("say why they stopped in a database's words", () => {
     expect(runReason("unauthorized", "database")?.title).toBe("The database refused the sign-in");
     expect(runReason("key_not_unique", "database")?.help).toMatch(/Tables tab/);
+    expect(runReason("unauthorized", "database", "snowflake")?.title).toBe("The warehouse refused the sign-in");
+    expect(runReason("unauthorized", "database", "postgres")?.title).toBe("The database refused the sign-in");
   });
 
   it("walk a sync's steps by table and row", () => {

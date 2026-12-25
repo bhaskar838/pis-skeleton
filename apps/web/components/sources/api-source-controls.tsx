@@ -6,11 +6,13 @@
  * once, cleared from the form, and never shown again. An OAuth source (P4-T5b2, ADR-0122) signs in again at its
  * provider's page instead (`SignInControl`). Its schedule (P4-T6a, ADR-0125): the default, its own interval, or off.
  * Its webhooks (P4-T6c, ADR-0127): the address its app sends them to and a signing secret, shown once.
- * A database source (P5-T8a, ADR-0156) uses the same controls, but for its tables (`database-tables.tsx`).
+ * A database source (P5-T8a, ADR-0156) uses the same controls, but for its tables (`database-tables.tsx`) and where it is
+ * (`database-connection.tsx`).
  */
 import type {
   ApiWebhook,
   Connector,
+  ConnectorAuthField,
   ConnectorWebhooks,
   DiscoveredStream,
   Source,
@@ -75,12 +77,15 @@ export function SignInControl({
 export function SyncControls({
   sourceId,
   channel = "api",
+  connector,
   ready,
   sync,
   check,
 }: {
   sourceId: string;
   channel?: string;
+  /** A database's connector: a warehouse's reasons have words of their own. */
+  connector?: string;
   /** Active, with a credential (and a database's tables): anything else and the API refuses a sync. */
   ready: boolean;
   sync: (sourceId: string) => Promise<SyncResult>;
@@ -107,7 +112,7 @@ export function SyncControls({
       if (!result.ok) setMessage({ tone: "danger", title: result.error });
       else if (result.check.ok) setMessage({ tone: "success", title: "Signed in: DCS can read your data." });
       else {
-        const reason = runReason(result.check.reason, channel);
+        const reason = runReason(result.check.reason, channel, connector);
         setMessage({ tone: "danger", title: reason?.title ?? "Sign-in refused", help: reason?.help });
       }
     });
@@ -189,6 +194,99 @@ export function StreamSettings({
   );
 }
 
+/** A credential typed in place of the one DCS holds: sent once, and cleared from the form. */
+export function ReplaceCredential({
+  sourceId,
+  fields,
+  help,
+  save,
+}: {
+  sourceId: string;
+  fields: ConnectorAuthField[];
+  help?: string | null;
+  save: (sourceId: string, patch: { credentials: Record<string, string> }) => Promise<SourceResult>;
+}) {
+  const [credentials, setCredentials] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [message, setMessage] = useState<{ tone: "success" | "danger"; text: string }>();
+  const [pending, startTransition] = useTransition();
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const typed = credentialValues(fields, credentials);
+    const found = credentialErrors(fields, typed);
+    setErrors(found);
+    if (Object.keys(found).length > 0) return;
+    setMessage(undefined);
+    startTransition(async () => {
+      const result = await save(sourceId, { credentials: typed });
+      if (!result.ok) setMessage({ tone: "danger", text: result.error });
+      else {
+        setCredentials({});
+        setMessage({ tone: "success", text: "Credential replaced. Test the sign-in on the Overview tab." });
+      }
+    });
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Replace the credential</CardTitle>
+        <CardDescription>
+          {help ?? "Make a new credential in the app, then save it here."} It replaces the one DCS holds; if saving fails, the old
+          one stays.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={submit} className="flex flex-col gap-3" aria-label="Replace the credential" noValidate>
+          <CredentialFields
+            idPrefix="credential"
+            fields={fields}
+            values={credentials}
+            errors={errors}
+            disabled={pending}
+            onChange={(k, v) => setCredentials((old) => ({ ...old, [k]: v }))}
+          />
+          <div>
+            <Button type="submit" disabled={pending}>
+              Save credential
+            </Button>
+          </div>
+          {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** An OAuth source's new sign-in, at its provider's page. */
+export function SignInAgain({
+  sourceId,
+  provider,
+  start,
+}: {
+  sourceId: string;
+  provider: string;
+  start: (sourceId: string, provider: string) => Promise<SignInResult>;
+}) {
+  const name = providerLabel(provider);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Sign in again</CardTitle>
+        <CardDescription>
+          Sign in at {name} again, with this account or another. DCS replaces the sign-in it holds once {name} sends you back;
+          if the sign-in does not finish, the old one stays.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <SignInControl sourceId={sourceId} provider={provider} start={start} />
+      </CardContent>
+    </Card>
+  );
+}
+
+/** An API source's settings and credential. A database's are `DatabaseConnection`'s. */
 export function ConnectionSettings({
   source,
   connector,
@@ -202,7 +300,7 @@ export function ConnectionSettings({
   save: (sourceId: string, patch: Patch) => Promise<SourceResult>;
   startSignIn?: (sourceId: string, provider: string) => Promise<SignInResult>;
 }) {
-  const api = source.api ?? source.database;
+  const api = source.api;
   const oauth = api?.auth_type === "oauth2" ? oauthAuth(connector) : undefined;
   const [form] = useState(() => settingsForm(connector.config_schema, api?.settings ?? {}));
   const [values, setValues] = useState<Values>(form.values);
@@ -218,18 +316,6 @@ export function ConnectionSettings({
   const [message, setMessage] = useState<{ tone: "success" | "danger"; text: string }>();
   const [pending, startTransition] = useTransition();
 
-  function run(patch: Patch, done: string, after?: () => void) {
-    setMessage(undefined);
-    startTransition(async () => {
-      const result = await save(source.id, patch);
-      if (!result.ok) setMessage({ tone: "danger", text: result.error });
-      else {
-        after?.();
-        setMessage({ tone: "success", text: done });
-      }
-    });
-  }
-
   function saveSettings(e: FormEvent) {
     e.preventDefault();
     const read = readSettings(form, values, json);
@@ -239,23 +325,17 @@ export function ConnectionSettings({
     const wrong = moved ? credentialErrors(fields, typed) : {};
     setCredentialErrors(wrong);
     if (Object.keys(wrong).length > 0) return;
-    const done = source.database
-      ? "Settings saved. They may name another database: let DCS find its tables again on the Tables tab. The next sync reads each chosen table whole."
-      : "Settings saved. The next sync uses them.";
-    run({ settings: read.settings, ...(moved ? { credentials: typed } : {}) }, done, () => {
+    setMessage(undefined);
+    startTransition(async () => {
+      const result = await save(source.id, { settings: read.settings, ...(moved ? { credentials: typed } : {}) });
+      if (!result.ok) {
+        setMessage({ tone: "danger", text: result.error });
+        return;
+      }
       setSaved(read.settings);
       if (moved) setCredentials({});
+      setMessage({ tone: "success", text: "Settings saved. The next sync uses them." });
     });
-  }
-
-  function saveCredential(e: FormEvent) {
-    e.preventDefault();
-    const typed = credentialValues(fields, credentials);
-    const found = credentialErrors(fields, typed);
-    setCredentialErrors(found);
-    if (Object.keys(found).length === 0) {
-      run({ credentials: typed }, "Credential replaced. Test the sign-in on the Overview tab.", () => setCredentials({}));
-    }
   }
 
   return (
@@ -306,46 +386,10 @@ export function ConnectionSettings({
         </Card>
       ) : null}
       {oauth?.provider && canWrite && startSignIn ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Sign in again</CardTitle>
-            <CardDescription>
-              Sign in at {providerLabel(oauth.provider)} again, with this account or another. DCS replaces the sign-in it holds
-              once {providerLabel(oauth.provider)} sends you back; if the sign-in does not finish, the old one stays.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <SignInControl sourceId={source.id} provider={oauth.provider} start={startSignIn} />
-          </CardContent>
-        </Card>
+        <SignInAgain sourceId={source.id} provider={oauth.provider} start={startSignIn} />
       ) : null}
       {fields.length > 0 && canWrite && !moved ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Replace the credential</CardTitle>
-            <CardDescription>
-              {auth?.help ?? "Make a new credential in the app, then save it here."} It replaces the one DCS holds; if
-              saving fails, the old one stays.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={saveCredential} className="flex flex-col gap-3" aria-label="Replace the credential" noValidate>
-              <CredentialFields
-                idPrefix="credential"
-                fields={fields}
-                values={credentials}
-                errors={credentialErrorsShown}
-                disabled={pending}
-                onChange={(k, v) => setCredentials((old) => ({ ...old, [k]: v }))}
-              />
-              <div>
-                <Button type="submit" disabled={pending}>
-                  Save credential
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
+        <ReplaceCredential sourceId={source.id} fields={fields} help={auth?.help} save={save} />
       ) : null}
     </div>
   );

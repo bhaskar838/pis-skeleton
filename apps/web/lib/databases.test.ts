@@ -1,3 +1,6 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import type { Connector, SourceColumn, SourceTable } from "@dcs/api-client";
 import { describe, expect, it } from "vitest";
 
@@ -6,19 +9,34 @@ import {
   choicesOf,
   cursorChoices,
   DATABASE_REASONS,
+  databaseAuthOption,
+  databaseAuths,
   databaseBody,
   databaseConnectors,
   databaseReason,
   defaultNamespace,
+  elsewhere,
+  engineLine,
   findTables,
+  fingerprintText,
   firstPick,
   hasKey,
+  hostKeyCommand,
+  isWarehouse,
   missingTables,
   newPassword,
   picksOf,
+  readSsh,
+  readTrust,
   rowsText,
   samePicks,
   snippetText,
+  snippetValues,
+  sshForm,
+  takesSsh,
+  trustText,
+  unconfirmed,
+  WAREHOUSE_REASONS,
   withKey,
 } from "./databases";
 
@@ -52,6 +70,23 @@ function table(extra: Partial<SourceTable> = {}): SourceTable {
     ...extra,
   };
 }
+
+interface Spec {
+  connector: string;
+  auth: Connector["auth"];
+  database: { engine: string; networks: string[]; transport: string; snippet: { text: string } };
+  config_schema: { properties: Record<string, { default?: unknown }> };
+}
+
+/** The spec of every database connector this release ships, as the API reads them. */
+const SHIPPED: Spec[] = (() => {
+  const root = resolve(__dirname, "../../../connectors");
+  return readdirSync(root)
+    .map((id) => resolve(root, id, "src", `dcs_connector_${id}`, "spec.json"))
+    .filter(existsSync)
+    .map((path) => JSON.parse(readFileSync(path, "utf8")) as Spec)
+    .filter((spec) => Boolean(spec.database));
+})();
 
 const COLUMNS: SourceColumn[] = [
   { name: "day", type: "DATE", nullable: false, cursor: true },
@@ -108,6 +143,43 @@ describe("the read-only user's snippet", () => {
     expect(made).toEqual([{ user: "a", pwd: password, roles: [{ role: "read", db: "s" }] }]);
   });
 
+  it("writes BigQuery's as shell commands, a project of a domain as Google writes its accounts", () => {
+    const text = "gcloud x --project={{database}} --member=serviceAccount:dcs-reader@{{database}}.iam.gserviceaccount.com";
+    expect(snippetText("bigquery", text, snippetValues({ project: "acme-analytics-314159" }))).toBe(
+      "gcloud x --project=acme-analytics-314159 --member=serviceAccount:dcs-reader@acme-analytics-314159.iam.gserviceaccount.com",
+    );
+    expect(snippetText("bigquery", text, snippetValues({ project: "example.com:shop-1" }))).toBe(
+      "gcloud x --project=example.com:shop-1 --member=serviceAccount:dcs-reader@shop-1.example.com.iam.gserviceaccount.com",
+    );
+    expect(snippetText("bigquery", text, snippetValues({}))).toContain("--project=PROJECT_ID "); // no < for a shell to read
+    expect(snippetText("bigquery", text, snippetValues({ project: "x; rm -rf ~ 'y'" }))).toContain(
+      "--project='x; rm -rf ~ '\\''y'\\''' --member=serviceAccount:dcs-reader@'x; rm -rf ~ '\\''y'\\'''.iam",
+    );
+  });
+
+  it("writes Snowflake's names as DCS reads them: plain ones without quotes, any other exactly", () => {
+    const text = "CREATE USER {{user}};\nGRANT USAGE ON DATABASE {{database}} TO ROLE {{user}};\nSET RSA_PUBLIC_KEY = '{{public_key}}';";
+    const filled = (database: string) => snippetText("snowflake", text, snippetValues({ user: "DCS_READER", database }, { public_key: "MIIB+/=" }));
+    expect(filled("analytics")).toBe(
+      "CREATE USER DCS_READER;\nGRANT USAGE ON DATABASE analytics TO ROLE DCS_READER;\nSET RSA_PUBLIC_KEY = 'MIIB+/=';",
+    );
+    expect(filled("Sales 2026")).toContain('ON DATABASE "Sales 2026" TO');
+    expect(filled('"Sales"')).toContain('ON DATABASE "Sales" TO'); // typed in quotes: that exact name
+    expect(filled('"a" TO ROLE x; DROP DATABASE y; --"')).toContain('ON DATABASE "a"" TO ROLE x; DROP DATABASE y; --" TO');
+  });
+
+  it("knows how to quote for every engine this release connects, and fills every marker in", () => {
+    expect(SHIPPED.map((s) => s.connector)).toEqual(expect.arrayContaining(["bigquery", "mariadb", "mongodb", "mysql", "postgres", "snowflake"]));
+    for (const spec of SHIPPED) {
+      const settings = Object.fromEntries(Object.keys(spec.config_schema.properties).map((k) => [k, "acme-shop"]));
+      const more = { user: "dcs_reader", password: "s3cret", namespace: "public", public_key: "MIIB" };
+      const { engine, snippet } = spec.database;
+      const filled = snippetText(engine, snippet.text, snippetValues(settings, more));
+      expect(filled, engine).not.toMatch(/\{\{|<\w+>|PROJECT_ID/);
+      expect(filled, engine).toContain("acme-shop");
+    }
+  });
+
   it("leaves an engine it cannot quote for as the spec has it", () => {
     expect(snippetText("sybase", SNIPPET, { user: "dcs" })).toBe(SNIPPET);
     expect(snippetText("postgres", "{{constructor}}", {})).toBe("<constructor>");
@@ -154,6 +226,113 @@ describe("databaseBody", () => {
   });
 });
 
+describe("how DCS signs in", () => {
+  const auths = (id: string) => databaseAuths(SHIPPED.find((s) => s.connector === id) ?? { auth: [] });
+
+  it("offers each engine's own ways, and names them for their owner", () => {
+    expect(auths("postgres").map(databaseAuthOption)).toEqual(["Username and password"]);
+    expect(auths("bigquery").map(databaseAuthOption)).toEqual(["Sign in with Google", "Service account key (JSON)"]);
+    expect(auths("snowflake").map(databaseAuthOption)).toEqual(["A key DCS made"]);
+    expect(databaseAuths({ auth: [{ type: "oauth2" }, { type: "api_key", fields: [] }] })).toEqual([]);
+  });
+
+  it("sends nothing for a sign-in at the vendor's page or a key DCS makes", () => {
+    for (const [id, type] of [["bigquery", "oauth2"], ["snowflake", "generated_key_pair"]] as const) {
+      const auth = auths(id).find((a) => a.type === type);
+      const built = databaseBody({ connector: { connector: id, auth: auths(id) }, auth, name: "W", values: { password: "x" }, settings: { a: 1 } });
+      expect(built).toEqual({ body: { channel: "database", connector: id, auth_type: type, name: "W", settings: { a: 1 } } });
+    }
+  });
+
+  it("tells the warehouses from the databases, and which take an SSH server", () => {
+    for (const spec of SHIPPED) {
+      expect(isWarehouse(spec.connector), spec.connector).toBe(spec.database.transport === "https");
+    }
+    const line = (id: string) => engineLine(SHIPPED.find((s) => s.connector === id) as unknown as Connector);
+    expect([line("postgres"), line("snowflake")]).toEqual([
+      "Over TLS or through your SSH server, with a read-only user",
+      "At its vendor's own address, reading only",
+    ]);
+    expect(takesSsh({ database: undefined })).toBe(false);
+  });
+});
+
+describe("the way there", () => {
+  const direct = { mode: "direct" as const, port: 22 };
+  const tunnel = { mode: "tunnel" as const, host: "bastion.example.com", port: 22, user: "dcs" };
+
+  it("reads the SSH server's fields as the API does", () => {
+    expect(readSsh(sshForm())).toEqual({ ssh: direct });
+    expect(readSsh({ mode: "tunnel", host: " bastion.example.com ", port: "", user: "dcs" })).toEqual({ ssh: tunnel });
+    expect(readSsh({ mode: "tunnel", host: "ssh://dcs@bastion", port: "70000", user: "a b" })).toEqual({
+      errors: {
+        host: "The server's name or address alone, without ssh:// or a user.",
+        user: "This does not look like a user's name.",
+        port: "A port from 1 to 65535.",
+      },
+    });
+    expect(readSsh({ mode: "tunnel", host: "", port: "22", user: "" })).toEqual({ errors: { host: "Required.", user: "Required." } });
+    const now = { host: "bastion.example.com", port: 2222, user: "dcs", host_key: null, public_key: null, authorized_key: null };
+    expect(sshForm(now)).toEqual({ mode: "tunnel", host: "bastion.example.com", port: "2222", user: "dcs" });
+  });
+
+  it("asks for the credential again when it would go to another host", () => {
+    const connector = { hosts: ["host"] };
+    const settings = { host: "db.example.com", port: 5432 };
+    const from = (ssh?: typeof tunnel) => (now: Parameters<typeof elsewhere>[2]) => elsewhere(connector, { settings, ssh }, now);
+    expect(from()({ settings: { ...settings, port: 6432 }, ssh: direct })).toBe(false);
+    expect(from()({ settings: { ...settings, host: "db2.example.com" }, ssh: direct })).toBe(true);
+    expect(from()({ settings, ssh: tunnel })).toBe(true); // the name now means what the SSH server says
+    expect(from(tunnel)({ settings, ssh: direct })).toBe(true);
+    expect(from(tunnel)({ settings, ssh: { ...tunnel, host: "Bastion.example.com.", port: 2222 } })).toBe(false); // the same server
+    expect(from(tunnel)({ settings, ssh: { ...tunnel, host: "other.example.com" } })).toBe(true);
+  });
+
+  it("says when a host key waits for its owner, and what prints the same fingerprint", () => {
+    const key = { algorithm: "ssh-ed25519", fingerprint: "SHA256:x", key: "ssh-ed25519 AAAA" };
+    const ssh = { host: "b", port: 22, user: "dcs", public_key: null, authorized_key: null };
+    expect([unconfirmed(null), unconfirmed({ ssh: null }), unconfirmed({ ssh: { ...ssh, host_key: null } }), unconfirmed({ ssh: { ...ssh, host_key: key } })]).toEqual([
+      false,
+      false,
+      true,
+      false,
+    ]);
+    expect(["ssh-ed25519", "ecdsa-sha2-nistp256", "ssh-rsa"].map(hostKeyCommand)).toEqual([
+      "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub",
+      "ssh-keygen -lf /etc/ssh/ssh_host_ecdsa_key.pub",
+      "ssh-keygen -lf /etc/ssh/ssh_host_rsa_key.pub",
+    ]);
+  });
+});
+
+describe("what a server is trusted by", () => {
+  const PEM = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----";
+
+  it("takes a certificate, and never a private key", () => {
+    expect(readTrust({ mode: "public", certificate: "left over", checkName: false })).toEqual({ tls: { mode: "public", check_name: true } });
+    expect(readTrust({ mode: "ca", certificate: ` ${PEM}\n`, checkName: false })).toEqual({ tls: { mode: "ca", certificate: PEM, check_name: false } });
+    const refused = (certificate: string) => {
+      const read = readTrust({ mode: "ca", certificate, checkName: true });
+      return "error" in read ? read.error : "";
+    };
+    expect(refused("")).toMatch(/^Paste/);
+    expect(refused("MIIB")).toMatch(/not a certificate in PEM form/);
+    expect(refused(`${PEM}\n-----BEGIN RSA PRIVATE KEY-----`)).toMatch(/private key. Nothing was sent/);
+    expect(refused(PEM + "x".repeat(70_000))).toMatch(/larger than 64 KiB/);
+  });
+
+  it("says it in words", () => {
+    const words = (mode: "public" | "ca" | "pinned", check_name = true, tunnelled = false) => trustText({ mode, check_name }, tunnelled);
+    expect([words("public"), words("public", true, true)]).toEqual(["A public authority", "The SSH connection, and TLS where the database offers it"]);
+    expect([words("ca"), words("ca", false), words("pinned")]).toEqual([
+      "Your own authority's certificate",
+      "Your own authority's certificate, whatever name the server's has",
+      "One certificate, the server's own",
+    ]);
+    expect(fingerprintText("0a1bff")).toBe("0A:1B:FF");
+  });
+});
+
 describe("databaseReason", () => {
   it("words every reason a database gives, and falls back with the code", () => {
     const codes = ["unauthorized", "forbidden", "not_found", "rate_limited", "unreachable", "vendor_error", "invalid_settings"];
@@ -165,6 +344,16 @@ describe("databaseReason", () => {
     expect(databaseReason("odd")).toEqual({ title: "Stopped", help: "The sync stopped (odd)." });
     expect(databaseReason("toString")?.title).toBe("Stopped");
     expect(databaseReason(null)).toBeUndefined();
+  });
+
+  it("words a warehouse's as a warehouse's: no host, port or password", () => {
+    for (const code of Object.keys(WAREHOUSE_REASONS)) {
+      const { title, help } = databaseReason(code, "snowflake") ?? { title: "", help: "" };
+      expect(databaseReason(code, "postgres"), code).toBe(DATABASE_REASONS[code]);
+      expect(`${title} ${help}`, code).not.toMatch(/\b(host|port|password|firewall|database server)\b/);
+    }
+    expect(databaseReason("cost_limit", "bigquery")).toBe(DATABASE_REASONS.cost_limit); // a warehouse's already
+    expect(databaseReason("toString", "bigquery")?.title).toBe("Stopped");
   });
 });
 

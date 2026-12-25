@@ -248,11 +248,12 @@ export function runSteps(d: SourceRunDetail): RunStep[] {
 // ---------------------------------------------------------------- API sources (P4-T9a) and databases (P5-T8a)
 
 /** Why a run stopped, in words: a synced source's reasons are the connector's codes, a file's (in capitals) the
- * parser's. A synced source has both when its syncs hand files over. */
-export function runReason(code: string | null | undefined, channel: string, adapter?: string | null): ReasonText | undefined {
-  if (channel === "bridge") return bridgeReason(code, adapter);
+ * parser's. A synced source has both when its syncs hand files over. `kind`: a paired computer's adapter, or a
+ * database's connector, where it is known. */
+export function runReason(code: string | null | undefined, channel: string, kind?: string | null): ReasonText | undefined {
+  if (channel === "bridge") return bridgeReason(code, kind);
   if (!isSynced(channel) || (code && Object.prototype.hasOwnProperty.call(REASONS, code))) return reasonText(code);
-  return channel === "database" ? databaseReason(code) : checkReason(code);
+  return channel === "database" ? databaseReason(code, kind) : checkReason(code);
 }
 
 export const STREAM_STATUS: Record<SourceRunStream["status"], { label: string; tone: Tone }> = {
@@ -346,7 +347,7 @@ function readNote(d: SourceRunDetail, totals: SyncTotals): string | undefined {
  * failed, or it never began); one with streams read and no batch stopped before recording. A partial sync recorded
  * what it read. A sync that hands files over ends there: what is in them is read in runs of their own.
  */
-export function syncSteps(d: SourceRunDetail): SyncStep[] {
+export function syncSteps(d: SourceRunDetail, connector?: string): SyncStep[] {
   const streams = d.streams ?? [];
   const totals = syncTotals(streams);
   const finished = isRunFinished(d.status);
@@ -363,7 +364,7 @@ export function syncSteps(d: SourceRunDetail): SyncStep[] {
     handed_over: files > 0,
   };
   const notes: Partial<Record<SyncStep["key"], string>> = {
-    signed_in: done.signed_in ? undefined : runReason(d.reason, d.channel, adapter)?.title,
+    signed_in: done.signed_in ? undefined : runReason(d.reason, d.channel, adapter ?? connector)?.title,
     answered: done.answered
       ? undefined
       : finished

@@ -30,6 +30,7 @@ import {
 
 export interface DatabaseTablesProps {
   sourceId: string;
+  connector?: string;
   /** What DCS last found; null: it has not looked yet. */
   initial: SourceTables | null;
   chosen: TableChoice[];
@@ -50,6 +51,7 @@ const NONE: SourceTables = { tables: [], left_out: 0, found_at: null, looked_at:
 
 export function DatabaseTables({
   sourceId,
+  connector,
   initial,
   chosen,
   canWrite,
@@ -144,7 +146,7 @@ export function DatabaseTables({
   const missing = held.found_at ? missingTables(picks, held.tables) : [];
   const matching = findTables(held.tables, query).filter((t) => !onlyChosen || Boolean(picks[t.stream]));
   const shown = matching.slice(0, SHOWN_MAX);
-  const reason = databaseReason(held.reason);
+  const reason = databaseReason(held.reason, connector);
 
   return (
     <section className="flex flex-col gap-3" aria-label="Tables to read">

@@ -1,4 +1,4 @@
-import type { DatasetList, SourceRunDetail } from "@dcs/api-client";
+import type { DatasetList, Source, SourceRunDetail } from "@dcs/api-client";
 import {
   Badge,
   Card,
@@ -103,10 +103,14 @@ export default async function RunPage({ params }: Props) {
   const database = d.channel === "database";
   const part = partWords(d.channel);
   const Parts = database ? "Tables" : "Streams";
-  const reason = runReason(d.reason, d.channel, d.bridge?.adapter);
+  // a warehouse's reasons have words of their own (P5-T8c): which connector it is, the source says
+  const stopped = database && Boolean(d.reason || d.streams?.some((s) => s.reason));
+  const source = stopped ? await call<Source>(`/v1/sources/${sourceId}`, { org }) : undefined;
+  const connector = source?.ok ? source.data.database?.connector : undefined;
+  const reason = runReason(d.reason, d.channel, d.bridge?.adapter ?? connector);
   const folder = isFolder(d.bridge?.adapter);
   const left = leftInFolder(d.bridge);
-  const steps: (RunStep | SyncStep)[] = api ? syncSteps(d) : runSteps(d);
+  const steps: (RunStep | SyncStep)[] = api ? syncSteps(d, connector) : runSteps(d);
   const streams = d.streams ?? [];
   const totals = syncTotals(streams);
   const finished = isRunFinished(d.status);
@@ -306,7 +310,7 @@ export default async function RunPage({ params }: Props) {
             <TBody>
               {streams.map((s) => {
                 const sst = streamStatus(s.status);
-                const notes = [runReason(s.reason, d.channel)?.title, logText(s.logs)].filter(Boolean).join(" · ");
+                const notes = [runReason(s.reason, d.channel, connector)?.title, logText(s.logs)].filter(Boolean).join(" · ");
                 return (
                   <TR key={s.name} data-stream={s.name}>
                     <TD className="font-medium">{s.name}</TD>

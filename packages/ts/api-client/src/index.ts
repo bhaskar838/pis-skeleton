@@ -54,6 +54,15 @@ export type ApiSource = Schemas["ApiSourceOut"];
 /** Database sources (S-04, S-08; P5-T2a, P5-T8a, ADR-0154). */
 export type DatabaseSourceIn = Schemas["DatabaseSourceIn"];
 export type DatabaseSource = Schemas["DatabaseSourceOut"];
+/** What its server is trusted by (ADR-0166), and the SSH server it is reached through (ADR-0175). */
+export type DatabaseTls = Schemas["DatabaseTlsOut"];
+export type DatabaseTlsIn = Schemas["DatabaseTlsIn"];
+export type Certificate = Schemas["CertificateOut"];
+export type ServerCertificate = Schemas["ServerCertificateOut"];
+export type DatabaseSsh = Schemas["DatabaseSshOut"];
+export type DatabaseSshIn = Schemas["DatabaseSshIn"];
+export type SshHostKey = Schemas["SshHostKeyOut"];
+export type ShownHostKey = Schemas["ShownHostKeyOut"];
 export type SourceTables = Schemas["SourceTablesOut"];
 export type SourceTable = Schemas["SourceTableOut"];
 export type SourceTableDetail = Schemas["SourceTableDetailOut"];

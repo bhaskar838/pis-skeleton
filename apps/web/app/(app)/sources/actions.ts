@@ -11,7 +11,8 @@
  * for the person who asked to paste into their app's webhook settings, once. It is never kept by the web app.
  * A drive source (P4-T8b, ADR-0148): how its files are picked, a folder listed by DCS, and the picks saved; no
  * token passes through these. A database source (P5-T8a, ADR-0156): connect one, look into it, one table's columns, and
- * the tables it reads (through `updateConnection`). Paired computers (S-07, P5-T8b, ADR-0164): a pairing code, shown
+ * the tables it reads (through `updateConnection`); what its server shows, for its owner to compare, and a new key pair of
+ * DCS's own (P5-T8c, ADR-0176): public halves only. Paired computers (S-07, P5-T8b, ADR-0164): a pairing code, shown
  * once and kept nowhere; the companies open in Tally on one, asked now; one of them made a source and synced; revoking.
  */
 import type {
@@ -20,6 +21,8 @@ import type {
   BridgeSettingsIn,
   BridgeSourceIn,
   DatabaseSourceIn,
+  DatabaseSshIn,
+  DatabaseTlsIn,
   DriveListing,
   DrivePicker,
   OAuthStart,
@@ -29,6 +32,8 @@ import type {
   SourceRun,
   SourceRunDetail,
   SourceScheduleIn,
+  ServerCertificate,
+  ShownHostKey,
   SourceTableDetail,
   SourceTables,
   TableChoice,
@@ -102,9 +107,31 @@ const connectSchema = z.object({
   settings: settingsSchema.default({}),
   streams: streamsSchema.min(1, "Choose at least one kind of data to read."),
 });
+/** The API's rules decide; a private key is refused here too, before it leaves this server (`readTrust`). */
+const tlsSchema = z
+  .object({
+    mode: z.enum(["public", "ca", "pinned"]),
+    certificate: z
+      .string()
+      .max(65_536, "The certificate is larger than 64 KiB.")
+      .refine((pem) => !pem.includes("PRIVATE KEY"), "This holds a private key: send the certificate alone.")
+      .nullable()
+      .optional(),
+    check_name: z.boolean(),
+  })
+  .strict();
+const sshSchema = z
+  .object({
+    mode: z.enum(["direct", "tunnel"]),
+    host: z.string().min(1).max(253).nullable().optional(),
+    port: z.number().int().min(1).max(65_535),
+    user: z.string().min(1).max(64).nullable().optional(),
+    host_key: z.string().max(4096).nullable().optional(),
+  })
+  .strict();
 const databaseSchema = connectSchema
-  .omit({ streams: true, channel: true, credentials: true })
-  .extend({ channel: z.literal("database"), credentials: credentialsSchema });
+  .omit({ streams: true, channel: true })
+  .extend({ channel: z.literal("database"), tls: tlsSchema.optional(), ssh: sshSchema.optional() });
 const columnName = z.string().min(1).max(300);
 const tablesSchema = z
   .array(z.object({ stream: z.string().min(1).max(64), cursor: columnName.nullable(), key: z.array(columnName).max(32) }).strict())
@@ -115,6 +142,8 @@ const connectionSchema = z
     tables: tablesSchema.optional(),
     settings: settingsSchema.optional(),
     credentials: credentialsSchema.optional(),
+    tls: tlsSchema.optional(),
+    ssh: sshSchema.optional(),
   })
   .refine((p) => Object.values(p).some((v) => v !== undefined), "Nothing to change.");
 
@@ -151,7 +180,14 @@ export async function connectPlannedSource(planItemId: string, body: ApiSourceIn
 
 export async function updateConnection(
   sourceId: string,
-  patch: { streams?: string[]; tables?: TableChoice[]; settings?: Record<string, unknown>; credentials?: Record<string, string> },
+  patch: {
+    streams?: string[];
+    tables?: TableChoice[];
+    settings?: Record<string, unknown>;
+    credentials?: Record<string, string>;
+    tls?: DatabaseTlsIn;
+    ssh?: DatabaseSshIn;
+  },
 ): Promise<SourceResult> {
   const { membership } = await requireContext();
   const sid = id.safeParse(sourceId);
@@ -309,7 +345,8 @@ export async function saveDriveFiles(sourceId: string, picks: unknown): Promise<
 export type LookResult = { ok: true; tables: SourceTables; looking: boolean } | { ok: false; error: string };
 export type TableResult = { ok: true; table: SourceTableDetail } | { ok: false; error: string };
 
-/** Connect a database as the read-only user the snippet made. Its password goes to control-api and nowhere else. */
+/** Connect a database as the read-only user the snippet made. Its password goes to control-api and nowhere else; one
+ * signed in to at its vendor's page, or with a key DCS makes, sends none. */
 export async function connectDatabase(body: DatabaseSourceIn): Promise<SourceResult> {
   const { membership } = await requireContext();
   const parsed = databaseSchema.safeParse(body);
@@ -356,6 +393,40 @@ export async function tableColumns(sourceId: string, stream: string): Promise<Ta
   const result = await call<SourceTableDetail>(`/v1/sources/${sid.data}/tables/${stream}`, { org: membership.org_id });
   if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
   return { ok: true, table: result.data };
+}
+
+export type CertificateResult = { ok: true; shown: ServerCertificate } | { ok: false; error: string };
+export type HostKeyResult = { ok: true; shown: ShownHostKey } | { ok: false; error: string };
+
+/** The certificate the database's server shows now, unverified, for its owner to compare (ADR-0166). */
+export async function serverCertificate(sourceId: string): Promise<CertificateResult> {
+  const { membership } = await requireContext();
+  const sid = id.safeParse(sourceId);
+  if (!sid.success) return { ok: false, error: "Invalid request." };
+  const result = await call<ServerCertificate>(`/v1/sources/${sid.data}/certificate`, { method: "POST", org: membership.org_id });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  return { ok: true, shown: result.data };
+}
+
+/** The host key the source's SSH server shows now, for its owner to compare and confirm (ADR-0175). */
+export async function sshHostKey(sourceId: string): Promise<HostKeyResult> {
+  const { membership } = await requireContext();
+  const sid = id.safeParse(sourceId);
+  if (!sid.success) return { ok: false, error: "Invalid request." };
+  const result = await call<ShownHostKey>(`/v1/sources/${sid.data}/ssh-host-key`, { method: "POST", org: membership.org_id });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  return { ok: true, shown: result.data };
+}
+
+/** A new key pair of DCS's own for the source, in place of the one it holds: only the public half is ever answered. */
+export async function makeKeyPair(sourceId: string): Promise<SourceResult> {
+  const { membership } = await requireContext();
+  const sid = id.safeParse(sourceId);
+  if (!sid.success) return { ok: false, error: "Invalid request." };
+  const result = await call<Source>(`/v1/sources/${sid.data}/key-pair`, { method: "POST", org: membership.org_id });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  revalidatePath(`/sources/${sid.data}`);
+  return { ok: true, source: result.data };
 }
 
 // ---------------------------------------------------------------- paired computers (S-07, S-08; P5-T8b, ADR-0164)

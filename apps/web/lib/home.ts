@@ -178,11 +178,15 @@ export function attentionTasks(parts: {
     });
   }
   for (const s of (parts.sources ?? []).filter(signInDue).slice(0, 3)) {
-    const what = s.channel === "database" ? "save its user's new password" : "sign in to its app again";
+    const how = s.database?.auth_type;
+    const again = how === "oauth2" ? "sign in to it again" : how === "generated_key_pair" ? "give it DCS's key again" : "save its user's new password";
+    const what = s.channel === "database" ? again : "sign in to its app again";
     tasks.push({ text: `${s.name}: ${what} to keep it syncing`, href: `/sources/${s.id}` });
   }
   for (const s of (parts.sources ?? []).filter((s) => failing(s) && !signInDue(s)).slice(0, 3)) {
-    tasks.push({ text: `${s.name}: its last ${isSynced(s.channel) ? "sync" : "file"} needs attention`, href: `/sources/${s.id}` });
+    if (s.status === "error" && s.database?.ssh) {
+      tasks.push({ text: `${s.name}: its SSH server showed another host key. Check that it is yours`, href: `/sources/${s.id}?tab=settings` });
+    } else tasks.push({ text: `${s.name}: its last ${isSynced(s.channel) ? "sync" : "file"} needs attention`, href: `/sources/${s.id}` });
   }
   for (const c of away(parts.computers ?? null).slice(0, 3)) {
     tasks.push({

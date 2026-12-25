@@ -47,12 +47,19 @@ export function authLabel(type: string): string {
       api_key_pair: "Key ID and secret",
       basic: "Username and password",
       bearer: "Access token",
+      generated_key_pair: "A key DCS made",
       oauth2: "Sign in with the app",
     }[type] ?? type.replaceAll("_", " ")
   );
 }
 
-const NAMES: Record<string, string> = { mariadb: "MariaDB", mongodb: "MongoDB", mysql: "MySQL", postgres: "PostgreSQL" };
+const NAMES: Record<string, string> = {
+  bigquery: "BigQuery",
+  mariadb: "MariaDB",
+  mongodb: "MongoDB",
+  mysql: "MySQL",
+  postgres: "PostgreSQL",
+};
 
 /** A connector's name in words: its ID with a capital (the spec has no title), or the name its ID cannot give. */
 export function connectorLabel(id: string): string {
@@ -322,7 +329,11 @@ export function signinNotice(signin: string | undefined, reason?: string): Signi
   return why ? { ...text, help: why } : text;
 }
 
-/** An OAuth source that needs its owner to sign in: none held yet, or the app stopped accepting it. */
-export function needsSignIn(source: { status: string; api?: { auth_type: string; credential: boolean } | null }): boolean {
-  return source.api?.auth_type === "oauth2" && (!source.api.credential || source.status === "needs_reauth");
+type SignedIn = { auth_type: string; credential: boolean } | null;
+
+/** An OAuth source, an app's or a warehouse's, that needs its owner to sign in: none held yet, or it stopped being
+ * accepted. */
+export function needsSignIn(source: { status: string; api?: SignedIn; database?: SignedIn }): boolean {
+  const how = source.api ?? source.database;
+  return how?.auth_type === "oauth2" && (!how.credential || source.status === "needs_reauth");
 }

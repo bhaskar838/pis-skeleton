@@ -18,6 +18,10 @@ import {
   connectPlannedDatabase,
   foundTables,
   lookIntoDatabase,
+  makeKeyPair,
+  serverCertificate,
+  sshHostKey,
+  startSignIn,
   syncSource,
   tableColumns,
   updateConnection,
@@ -28,7 +32,7 @@ export const metadata: Metadata = { title: "Connect a database" };
 const CONNECTOR = /^[a-z][a-z0-9_]{1,47}$/;
 
 // S-04 (P5-T8a, ADR-0156): where the database is, the snippet that makes DCS's read-only user, the sign-in test, the
-// tables to read and a first sync. Opened from O-03 (`?plan=<item>`, ADR-0167), connecting also ticks that plan item.
+// tables to read and a first sync; and how DCS gets there and what it trusts (P5-T8c, ADR-0176). Opened from O-03 (`?plan=<item>`, ADR-0167), connecting also ticks that plan item.
 export default async function ConnectDatabasePage({
   params,
   searchParams,
@@ -58,7 +62,7 @@ export default async function ConnectDatabasePage({
       </nav>
       <PageHeader
         title={`Connect ${connectorLabel(connector.connector)}`}
-        description={`Make a user that can only read, let DCS sign in, and choose the tables. Connector version ${connector.version}.`}
+        description={`Let DCS in as a user that can only read, and choose the tables. Connector version ${connector.version}.`}
       />
       <ConnectDatabase
         connector={connector}
@@ -69,6 +73,10 @@ export default async function ConnectDatabasePage({
         found={foundTables}
         columns={tableColumns}
         sync={syncSource}
+        certificate={serverCertificate}
+        hostKey={sshHostKey}
+        newKey={makeKeyPair}
+        startSignIn={startSignIn}
       />
     </>
   );

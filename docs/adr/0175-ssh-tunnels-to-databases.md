@@ -90,7 +90,8 @@ The panel's `wheels.ssh_connect_timeout_s` (20 seconds) is how long a sync waits
 so that the tunnel, the database and one statement fit in the 25 seconds a person waits.
 
 ## Consequences
-- S-04's and S-08's form for the server, the line and the host key is P5-T8c's; until then only the API makes a tunnel.
+- S-04's and S-08's form for the server, the line and the host key is P5-T8c's (ADR-0176); until then only the API makes a
+  tunnel.
 - A tunnel is opened per session, so a sync of forty tables signs in to the SSH server some forty times. Servers that
   ban an address for many sign-ins count failed ones, which these are not.
 - The owner compares the fingerprint. One who confirms without looking is no worse off than with any SSH client's first

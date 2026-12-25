@@ -159,6 +159,18 @@ describe("H-01's attention and toolkit (P3-T9d)", () => {
       "Shop DB: save its user's new password to keep it syncing",
       "Till DB: its last sync needs attention",
     ]);
+    // A warehouse's is its vendor's page or DCS's own key; one stopped by its SSH server's host key says so.
+    const held = (extra: object) => ({ connector: "x", settings: {}, tables: [], credential: true, credential_updated_at: null, ...extra }) as unknown as Source["database"];
+    const reached = [
+      source({ id: "a", name: "Ads", channel: "database", status: "needs_reauth", database: held({ auth_type: "oauth2" }) }),
+      source({ id: "b", name: "Lake", channel: "database", status: "needs_reauth", database: held({ auth_type: "generated_key_pair" }) }),
+      source({ id: "c", name: "Books", channel: "database", status: "error", database: held({ auth_type: "basic", ssh: { host: "b" } }) }),
+    ];
+    expect(attentionTasks({ reviews: null, sources: reached, proposals: null, deciding: { basic: false, elevated: false } })).toEqual([
+      { text: "Ads: sign in to it again to keep it syncing", href: "/sources/a" },
+      { text: "Lake: give it DCS's key again to keep it syncing", href: "/sources/b" },
+      { text: "Books: its SSH server showed another host key. Check that it is yours", href: "/sources/c?tab=settings" },
+    ]);
     // A source to sign in to again comes before failing ones, and is not listed twice when its sync failed too.
     const signIn = source({ id: "src_7", name: "CRM", status: "needs_reauth", last_run: run("failed") });
     expect(attentionTasks({ reviews: null, sources: [signIn, source({ id: "src_9", name: "Shop", last_run: run("failed") })], proposals: null, deciding: { basic: false, elevated: false } })).toEqual([
