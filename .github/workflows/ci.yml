@@ -171,10 +171,6 @@ jobs:
         run: uv run pytest tests/tool_fixtures -q -m integration
       - name: A Razorpay sync loads, is assessed and its later batches keep their mapping (ADR-0119, ADR-0120)
         run: uv run pytest tests/connector_templates -q -m integration -W ignore::DeprecationWarning
-      - uses: actions/setup-go@v7
-        with: {go-version-file: go.work, cache-dependency-path: "**/go.sum"}
-      - name: The Bridge Relay on the Control DB (ADR-0159)
-        run: uv run pytest tests/bridge -q -m integration -W ignore::DeprecationWarning
       - name: Transform loader against real tenant databases (compile, stage, quarantine, versions)
         run: >
           uv run pytest packages/py/dcs_transform -q -W ignore::DeprecationWarning
@@ -186,7 +182,7 @@ jobs:
         run: df -h / && docker system df
 
   # The database connectors on the engines themselves, each in a container of its own. Beside the job above, whose first
-  # step alone takes most of an hour. SQL Server runs here and in the Bridge's tests above only: Microsoft has no server
+  # step alone takes most of an hour. SQL Server runs here and in the Bridge's tests below only: Microsoft has no server
   # for the build server's processor.
   databases:
     runs-on: ubuntu-24.04
@@ -208,6 +204,38 @@ jobs:
       - name: Postgres, MySQL, MariaDB, MongoDB and Oracle the same way (ADR-0153, ADR-0171, ADR-0172, ADR-0185)
         if: success() || failure()
         run: uv run pytest connectors/postgres connectors/mysql connectors/mariadb connectors/mongodb connectors/oracle -q -m integration -W ignore::DeprecationWarning
+      - name: Disk left (says whether a failure above was a full disk)
+        if: always()
+        run: df -h / && docker system df
+
+  # DCS Bridge's relay and agent as programs, against the Control DB, every worker and the databases of an office.
+  bridge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Disk room for the databases' images
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/.ghcup
+          docker image prune -af > /dev/null
+          df -h /
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with: {enable-cache: true}
+      - run: uv sync --frozen
+      - name: Parse sandbox system tools (mdbtools for MS Access, bsdtar for 7z and RAR, readpst for Outlook PST)
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends mdbtools libarchive-tools pst-utils
+      - name: Microsoft's ODBC driver, which the SQL Server connector reads through (ADR-0186)
+        run: bash scripts/install_msodbcsql.sh
+      - name: Embedding model (the mapping worker's, ADR-0060)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/dcs/models
+          key: embedding-model-${{ hashFiles('services/mapping_worker/src/mapping_worker/embeddings.py') }}
+      - run: uv run python -m mapping_worker.embeddings
+      - uses: actions/setup-go@v7
+        with: {go-version-file: go.work, cache-dependency-path: "**/go.sum"}
+      - name: The relay on the Control DB, the agent, and what they read beside DCS's own connectors (ADR-0159, ADR-0177)
+        run: uv run pytest tests/bridge -q -m integration -W ignore::DeprecationWarning
       - name: Disk left (says whether a failure above was a full disk)
         if: always()
         run: df -h / && docker system df
