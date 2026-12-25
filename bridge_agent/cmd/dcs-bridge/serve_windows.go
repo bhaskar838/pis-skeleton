@@ -10,6 +10,7 @@ import (
 	"golang.org/x/sys/windows/svc"
 
 	"dcs-pis.app/bridge/agent/internal/config"
+	"dcs-pis.app/bridge/agent/internal/install"
 	"dcs-pis.app/bridge/agent/internal/vault"
 )
 
@@ -41,6 +42,11 @@ func serve(ctx context.Context, path string) error {
 		defer said.Close() //nolint:errcheck // the last thing it does
 		return keep(ctx, path, said, true)
 	}))
+}
+
+// prepare is what the installer runs before the service first starts.
+func prepare(path string, given []string) error {
+	return install.Prepare(path, install.Service, given[0], given[1], time.Now())
 }
 
 // openServiceLog goes on with the last file, or begins it again once it is large.

@@ -6,6 +6,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"dcs-pis.app/bridge/agent/internal/access"
 )
 
 // entropy is not a secret: it keeps another program of the same account from opening the key by accident.
@@ -52,34 +54,16 @@ func unprotect(kept []byte) ([]byte, error) {
 // lockFolder leaves the folder to this account, the system and the machine's administrators, whatever the folder it is in
 // gives to everyone. A folder that belongs to someone else is refused: whoever made it first could open it again.
 func lockFolder(dir string) error {
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	owner, err := access.Owner(dir)
 	if err != nil {
 		return err
 	}
-	has, err := windows.GetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
-	if err != nil {
+	if ok, err := access.Trusted(owner); err != nil {
 		return err
+	} else if !ok {
+		return fmt.Errorf("%s belongs to another account, %s: delete it, and start the agent again", dir, access.Name(owner))
 	}
-	owner, _, err := has.Owner()
-	if err != nil {
-		return err
-	}
-	if !owner.Equals(user.User.Sid) && !owner.IsWellKnown(windows.WinLocalSystemSid) &&
-		!owner.IsWellKnown(windows.WinBuiltinAdministratorsSid) {
-		return fmt.Errorf("%s belongs to another account: delete it, and start the agent again", dir)
-	}
-	// protected from what it would inherit; for what is in it too
-	ours, err := windows.SecurityDescriptorFromString(
-		"D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;" + user.User.Sid.String() + ")")
-	if err != nil {
-		return err
-	}
-	list, _, err := ours.DACL()
-	if err != nil {
-		return err
-	}
-	return windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT,
-		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, list, nil)
+	return access.Restrict(dir) // protected from what it would inherit; for what is in it too
 }
 
 // private: the folder's access list says who reads it, and DPAPI ties the key to the account.

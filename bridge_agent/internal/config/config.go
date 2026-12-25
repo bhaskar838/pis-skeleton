@@ -43,10 +43,11 @@ type Config struct {
 // DefaultPath is where the installers put the file.
 func DefaultPath() string { return filepath.Join(home(), "agent.json") }
 
-// Read reads the file at path, or the defaults when there is none.
+// Read reads the file at path, or the defaults when there is none. It names the relay the agent trusts and where the keys
+// are kept, so one that somebody other than an administrator wrote is refused.
 func Read(path string) (Config, error) {
 	c := Config{Relay: Relay, DataDir: dataDir(), LogDir: logDir(), Page: Page, Downloads: Downloads}
-	text, err := os.ReadFile(path) //nolint:gosec // the command line's, or the installer's
+	text, err := contents(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return c, err
 	}
@@ -61,6 +62,18 @@ func Read(path string) (Config, error) {
 		}
 	}
 	return c, c.check()
+}
+
+func contents(path string) ([]byte, error) {
+	file, err := os.Open(path) //nolint:gosec // the command line's, or the installer's
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close() //nolint:errcheck // read only
+	if err := trusted(file); err != nil {
+		return nil, err
+	}
+	return io.ReadAll(file)
 }
 
 func (c Config) check() error {

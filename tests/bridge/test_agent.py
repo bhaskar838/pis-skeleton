@@ -84,9 +84,17 @@ async def test_a_machine_from_its_code_to_its_end(
             assert told.returncode == 0 and "paired with Bridge" in told.stdout, told
             anew = await until("the machine is another agent", lambda: one(online=True))
             assert anew["id"] != agent["id"]
+            told = await asyncio.to_thread(pc.tells, "wipe")
+            assert told.returncode == 1 and "stop its service first" in told.stderr, told
+            assert (pc.data / "vault.key").exists()
 
     lines = pc.said()
     assert {line["service"] for line in lines} == {"bridge-agent"}
     text = (pc.logs / "bridge.log").read_text() + (pc.folder / "output.log").read_text()
     assert code not in text.upper()
     assert "PRIVATE KEY" not in text
+
+    # uninstalled (ADR-0182): nothing the agent made is left, whatever it keeps by then; the administrator's file is
+    told = await asyncio.to_thread(pc.tells, "wipe")
+    assert (told.returncode, told.stdout, told.stderr) == (0, "", "")
+    assert sorted(left.name for left in pc.folder.iterdir()) == ["agent.json", "output.log"]

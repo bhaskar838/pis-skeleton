@@ -17,6 +17,7 @@ import (
 	"dcs-pis.app/bridge/agent/internal/config"
 	"dcs-pis.app/bridge/agent/internal/database"
 	"dcs-pis.app/bridge/agent/internal/folder"
+	"dcs-pis.app/bridge/agent/internal/install"
 	"dcs-pis.app/bridge/agent/internal/link"
 	"dcs-pis.app/bridge/agent/internal/logfile"
 	"dcs-pis.app/bridge/agent/internal/machine"
@@ -38,7 +39,6 @@ const (
 	keeper    = "bridge-keeper"
 	logBytes  = 10 << 20
 	logFiles  = 4
-	codeFile  = "pairing-code"
 	spoolFile = "spool.db"
 	codeTries = 5
 	// Until DCS has said: the panel's defaults.
@@ -202,7 +202,7 @@ func run(ctx context.Context, path string, console io.Writer, tell func(string))
 	beside.Go(func() { updates.Run(ctx) })
 	beside.Go(func() { local.Serve(ctx) })
 	beside.Go(func() { folder.Forget(ctx, files, owner, log) })
-	beside.Go(func() { pairOnce(ctx, it, filepath.Join(given.DataDir, codeFile), log) })
+	beside.Go(func() { pairOnce(ctx, it, filepath.Join(given.DataDir, install.CodeFile), log) })
 	it.Run(ctx)
 	log.InfoContext(context.WithoutCancel(ctx), "stopped")
 	return nil

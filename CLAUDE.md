@@ -687,6 +687,10 @@ Commit format: conventional commits.
   release in `<data_dir>/update/`, checks signature and hash before every start, goes back when a release does not connect;
   its words with the agent never change), `Updater` (in the agent: follows the relay's offer, downloads, waits for the
   update hours), `trust.go` (`Keys`, set by the build); `start.go` alone may start a program (`forbidigo`).
+  `internal/install` (ADR-0182): `prepare`, which the MSI runs before the service starts, and `Wipe`, all the agent keeps,
+  by its own names: **a new file the agent keeps goes into `wipe.go`'s lists** (`tests/bridge/test_agent.py` checks).
+  `internal/access`: whose a file is on Windows, where every user may write in `ProgramData`; what no administrator owns is
+  not believed.
   `internal/database` (ADR-0177): a database in the office (PostgreSQL; an `engine` each for the others to come), in one
   read-only transaction and pages held in memory; its statements (`statements.go`) are the connectors' own, which
   `contracts/examples/bridge/read_plans.json` holds both to (`test_sql_read_plans.py` writes it with `DCS_UPDATE_GOLDEN=1`),

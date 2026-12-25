@@ -10,11 +10,13 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"dcs-pis.app/bridge/agent/internal/agent"
 	"dcs-pis.app/bridge/agent/internal/config"
+	"dcs-pis.app/bridge/agent/internal/install"
 	"dcs-pis.app/bridge/agent/internal/odbc"
 	"dcs-pis.app/bridge/agent/internal/page"
 )
@@ -27,6 +29,7 @@ const usage = `usage: dcs-bridge <command> [--config file]
   pair <code>  pair this computer with the organisation a code is from
   status       say how the agent stands
   page         print the link that opens the agent's page on this computer
+  wipe         delete the agent's keys and everything it keeps, as uninstalling does
   version      print the version
 All but run and version read the agent's own folder: run them as an administrator.
 `
@@ -66,6 +69,8 @@ func main() {
 
 var errUsage = errors.New("not a command")
 
+const stopped = 5 * time.Second // an agent that does not answer for so long is not there
+
 // kept is the agent itself. It ends when its keeper closes its input, and tells the keeper things on its output.
 func kept(ctx context.Context, path string, quiet bool) error {
 	ctx, cancel := context.WithCancel(ctx)
@@ -88,13 +93,19 @@ func command(ctx context.Context, name, path string, rest []string, out io.Write
 	case name == "version" && len(rest) == 0:
 		_, err := fmt.Fprintln(out, version)
 		return err
-	case name == "pair" && len(rest) == 1, name == "status" && len(rest) == 0, name == "page" && len(rest) == 0:
+	case name == "prepare" && len(rest) <= 2: // the installer's, once the service is registered: [reader's SID] [code]
+		return prepare(path, append(rest, "", ""))
+	case name == "pair" && len(rest) == 1, name == "status" && len(rest) == 0, name == "page" && len(rest) == 0,
+		name == "wipe" && len(rest) == 0:
 	default:
 		return errUsage
 	}
 	given, err := config.Read(path)
 	if err != nil {
 		return err
+	}
+	if name == "wipe" {
+		return wipe(ctx, path, given)
 	}
 	key, err := page.Key(given.DataDir)
 	if err != nil {
@@ -119,6 +130,18 @@ func command(ctx context.Context, name, path string, rest []string, out io.Write
 		}
 		return say(out, now)
 	}
+}
+
+// wipe is for a computer the agent leaves. One that still runs would make new keys.
+func wipe(ctx context.Context, path string, given config.Config) error {
+	if key, err := page.KeyIn(given.DataDir); err == nil {
+		ctx, cancel := context.WithTimeout(ctx, stopped)
+		defer cancel()
+		if _, err := (page.Client{Address: given.Page, Key: key}).Status(ctx); err == nil {
+			return errors.New("the agent is running: stop its service first")
+		}
+	}
+	return install.Wipe(filepath.Dir(path), given.DataDir, given.LogDir)
 }
 
 func say(out io.Writer, now page.Status) error {

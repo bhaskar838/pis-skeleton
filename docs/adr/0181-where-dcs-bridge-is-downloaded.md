@@ -1,5 +1,5 @@
 # ADR-0181: Where DCS Bridge is downloaded
-- Status: Accepted (P5-T6a1). Begins the plan's D8; the installers themselves are P5-T6a2. Builds on ADR-0169 (signed
+- Status: Accepted (P5-T6a1). Begins the plan's D8; the installers themselves are P5-T6a3. Builds on ADR-0169 (signed
   releases) and ADR-0164 (S-07)
 - Date: 2026-12-25
 - Spec references: §5.9 (installers), §9.2 (S-07), §9.3 (M-06); Phase 5 plan D8
@@ -56,7 +56,7 @@ keys, the relay and the downloads address from its environment. It refuses a ver
 never take an update.
 
 ## Consequences
-- P5-T6a2 has only to put files into one folder: WiX's MSI, nfpm's packages, signed.
+- P5-T6a3 has only to put files into one folder: WiX's MSI, nfpm's packages, signed.
 - A first release must be offered to everyone before S-07 shows it, though no computer has the agent yet. M-06 says so
   beside the release.
 - The three signatures have three readers: DCS's own on the manifest (the agent, and control-api when it takes a

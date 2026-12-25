@@ -44,19 +44,24 @@ var web embed.FS
 
 // Key is the page's: made once, and kept beside the vault, where the machine's administrators can read it.
 func Key(dir string) (string, error) {
-	path := filepath.Join(dir, keyFile)
-	kept, err := os.ReadFile(path) //nolint:gosec // the agent's own folder
-	if err == nil && len(kept) > 0 {
-		return string(kept), nil
-	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return "", err
+	if kept, err := KeyIn(dir); err == nil || !errors.Is(err, fs.ErrNotExist) {
+		return kept, err
 	}
 	random := make([]byte, 32)
 	if _, err := rand.Read(random); err != nil {
 		return "", err
 	}
 	key := base64.RawURLEncoding.EncodeToString(random)
-	return key, vault.Replace(path, []byte(key))
+	return key, vault.Replace(filepath.Join(dir, keyFile), []byte(key))
+}
+
+// KeyIn is the key there is: none is fs.ErrNotExist.
+func KeyIn(dir string) (string, error) {
+	kept, err := os.ReadFile(filepath.Join(dir, keyFile)) //nolint:gosec // the agent's own folder
+	if err == nil && len(kept) == 0 {
+		err = fs.ErrNotExist
+	}
+	return string(kept), err
 }
 
 // Link opens the page. A browser keeps what is after the # to itself.
