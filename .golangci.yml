@@ -36,7 +36,8 @@ linters:
       analyze-types: true
       forbid:
         # What os/exec is made of. One file may use it (exclusions, below): the agent's keeper starts the installed
-        # program again, or a release whose signature and hash it has just checked (ADR-0169).
+        # program again, or a release whose signature and hash it has just checked (ADR-0169), and the agent starts
+        # itself, or the program it carries, for an ODBC driver to run in (ADR-0179).
         - pattern: '^(\w+\.)?(StartProcess|ForkExec|Exec|CreateProcess\w*|ShellExecute\w*|WinExec)$'
           pkg: '^(os|syscall|golang\.org/x/sys/(unix|windows))$'
           msg: neither the relay nor the agent starts a program (ADR-0157, ADR-0169)
@@ -49,6 +50,8 @@ linters:
       # made-up keys, the test's own files, and clients that break the rules on purpose
       - {path: _test\.go$, linters: [gosec], text: "G101|G103|G304|G402|G703"}
       - {path: '^(bridge_agent/)?internal/update/start\.go$', linters: [forbidigo], text: 'os\.StartProcess'}
+      # ODBC is a C library: these two files hand it the places of what it reads and fills (ADR-0179)
+      - {path: '^(bridge_agent/)?internal/odbc/(manager|questions)\.go$', linters: [gosec], text: G103}
 formatters:
   enable: [gofmt, goimports]
   settings:

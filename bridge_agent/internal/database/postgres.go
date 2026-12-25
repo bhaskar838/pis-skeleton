@@ -138,6 +138,10 @@ type postgresSession struct {
 
 func (*postgresSession) words() *dialect { return postgresWords }
 
+func (s *postgresSession) answers(ctx context.Context) error {
+	return s.query(ctx, postgresWords.probe(), func([]value) error { return nil })
+}
+
 // begin starts the one transaction, which can only read, with fixed limits and forms.
 func (s *postgresSession) begin(ctx context.Context) error {
 	said := []string{

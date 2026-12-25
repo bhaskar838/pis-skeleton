@@ -108,6 +108,10 @@ type desk struct{ *office }
 func (d *desk) words() *dialect { return postgresWords }
 func (d *desk) close()          { d.open-- }
 
+func (d *desk) answers(ctx context.Context) error {
+	return d.query(ctx, postgresWords.probe(), func([]value) error { return nil })
+}
+
 func (d *desk) tables(_ context.Context, most int) ([]*table, int, error) {
 	return []*table{d.of}[:min(1, most)], 3, d.fails
 }

@@ -4,12 +4,17 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
 
 // TestMain is also the program these tests start: this test's own.
 func TestMain(m *testing.M) {
+	if strings.HasPrefix(filepath.Base(os.Args[0]), "dcs-bridge-odbc32-") {
+		echo("32")
+	}
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "until-asked": // says a word, then waits for its input to close
@@ -17,6 +22,11 @@ func TestMain(m *testing.M) {
 			_, _ = io.Copy(io.Discard, os.Stdin)
 			fmt.Println("the last word")
 			os.Exit(0)
+		case helperVerb:
+			echo("own")
+		case "hangs":
+			fmt.Println("up")
+			time.Sleep(time.Hour)
 		case "fails":
 			fmt.Println(asks("1.2.0", trial))
 			os.Exit(3)

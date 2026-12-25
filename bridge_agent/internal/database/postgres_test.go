@@ -124,7 +124,7 @@ func TestTheComputersOwnSettingsAreNotRead(t *testing.T) {
 		}
 	}
 	at := reach{Computer: "127.0.0.1", Port: 1, Database: "shop", User: "dcs", Password: "a secret"}
-	_, err := postgres{}.open(t.Context(), at, limits{glance, glance})
+	_, err := postgres{}.open(t.Context(), at, limits{statement: glance, lock: glance})
 	var why *work.Failure
 	if !errors.As(err, &why) || why.Reason != bridgev1.JobReason_JOB_REASON_UNREACHABLE || strings.Contains(err.Error(), "secret") {
 		t.Errorf("%v", err)

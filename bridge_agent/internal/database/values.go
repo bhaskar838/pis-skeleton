@@ -174,6 +174,19 @@ func decimal(text string) string {
 	return sign + digits + "E" + strconv.Itoa(power)
 }
 
+// exact is a number as an ODBC driver writes one: some leave out the 0 before the point, or put a space before.
+func exact(text string) string {
+	text = strings.TrimSpace(text)
+	sign := ""
+	if rest, signed := strings.CutPrefix(text, "-"); signed {
+		sign, text = "-", rest
+	}
+	if strings.HasPrefix(text, ".") {
+		text = "0" + text
+	}
+	return decimal(sign + strings.TrimSuffix(text, "."))
+}
+
 // shaped says whether text is like pattern: a digit where that has a 0, and what it has anywhere else.
 func shaped(text, pattern string) bool {
 	if len(text) != len(pattern) {

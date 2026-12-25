@@ -15,6 +15,7 @@ import (
 
 	"dcs-pis.app/bridge/agent/internal/agent"
 	"dcs-pis.app/bridge/agent/internal/config"
+	"dcs-pis.app/bridge/agent/internal/odbc"
 	"dcs-pis.app/bridge/agent/internal/page"
 )
 
@@ -34,6 +35,12 @@ func main() {
 	if len(os.Args) < 2 {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
+	}
+	if os.Args[1] == "odbc" { // what an agent starts for a driver to run in (package odbc)
+		if err := odbc.Serve(os.Stdin, os.Stdout); err != nil {
+			os.Exit(1)
+		}
+		return
 	}
 	flags := flag.NewFlagSet("dcs-bridge", flag.ExitOnError)
 	flags.Usage = func() { fmt.Fprint(os.Stderr, usage) }

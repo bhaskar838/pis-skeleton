@@ -1,5 +1,5 @@
-// Package database reads the databases of an office with drivers of its own (ADR-0177): PostgreSQL now, the other engines
-// of the protocol as their drivers come.
+// Package database reads the databases of an office: with drivers of its own (ADR-0177; PostgreSQL now, the other engines
+// of the protocol as their drivers come), and through the ODBC drivers a computer has (ADR-0179).
 //
 // It reads, and does nothing else: every session is one transaction that the database is told only to read in, and that
 // is never committed. The statements are SELECTs of names the database gave and values that are bound. What DCS sends is
@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"slices"
 	"strconv"
@@ -22,6 +23,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"dcs-pis.app/bridge/agent/internal/lan"
+	"dcs-pis.app/bridge/agent/internal/odbc"
 	"dcs-pis.app/bridge/agent/internal/settings"
 	"dcs-pis.app/bridge/agent/internal/work"
 	bridgev1 "dcs-pis.app/bridge/protocol/bridge/v1"
@@ -56,7 +58,8 @@ type column struct {
 	declared string
 	nullable bool
 	cursor   bridgev1.CursorKind
-	indexed  bool // the first of an index
+	indexed  bool        // the first of an index
+	driver   odbc.Column // as an ODBC driver describes it
 }
 
 // reference is a foreign key.
@@ -101,6 +104,8 @@ func (t *table) holds(key []string) bool {
 // session is a connection to a database, in its one transaction. Its errors are a *work.Failure, or a context's cause.
 type session interface {
 	words() *dialect
+	// answers asks for nothing: is the database there?
+	answers(ctx context.Context) error
 	// tables are what the database holds, most at the most, and how many more there are.
 	tables(ctx context.Context, most int) ([]*table, int, error)
 	// table is the one in that place; nil: there is none.
@@ -113,8 +118,14 @@ type session interface {
 	close()
 }
 
-// limits are how long a database may take.
-type limits struct{ statement, lock time.Duration }
+// limits are how long a database may take, and how many bytes of one value are wanted (0: all of them).
+type limits struct {
+	statement, lock time.Duration
+	value           uint64
+}
+
+// opener signs in to the database a job is about.
+type opener func(ctx context.Context, within limits) (session, error)
 
 // engine is one kind of database.
 type engine interface {
@@ -244,45 +255,62 @@ func (d *Database) Place(resource settings.Resource) string {
 
 // Look is Adapter's.
 func (d *Database) Look(ctx context.Context, resource settings.Resource) bridgev1.ResourceState {
-	is, err := d.open(ctx, resource, limits{glance, glance})
-	if err == nil {
-		defer is.close()
-		err = is.query(ctx, is.words().probe(), func([]value) error { return nil })
-	}
-	var why *work.Failure
-	switch {
-	case err == nil:
-		return bridgev1.ResourceState_RESOURCE_STATE_READY
-	case errors.As(err, &why) && why.Reason == bridgev1.JobReason_JOB_REASON_UNAUTHORIZED:
-		return bridgev1.ResourceState_RESOURCE_STATE_UNAUTHORIZED
-	default:
-		return bridgev1.ResourceState_RESOURCE_STATE_UNREACHABLE
-	}
+	return stateOf(ctx, d.to(resource))
 }
 
-func (d *Database) open(ctx context.Context, resource settings.Resource, within limits) (session, error) {
-	at, err := reachOf(resource)
-	if err != nil {
-		return nil, err
+func (d *Database) to(resource settings.Resource) opener {
+	return func(ctx context.Context, within limits) (session, error) {
+		at, err := reachOf(resource)
+		if err != nil {
+			return nil, err
+		}
+		engine := d.engine(resource.Engine)
+		if engine == nil { // allowed with a release that knew more
+			return nil, work.Fail(bridgev1.JobReason_JOB_REASON_UNSUPPORTED, nil)
+		}
+		return engine.open(ctx, at, within)
 	}
-	engine := d.engine(resource.Engine)
-	if engine == nil { // allowed with a release that knew more
-		return nil, work.Fail(bridgev1.JobReason_JOB_REASON_UNSUPPORTED, nil)
-	}
-	return engine.open(ctx, at, within)
 }
 
 // Do is Adapter's.
 func (d *Database) Do(
 	ctx context.Context, resource settings.Resource, job *bridgev1.Job, out work.Output,
 ) (*bridgev1.JobFinished, error) {
+	return perform(ctx, d.to(resource), job, out)
+}
+
+func stateOf(ctx context.Context, open opener) bridgev1.ResourceState {
+	is, err := open(ctx, limits{statement: glance, lock: glance})
+	if err == nil {
+		defer is.close()
+		err = is.answers(ctx)
+	}
+	if err == nil {
+		return bridgev1.ResourceState_RESOURCE_STATE_READY
+	}
+	var why *work.Failure
+	switch {
+	case errors.As(err, &why) && why.Reason == bridgev1.JobReason_JOB_REASON_UNAUTHORIZED:
+		return bridgev1.ResourceState_RESOURCE_STATE_UNAUTHORIZED
+	case why != nil && why.Reason == bridgev1.JobReason_JOB_REASON_DRIVER_MISSING:
+		return bridgev1.ResourceState_RESOURCE_STATE_DRIVER_MISSING
+	default:
+		return bridgev1.ResourceState_RESOURCE_STATE_UNREACHABLE
+	}
+}
+
+// perform does a job about the database that open signs in to.
+func perform(ctx context.Context, open opener, job *bridgev1.Job, out work.Output) (*bridgev1.JobFinished, error) {
 	if asked := job.GetDiscoverTables(); asked != nil {
-		return d.discover(ctx, resource, asked, out)
+		return discover(ctx, open, asked, out)
 	}
 	spec := job.GetReadTable()
-	within := limits{spec.GetLimits().GetStatementTimeout().AsDuration(), spec.GetLimits().GetLockTimeout().AsDuration()}
+	within := limits{
+		spec.GetLimits().GetStatementTimeout().AsDuration(), spec.GetLimits().GetLockTimeout().AsDuration(),
+		spec.GetLimits().GetMaxValueBytes(),
+	}
 	r := &reading{
-		open: func(ctx context.Context) (session, error) { return d.open(ctx, resource, within) },
+		open: func(ctx context.Context) (session, error) { return open(ctx, within) },
 		spec: spec, out: out, until: half(ctx), done: &bridgev1.TableRead{},
 	}
 	defer r.hangUp()
@@ -304,10 +332,10 @@ func half(ctx context.Context) time.Time {
 	return now.Add(end.Sub(now) / 2)
 }
 
-func (d *Database) discover(
-	ctx context.Context, resource settings.Resource, asked *bridgev1.DiscoverTables, out work.Output,
+func discover(
+	ctx context.Context, open opener, asked *bridgev1.DiscoverTables, out work.Output,
 ) (*bridgev1.JobFinished, error) {
-	is, err := d.open(ctx, resource, limits{asked.GetStatementTimeout().AsDuration(), locked})
+	is, err := open(ctx, limits{statement: asked.GetStatementTimeout().AsDuration(), lock: locked})
 	if err != nil {
 		return nil, err
 	}
@@ -333,7 +361,7 @@ func (d *Database) discover(
 
 // catalogue is what a database holds, as the protocol says it.
 func catalogue(found []*table, more int) *bridgev1.TableCatalog {
-	all := &bridgev1.TableCatalog{LeftOut: uint32(min(max(more, 0), 1<<31))} //nolint:gosec // it fits
+	all := &bridgev1.TableCatalog{LeftOut: uint32(min(max(more, 0), math.MaxInt32))} //nolint:gosec // it fits
 	for _, t := range found {
 		one := &bridgev1.FoundTable{Table: ref(t.place), IsView: t.view, PrimaryKey: t.key(), EstimatedRows: t.rows}
 		for _, c := range t.columns {

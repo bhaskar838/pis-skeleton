@@ -73,7 +73,18 @@ const DATABASES = {
   RESOURCE_STATE_UNAUTHORIZED: "refuses the user or the password. Remove it here and add it again with the right ones.",
 };
 
-const OWN_WORDS = { ADAPTER_FILES: FOLDERS, ADAPTER_REPORT_SPOOL: FOLDERS, ADAPTER_SQL: DATABASES };
+// And for an Access file or an ODBC data source.
+const DATA_SOURCES = {
+  RESOURCE_STATE_UNREACHABLE:
+    "cannot be opened. Was the file moved, does another program keep it to itself, or is the database switched off?",
+  RESOURCE_STATE_UNAUTHORIZED: "refuses the user or the password. Remove it here and add it again with the right ones.",
+  RESOURCE_STATE_DRIVER_MISSING:
+    "needs a driver this computer does not have. For an Access file install Microsoft's “Access Database Engine 2016 Redistributable”; for a data source, the driver its software came with.",
+};
+
+const OWN_WORDS = {
+  ADAPTER_FILES: FOLDERS, ADAPTER_REPORT_SPOOL: FOLDERS, ADAPTER_SQL: DATABASES, ADAPTER_ODBC: DATA_SOURCES,
+};
 
 function standing(one) {
   return (OWN_WORDS[one.adapter] || {})[one.state] || RESOURCES[one.state] || "";
@@ -236,6 +247,7 @@ async function act(button, what) {
     show(now);
   } catch (error) {
     notice(error.away ? "The agent does not answer. Is its service running?" : error.words || words(error));
+    $("notice").scrollIntoView({ block: "center" }); // the form it is about may be far below
   } finally {
     button.disabled = false;
   }

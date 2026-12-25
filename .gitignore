@@ -21,8 +21,9 @@ htmlcov/
 dist/
 build/
 
-# go: the pinned generators and checkers (`scripts/go.sh tools`)
+# go: the pinned generators and checkers (`scripts/go.sh tools`), and the helper the agent for Windows carries
 .tools/
+bridge_agent/cmd/dcs-bridge/dcs-bridge-odbc32.exe
 
 # node
 node_modules/

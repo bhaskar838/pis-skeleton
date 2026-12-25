@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 
@@ -46,9 +47,13 @@ const (
 	firstCap  = 20
 )
 
-// adapters are the kinds of software this agent reads. own are its folders.
-func adapters(files *vault.Vault, own []string, log *slog.Logger) []work.Adapter {
-	return []work.Adapter{tally.New(log), database.New(), folder.Files(files, own, log), folder.Reports(files, own, log)}
+// adapters are the kinds of software this agent reads. own are its folders. ODBC is Windows' here.
+func adapters(files *vault.Vault, own []string, helpers *update.Helpers, log *slog.Logger) []work.Adapter {
+	all := []work.Adapter{tally.New(log), database.New()}
+	if runtime.GOOS == "windows" {
+		all = append(all, database.NewDataSources(helpers.Start))
+	}
+	return append(all, folder.Files(files, own, log), folder.Reports(files, own, log))
 }
 
 // keep keeps an agent running, until ctx ends: this program again, or a release that has taken its place (package update).
@@ -143,7 +148,14 @@ func run(ctx context.Context, path string, console io.Writer, tell func(string))
 	if err != nil {
 		return err
 	}
-	readers := adapters(files, []string{given.DataDir, given.LogDir}, log)
+	helpers, err := update.NewHelpers(given.DataDir, helper32)
+	if err != nil {
+		return err
+	}
+	if err := update.Contain(); err != nil {
+		log.WarnContext(ctx, "an ODBC helper may outlive the agent", slog.Any("error", err))
+	}
+	readers := adapters(files, []string{given.DataDir, given.LogDir}, helpers, log)
 	offers := func(id string) (settings.Resource, bool) { values, _ := owner.Now(); return values.Find(id) }
 	//nolint:contextcheck // its jobs end with Stop, after the connection has
 	engine, err := work.NewEngine(kept, readers, offers, rules.Gate, clock.Now, log)

@@ -183,9 +183,14 @@ func (r *reading) pages(ctx context.Context, order []string, since value, positi
 		}
 		rows, bytes := r.page.rows, uint64(r.page.body.Len()) //nolint:gosec // a length
 		if rows > 0 {
+			before := position
 			position = r.page.at(ordering)
 			if err := r.send(); err != nil {
 				return err
+			}
+			// A key that moves on nowhere would be read for ever: a value the database keeps finer than it says it.
+			if slices.Equal(position, before) {
+				return work.Fail(bridgev1.JobReason_JOB_REASON_SOURCE_ERROR, errors.New("a page ends where the last one did"))
 			}
 		}
 		if !full && rows < asks.rows {

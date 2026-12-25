@@ -10,6 +10,9 @@ import (
 type statement struct {
 	text   string
 	values []value
+	// What a value is compared with, one for each: some drivers must be told its type.
+	columns []column
+	rows    uint64 // how many it gives at the most
 }
 
 // limiting is where an engine says how many rows it is to give.
@@ -19,6 +22,7 @@ const (
 	limitLast limiting = iota // ... LIMIT ?
 	topFirst                  // SELECT TOP n ...
 	fetchLast                 // ... FETCH FIRST n ROWS ONLY
+	nowhere                   // no word for it: whoever asks stops after statement.rows
 )
 
 // dialect is how an engine writes what every engine is asked. The statements are those of dcs_connector_sdk.sql: both
@@ -27,7 +31,8 @@ type dialect struct {
 	open, shut string
 	place      func(n int) string // of the nth value, from 1
 	limit      limiting
-	nowhere    string // what a SELECT of no table names
+	nothing    string // what a SELECT of no table names
+	plain      bool   // the agent's own numbers are written, not bound: a driver may take a bound value in a comparison only
 }
 
 func question(int) string { return "?" }
@@ -37,16 +42,17 @@ var (
 	mysqlWords    = &dialect{open: "`", shut: "`", place: question}
 	mssqlWords    = &dialect{open: "[", shut: "]", place: func(n int) string { return "@p" + strconv.Itoa(n) }, limit: topFirst}
 	oracleWords   = &dialect{
-		open: `"`, shut: `"`, place: func(n int) string { return ":" + strconv.Itoa(n) }, limit: fetchLast, nowhere: " FROM DUAL",
+		open: `"`, shut: `"`, place: func(n int) string { return ":" + strconv.Itoa(n) }, limit: fetchLast, nothing: " FROM DUAL",
 	}
 )
 
 // writer writes one statement about one table.
 type writer struct {
 	*dialect
+	of    *table
 	table string // as the statement names it
 	text  strings.Builder
-	bound []value
+	is    statement
 }
 
 func (d *dialect) quote(name string) string {
@@ -54,7 +60,7 @@ func (d *dialect) quote(name string) string {
 }
 
 func (d *dialect) about(t *table) *writer {
-	w := &writer{dialect: d, table: d.quote(t.place.name)}
+	w := &writer{dialect: d, of: t, table: d.quote(t.place.name)}
 	if t.place.namespace != "" {
 		w.table = d.quote(t.place.namespace) + "." + w.table
 	}
@@ -67,16 +73,26 @@ func (w *writer) add(words ...string) {
 	}
 }
 
-func (w *writer) bind(v value) {
-	w.bound = append(w.bound, v)
-	w.add(w.place(len(w.bound)))
+func (w *writer) bind(v value, beside column) {
+	w.is.values, w.is.columns = append(w.is.values, v), append(w.is.columns, beside)
+	w.add(w.place(len(w.is.values)))
+}
+
+// number is one of the agent's own.
+func (w *writer) number(digits string) {
+	if w.plain {
+		w.add(digits)
+		return
+	}
+	w.bind(whole(digits), column{})
 }
 
 func (w *writer) column(name string) string { return w.table + "." + w.quote(name) }
 
 func (w *writer) compare(name, how string, v value) {
 	w.add(w.column(name), how)
-	w.bind(v)
+	beside, _ := w.of.column(name)
+	w.bind(v, beside)
 }
 
 func (w *writer) begin(rows uint64) {
@@ -90,15 +106,18 @@ func (w *writer) end(rows uint64) statement {
 	switch w.limit {
 	case limitLast:
 		w.add(" LIMIT ")
-		w.bind(whole(strconv.FormatUint(rows, 10)))
+		w.number(strconv.FormatUint(rows, 10))
 	case fetchLast:
 		w.add(" FETCH FIRST ", strconv.FormatUint(rows, 10), " ROWS ONLY")
-	case topFirst: // said
+	case topFirst, nowhere: // said already, or never
 	}
-	return w.done()
+	return w.done(rows)
 }
 
-func (w *writer) done() statement { return statement{w.text.String(), w.bound} }
+func (w *writer) done(rows uint64) statement {
+	w.is.text, w.is.rows = w.text.String(), rows
+	return w.is
+}
 
 func (w *writer) columns(t *table) {
 	for i, column := range t.columns {
@@ -166,14 +185,14 @@ func (d *dialect) all(t *table, rows uint64) statement {
 func (d *dialect) highest(t *table, column string) statement {
 	w := d.about(t)
 	w.add("SELECT max(", w.column(column), ") AS max_1 FROM ", w.table)
-	return w.done()
+	return w.done(1)
 }
 
 // repeats gives a row when some rows of the table share key, or lack a value of it.
 func (d *dialect) repeats(t *table, key []string) statement {
 	w := d.about(t)
 	w.begin(1)
-	w.bind(whole("1"))
+	w.number("1")
 	w.add(" AS anon_1 FROM ", w.table, " GROUP BY ")
 	for i, name := range key {
 		if i > 0 {
@@ -182,10 +201,25 @@ func (d *dialect) repeats(t *table, key []string) statement {
 		w.add(w.column(name))
 	}
 	w.add(" HAVING count(*) > ")
-	w.bind(whole("1"))
+	w.number("1")
 	for _, name := range key {
 		w.add(" OR count(", w.column(name), ") = ")
-		w.bind(whole("0"))
+		w.number("0")
+	}
+	return w.end(1)
+}
+
+// lacks gives a row when some row of the table has no value in one of key's columns.
+func (d *dialect) lacks(t *table, key []string) statement {
+	w := d.about(t)
+	w.begin(1)
+	w.number("1")
+	w.add(" AS anon_1 FROM ", w.table, " WHERE ")
+	for i, name := range key {
+		if i > 0 {
+			w.add(" OR ")
+		}
+		w.add(w.column(name), " IS NULL")
 	}
 	return w.end(1)
 }
@@ -194,7 +228,7 @@ func (d *dialect) repeats(t *table, key []string) statement {
 func (d *dialect) probe() statement {
 	w := &writer{dialect: d}
 	w.add("SELECT ")
-	w.bind(whole("1"))
-	w.add(" AS anon_1", w.nowhere)
-	return w.done()
+	w.number("1")
+	w.add(" AS anon_1", w.nothing)
+	return w.done(1)
 }
