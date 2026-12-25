@@ -191,7 +191,7 @@ describe("DatabaseTables", () => {
     expect(await screen.findByText("Saved. The next sync reads these tables.")).toBeInTheDocument();
     expect(screen.getByLabelText("Each sync reads")).toHaveValue(""); // as DCS keeps it, not as it was sent
 
-    fireEvent.click(screen.getByRole("button", { name: "Look again" }));
+    await press("Look again");
     expect(await screen.findByText("The computer is offline")).toBeInTheDocument();
     expect(screen.getByText(/The computer found no table/)).toBeInTheDocument();
     expect(screen.queryByText(/GRANT/)).not.toBeInTheDocument();
@@ -384,7 +384,11 @@ function type(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(new RegExp(`^${label}`)), { target: { value } });
 }
 
-const press = async (name: string) => fireEvent.click(await screen.findByRole("button", { name }));
+/** Presses a button once it can be pressed: a page shows an answer a moment before its buttons work again. */
+const press = async (name: string) => {
+  await waitFor(() => expect(screen.getByRole("button", { name })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name }));
+};
 
 describe("ConnectDatabase", () => {
   function setup(answers: { ok: boolean; reason: string | null }[] = [{ ok: true, reason: null }], connector = POSTGRES) {
