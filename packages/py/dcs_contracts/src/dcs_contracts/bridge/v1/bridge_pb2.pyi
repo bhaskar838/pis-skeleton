@@ -780,18 +780,20 @@ class FoundTable(_message.Message):
     def __init__(self, table: _Optional[_Union[TableRef, _Mapping]] = ..., is_view: _Optional[bool] = ..., columns: _Optional[_Iterable[_Union[FoundColumn, _Mapping]]] = ..., primary_key: _Optional[_Iterable[str]] = ..., foreign_keys: _Optional[_Iterable[_Union[FoundForeignKey, _Mapping]]] = ..., estimated_rows: _Optional[int] = ...) -> None: ...
 
 class FoundColumn(_message.Message):
-    __slots__ = ("name", "declared_type", "nullable", "cursor", "indexed")
+    __slots__ = ("name", "declared_type", "nullable", "cursor", "indexed", "moved")
     NAME_FIELD_NUMBER: _ClassVar[int]
     DECLARED_TYPE_FIELD_NUMBER: _ClassVar[int]
     NULLABLE_FIELD_NUMBER: _ClassVar[int]
     CURSOR_FIELD_NUMBER: _ClassVar[int]
     INDEXED_FIELD_NUMBER: _ClassVar[int]
+    MOVED_FIELD_NUMBER: _ClassVar[int]
     name: str
     declared_type: str
     nullable: bool
     cursor: CursorKind
     indexed: bool
-    def __init__(self, name: _Optional[str] = ..., declared_type: _Optional[str] = ..., nullable: _Optional[bool] = ..., cursor: _Optional[_Union[CursorKind, str]] = ..., indexed: _Optional[bool] = ...) -> None: ...
+    moved: bool
+    def __init__(self, name: _Optional[str] = ..., declared_type: _Optional[str] = ..., nullable: _Optional[bool] = ..., cursor: _Optional[_Union[CursorKind, str]] = ..., indexed: _Optional[bool] = ..., moved: _Optional[bool] = ...) -> None: ...
 
 class FoundForeignKey(_message.Message):
     __slots__ = ("columns", "referred_table", "referred_columns")

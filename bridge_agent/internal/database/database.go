@@ -1,5 +1,6 @@
-// Package database reads the databases of an office: with drivers of its own (ADR-0177; PostgreSQL now, the other engines
-// of the protocol as their drivers come), and through the ODBC drivers a computer has (ADR-0179).
+// Package database reads the databases of an office: with drivers of its own (PostgreSQL, ADR-0177; MySQL and MariaDB,
+// ADR-0184; the other engines of the protocol as their drivers come), and through the ODBC drivers a computer has
+// (ADR-0179).
 //
 // It reads, and does nothing else: every session is one transaction that the database is told only to read in, and that
 // is never committed. The statements are SELECTs of names the database gave and values that are bound. What DCS sends is
@@ -59,6 +60,8 @@ type column struct {
 	nullable bool
 	cursor   bridgev1.CursorKind
 	indexed  bool        // the first of an index
+	moved    bool        // by the database itself, on every change of its row
+	base     string      // its type's name alone, where the engine asks for one
 	driver   odbc.Column // as an ODBC driver describes it
 }
 
@@ -141,7 +144,11 @@ type Database struct{ engines []engine }
 // New is the adapter for databases.
 func New() *Database {
 	forgetPostgres()
-	return &Database{engines: []engine{postgres{}}}
+	return &Database{engines: []engine{
+		postgres{},
+		mysqlEngine{bridgev1.DatabaseEngine_DATABASE_ENGINE_MYSQL, "MySQL"},
+		mysqlEngine{bridgev1.DatabaseEngine_DATABASE_ENGINE_MARIADB, "MariaDB"},
+	}}
 }
 
 // Kind is Adapter's.
@@ -366,7 +373,7 @@ func catalogue(found []*table, more int) *bridgev1.TableCatalog {
 		one := &bridgev1.FoundTable{Table: ref(t.place), IsView: t.view, PrimaryKey: t.key(), EstimatedRows: t.rows}
 		for _, c := range t.columns {
 			one.Columns = append(one.Columns, &bridgev1.FoundColumn{
-				Name: c.name, DeclaredType: short(c.declared), Nullable: c.nullable, Cursor: c.cursor, Indexed: c.indexed,
+				Name: c.name, DeclaredType: short(c.declared), Nullable: c.nullable, Cursor: c.cursor, Indexed: c.indexed, Moved: c.moved,
 			})
 		}
 		for _, f := range t.foreign {

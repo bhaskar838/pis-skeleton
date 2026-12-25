@@ -2,7 +2,6 @@ package database
 
 import (
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -362,7 +361,7 @@ func odbcValue(cell odbc.Cell) value {
 	case odbc.Moment:
 		return moment(cell.Text)
 	case odbc.Bytes:
-		return `\x` + hex.EncodeToString(cell.Raw)
+		return hexed(cell.Raw)
 	default: // Text, Day, Clock
 		return cell.Text
 	}

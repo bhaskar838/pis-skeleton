@@ -805,6 +805,8 @@ message FoundColumn {
   CursorKind cursor = 4 [(buf.validate.field).enum.defined_only = true];
   // The first column of an index: reading by it costs the database little.
   bool indexed = 5;
+  // The database itself changes it whenever its row changes: MySQL's ON UPDATE CURRENT_TIMESTAMP, SQL Server's rowversion.
+  bool moved = 6;
 }
 
 enum CursorKind {

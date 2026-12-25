@@ -142,7 +142,7 @@ func (r *reading) start(ctx context.Context, key []string, cursor string) error 
 		return nil
 	}
 	return r.query(ctx, r.session.words().highest(r.table, cursor), func(row []value) (err error) {
-		if row[0] != nil {
+		if _, none := row[0].(noDate); row[0] != nil && !none {
 			r.done.HighWater, err = said(row[0])
 		}
 		return err

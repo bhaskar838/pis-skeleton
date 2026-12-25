@@ -1,29 +1,21 @@
-"""The Bridge Agent's own database reader (Go) on a real server (P5-T5b, ADR-0177): what it reads is what DCS's own
-connector reads of the same tables, value by value; it goes on where it stopped; and it can only read.
-
-The agent's side is one Go test (``bridge_agent/internal/database/server_test.go``) that does the jobs a folder holds
-and leaves there what each brought."""
+"""The Bridge Agent's own database reader (Go) on a real PostgreSQL (P5-T5b, ADR-0177): what it reads is what DCS's own
+connector reads of the same tables, value by value; it goes on where it stopped; and it can only read."""
 
 from __future__ import annotations
 
 import json
-import os
 import secrets
-import shutil
-import subprocess
 import time
-import uuid
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
-from functools import cache
 from pathlib import Path
 from typing import Any
 
+import database_jobs
 import psycopg
 import pytest
-from google.protobuf import json_format
+from database_jobs import KINDS, Answer, Offer, discover, same_rows, same_table
 from psycopg import sql
 
 from control_api.certificates_testing import issue
@@ -34,7 +26,6 @@ from dcs_contracts.bridge.v1 import bridge_pb2 as pb
 
 pytestmark = pytest.mark.integration
 
-AGENT = Path(__file__).parents[2] / "bridge_agent"
 OFFICE = """
 CREATE TYPE mood AS ENUM ('sad', 'ok', 'happy');
 CREATE DOMAIN rupees AS numeric(12, 2);
@@ -171,108 +162,23 @@ def office(pg_container: Any) -> Iterator[Office]:
         conn.execute(sql.SQL("DROP ROLE {}").format(user))
 
 
-@cache
-def reader() -> Path:
-    """The agent's test of a real server, built once."""
-    go = shutil.which("go")
-    if go is None:
-        assert "CI" not in os.environ, "CI's job installs Go"
-        pytest.skip("Go is not installed")
-    out = AGENT.parent / ".tools" / "bridge" / "database.test"
-    made = subprocess.run(  # noqa: S603 - our own program
-        [go, "test", "-c", "-tags", "integration", "-o", str(out), "./internal/database"],
-        cwd=AGENT,
-        env={**os.environ, "GOTOOLCHAIN": "local"},
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
-    assert made.returncode == 0, made.stdout[-3000:] + made.stderr[-3000:]
-    return out
-
-
 OF_THE_MACHINE = {
     "PGSERVICE": "nowhere",
     "PGOPTIONS": "-c role=postgres",
 }  # its own Postgres settings, never read
 
 
-@dataclass(frozen=True)
-class Answer:
-    end: pb.JobFinished
-    parts: list[bytes]
-
-    @property
-    def rows(self) -> list[dict[str, Any]]:
-        return [json.loads(line) for part in self.parts for line in part.decode().splitlines()]
-
-    @property
-    def said(self) -> str:
-        reason: str = pb.JobReason.Name(self.end.reason)
-        return reason.removeprefix("JOB_REASON_").lower()
-
-
 def ask(
     office: Office, folder: Path, state: str = "READY", **jobs: pb.DiscoverTables | pb.ReadTable
 ) -> dict[str, Answer]:
-    """What the agent brings for each job, all in one go of its test."""
-    folder.mkdir()
-    for name, spec in jobs.items():
-        job = pb.Job(job_id=str(uuid.uuid4()), attempt=1, resource_id=str(uuid.uuid4()))
-        job.deadline.FromDatetime(datetime.now(UTC) + timedelta(hours=1))
-        if isinstance(spec, pb.DiscoverTables):
-            job.discover_tables.CopyFrom(spec)
-        else:
-            job.read_table.CopyFrom(spec)
-        (folder / f"{name}.job.json").write_text(json_format.MessageToJson(job), encoding="utf-8")
-    offer = {
-        "engine": str(pb.DATABASE_ENGINE_POSTGRES),
-        "computer": office.host,
-        "port": str(office.port),
-        "database": office.database,
-        "user": office.user,
-        "password": office.password,
-    }
-    given = {"Offer": offer, "Folder": str(folder), "State": f"RESOURCE_STATE_{state}"}
-    ran = subprocess.run(  # noqa: S603 - built above
-        [str(reader()), "-test.run", "TestJobsOnARealServer", "-test.v"],
-        cwd=AGENT / "internal" / "database",
-        env={**os.environ, "DCS_TEST_DATABASE": json.dumps(given), **OF_THE_MACHINE},
-        capture_output=True,
-        text=True,
-        timeout=120,
+    offer = Offer(
+        pb.DATABASE_ENGINE_POSTGRES, office.host, office.port, office.database, office.user, office.password
     )
-    assert ran.returncode == 0, ran.stdout[-6000:] + ran.stderr[-3000:]
-    assert office.password not in ran.stdout + ran.stderr
-    answers = {}
-    for name in jobs:
-        end = json_format.Parse((folder / f"{name}.end.json").read_text(encoding="utf-8"), pb.JobFinished())
-        parts = sorted(folder.glob(f"{name}.*.part"), key=lambda p: int(p.suffixes[-2][1:]))
-        answers[name] = Answer(end, [p.read_bytes() for p in parts])
-    return answers
+    return database_jobs.ask(offer, folder, jobs, state, OF_THE_MACHINE)
 
 
 def table(name: str, *key: str, namespace: str = "public", **more: Any) -> pb.ReadTable:
-    spec = pb.ReadTable(table=pb.TableRef(namespace=namespace, name=name), key=key)
-    spec.limits.page_rows = more.pop("page_rows", 50_000)
-    spec.limits.max_rows = more.pop("max_rows", 10_000_000)
-    spec.limits.max_value_bytes = more.pop("max_value_bytes", 1 << 20)
-    spec.limits.statement_timeout.FromSeconds(more.pop("statement_timeout_s", 60))
-    spec.limits.lock_timeout.FromSeconds(5)
-    for field, value in more.items():
-        if isinstance(value, list):
-            getattr(spec, field).extend(value)
-        elif isinstance(value, pb.Value):
-            getattr(spec, field).CopyFrom(value)
-        else:
-            setattr(spec, field, value)
-    return spec
-
-
-def discover(max_tables: int = 5000) -> pb.DiscoverTables:
-    spec = pb.DiscoverTables(max_tables=max_tables)
-    spec.statement_timeout.FromSeconds(60)
-    return spec
+    return database_jobs.table(name, *key, namespace=namespace, **more)
 
 
 def documents(row: Mapping[str, Any]) -> dict[str, Any]:
@@ -283,15 +189,6 @@ def documents(row: Mapping[str, Any]) -> dict[str, Any]:
         for k, v in json.loads(json.dumps(row)).items()
         if k not in ("prices", "listed")
     }
-
-
-KINDS = {
-    pb.CURSOR_KIND_UNSPECIFIED: None,
-    pb.CURSOR_KIND_INTEGER: "integer",
-    pb.CURSOR_KIND_NUMBER: "number",
-    pb.CURSOR_KIND_DATETIME: "datetime",
-    pb.CURSOR_KIND_STRING: "string",
-}
 
 
 def test_it_finds_and_reads_what_the_connector_does(office: Office, tmp_path: Path) -> None:
@@ -308,18 +205,10 @@ def test_it_finds_and_reads_what_the_connector_does(office: Office, tmp_path: Pa
     found = {(t.table.namespace, t.table.name): t for t in catalog.tables}
     assert (set(found), catalog.left_out) == (set(streams), 0)
     for at, stream in streams.items():
-        is_ = found[at]
-        assert tuple(is_.primary_key) == stream.primary_key, at
-        assert is_.is_view == (stream.kind == "view"), at
-        assert (is_.estimated_rows if is_.HasField("estimated_rows") else None) == stream.estimated_rows, at
-        assert [c.name for c in is_.columns] == [c.name for c in stream.columns], at
-        for column, theirs in zip(is_.columns, stream.columns, strict=True):
-            assert column.nullable == theirs.nullable, (at, column.name)
+        same_table(found[at], stream)
+        for column, theirs in zip(found[at].columns, stream.columns, strict=True):
             if theirs.declared != "DOMAIN" and (at[1], column.name) != ("awkward", "number"):  # an oid
                 assert KINDS[column.cursor] == theirs.cursor, (at, column.name)
-        assert [
-            (tuple(f.columns), f.referred_table.name, tuple(f.referred_columns)) for f in is_.foreign_keys
-        ] == [(f.columns, f.referred_table, f.referred_columns) for f in stream.foreign_keys]
     orders = found["public", "orders"]
     assert [c.name for c in orders.columns if c.indexed] == ["id", "updated_at"]
     assert {c.name: c.declared_type for c in orders.columns}["amount"] == "numeric(14,2)"
@@ -331,10 +220,8 @@ def test_it_finds_and_reads_what_the_connector_does(office: Office, tmp_path: Pa
         assert (answer.end.outcome, answer.end.table_read.complete) == (pb.JOB_OUTCOME_SUCCEEDED, True), at
         events = own.read(cfg, [StreamSelection(streams[at].name)], {})
         theirs = [documents(r) for e in events if isinstance(e, RecordBatch) for r in e.records]
-        ours = [documents(r) for r in answer.rows]
-        assert answer.end.table_read.rows == len(ours) == len(theirs), at
-        for mine, his in zip(ours, theirs, strict=True):
-            assert {k: (type(v), v) for k, v in mine.items()} == {k: (type(v), v) for k, v in his.items()}, at
+        assert answer.end.table_read.rows == len(theirs), at
+        same_rows([documents(r) for r in answer.rows], theirs, at)
     odd = next(answers[name].rows[0] for name, spec in asked.items() if spec.table.name == "awkward")
     assert (odd["prices"], odd["listed"]) == ("[1.50,2.00]", "[3.25]")
 

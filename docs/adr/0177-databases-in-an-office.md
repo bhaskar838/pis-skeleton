@@ -26,8 +26,9 @@ hold. That test found three faults in DCS's connector, mended here (§7).
 ### 2. No SQL from DCS
 A job names a table and columns, and says how far DCS has read. The agent asks the database what it has, finds the table
 and columns among that, and writes the names the database gave, each quoted. A name it does not find is
-`TABLE_NOT_FOUND` or `NOT_VALID`. What the job says as a value is bound, never written. There is no field for a
-statement (ADR-0157), and in this package no function that takes one from a job.
+`TABLE_NOT_FOUND` or `NOT_VALID`. What the job says as a value is bound, never written (for MySQL and MariaDB: written
+as a number or in hexadecimal digits, ADR-0184). There is no field for a statement (ADR-0157), and in this package no
+function that takes one from a job.
 
 ### 3. A session that can only read
 One transaction, `BEGIN READ ONLY`, with the job's time limits for a statement and a lock, in UTC and with fixed forms

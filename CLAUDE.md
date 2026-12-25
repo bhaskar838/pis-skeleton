@@ -695,10 +695,12 @@ Commit format: conventional commits.
   `sign.ps1` (Windows only: CI). `scripts/go.sh agent` builds a release's programs and their `NOTICES-<system>.txt`,
   `packages` the deb and rpm. `internal/installed` (tag `installed`) installs, pairs, updates and removes the real thing on
   a computer of its own; `scripts/ci/bridge_installers.sh` runs it. A release: `docs/runbooks/bridge-release.md`.
-  `internal/database` (ADR-0177): a database in the office (PostgreSQL; an `engine` each for the others to come), in one
+  `internal/database` (ADR-0177): a database in the office (PostgreSQL; MySQL and MariaDB, ADR-0184, whose values are
+  written into a statement as numbers or hex digits; an `engine` each for the others to come), in one
   read-only transaction and pages held in memory; its statements (`statements.go`) are the connectors' own, which
   `contracts/examples/bridge/read_plans.json` holds both to (`test_sql_read_plans.py` writes it with `DCS_UPDATE_GOLDEN=1`),
-  and `tests/bridge/test_databases.py` compares every value with the Postgres connector's on a real server. `internal/lan`:
+  and `tests/bridge/test_databases.py` and `test_mysql_databases.py` compare every value with the connector's on a real
+  server (`database_jobs.py` has the agent do jobs there, for the next engine too). `internal/lan`:
   addresses of the office only, checked when connecting; Tally's reader uses it too.
   `internal/odbc` (ADR-0179): what an ODBC driver knows of a data source, asked in a process of its own (a `Source` behind
   `Converse`, a `Client` in the agent; `manager.go`, `questions.go`: Windows' driver manager without cgo); `database/odbc.go`

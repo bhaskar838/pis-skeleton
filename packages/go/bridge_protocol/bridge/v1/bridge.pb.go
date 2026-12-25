@@ -4479,7 +4479,9 @@ type FoundColumn struct {
 	// How values in it are put in order, when changes can be read by it.
 	Cursor CursorKind `protobuf:"varint,4,opt,name=cursor,proto3,enum=bridge.v1.CursorKind" json:"cursor,omitempty"`
 	// The first column of an index: reading by it costs the database little.
-	Indexed       bool `protobuf:"varint,5,opt,name=indexed,proto3" json:"indexed,omitempty"`
+	Indexed bool `protobuf:"varint,5,opt,name=indexed,proto3" json:"indexed,omitempty"`
+	// The database itself changes it whenever its row changes: MySQL's ON UPDATE CURRENT_TIMESTAMP, SQL Server's rowversion.
+	Moved         bool `protobuf:"varint,6,opt,name=moved,proto3" json:"moved,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4545,6 +4547,13 @@ func (x *FoundColumn) GetCursor() CursorKind {
 func (x *FoundColumn) GetIndexed() bool {
 	if x != nil {
 		return x.Indexed
+	}
+	return false
+}
+
+func (x *FoundColumn) GetMoved() bool {
+	if x != nil {
+		return x.Moved
 	}
 	return false
 }
@@ -5285,14 +5294,15 @@ const file_bridge_v1_bridge_proto_rawDesc = "" +
 	"primaryKey\x12=\n" +
 	"\fforeign_keys\x18\x05 \x03(\v2\x1a.bridge.v1.FoundForeignKeyR\vforeignKeys\x12*\n" +
 	"\x0eestimated_rows\x18\x06 \x01(\x04H\x00R\restimatedRows\x88\x01\x01B\x11\n" +
-	"\x0f_estimated_rows\"\xcb\x01\n" +
+	"\x0f_estimated_rows\"\xe1\x01\n" +
 	"\vFoundColumn\x12\x1e\n" +
 	"\x04name\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\xff\x01R\x04name\x12-\n" +
 	"\rdeclared_type\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\xff\x01R\fdeclaredType\x12\x1a\n" +
 	"\bnullable\x18\x03 \x01(\bR\bnullable\x127\n" +
 	"\x06cursor\x18\x04 \x01(\x0e2\x15.bridge.v1.CursorKindB\b\xbaH\x05\x82\x01\x02\x10\x01R\x06cursor\x12\x18\n" +
-	"\aindexed\x18\x05 \x01(\bR\aindexed\"\xae\x01\n" +
+	"\aindexed\x18\x05 \x01(\bR\aindexed\x12\x14\n" +
+	"\x05moved\x18\x06 \x01(\bR\x05moved\"\xae\x01\n" +
 	"\x0fFoundForeignKey\x12\"\n" +
 	"\acolumns\x18\x01 \x03(\tB\b\xbaH\x05\x92\x01\x02\b\x01R\acolumns\x12B\n" +
 	"\x0ereferred_table\x18\x02 \x01(\v2\x13.bridge.v1.TableRefB\x06\xbaH\x03\xc8\x01\x01R\rreferredTable\x123\n" +

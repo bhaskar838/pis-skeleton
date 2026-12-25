@@ -333,6 +333,20 @@ def test_a_catalog_that_no_database_has_is_broken(document: bytes) -> None:
         found_in(document, ())
 
 
+def test_a_column_the_database_moves_itself_is_offered_first() -> None:
+    when = {"declared_type": "timestamp", "cursor": pb.CURSOR_KIND_DATETIME}
+    document = catalog(
+        columns=[
+            pb.FoundColumn(name="updated_at", indexed=True, **when),
+            pb.FoundColumn(name="stamp", moved=True, **when),
+            pb.FoundColumn(name="born_at", indexed=True, **when),
+        ],
+        primary_key=["id"],
+    )
+    (found,) = found_in(document, ()).tables
+    assert found.cursor_candidates == ("stamp", "updated_at") and found.supports_incremental
+
+
 def test_tables_whose_streams_have_one_name_are_left_out() -> None:
     same = pb.TableCatalog(left_out=2)
     for namespace in ("public", ""):

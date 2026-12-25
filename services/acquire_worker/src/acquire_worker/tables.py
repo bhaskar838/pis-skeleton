@@ -111,7 +111,11 @@ def _described(t: pb.FoundTable, defaults: Sequence[str]) -> StreamDescriptor:
         raise BrokenAnswerError("a table's names are not what a database has")
     if len(key) > MAX_KEY or len(set(key)) != len(key) or not names.issuperset(key):
         raise BrokenAnswerError("a table's key is not of its columns")
-    cursors = candidates(columns, indexed=frozenset(c.name for c in t.columns if c.indexed))
+    cursors = candidates(
+        columns,
+        moved_by_engine=frozenset(c.name for c in t.columns if c.moved),
+        indexed=frozenset(c.name for c in t.columns if c.indexed),
+    )
     return StreamDescriptor(
         name=stream_name(namespace, name, defaults),
         title=name if namespace is None else f"{namespace}.{name}",

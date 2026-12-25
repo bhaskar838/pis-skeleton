@@ -2,6 +2,7 @@ package database
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"math"
@@ -18,6 +19,9 @@ type value any
 
 // whole is a whole number's digits, as the database wrote them.
 type whole string
+
+// noDate is a date of zeros, MySQL's way of writing none: null in a row, and its text where a table's order needs it.
+type noDate string
 
 // maxText is Value.text's.
 const maxText = 65536
@@ -39,6 +43,8 @@ func said(v value) (*bridgev1.Value, error) {
 		return &bridgev1.Value{Kind: &bridgev1.Value_Text{Text: string(v)}}, nil // above what the protocol's number holds
 	case bool:
 		return &bridgev1.Value{Kind: &bridgev1.Value_Truth{Truth: v}}, nil
+	case noDate:
+		return said(string(v))
 	default:
 		return &bridgev1.Value{Kind: &bridgev1.Value_Null{Null: true}}, nil
 	}
@@ -127,6 +133,9 @@ func write(into *bytes.Buffer, v value) {
 
 // What follows writes numbers and moments as Python does, which reads the databases DCS reaches itself: a value has the
 // same words however it came.
+
+// hexed is some bytes: \x and two digits for each.
+func hexed(raw []byte) string { return `\x` + hex.EncodeToString(raw) }
 
 // float is a floating-point number in the fewest digits that say it.
 func float(text string) string {

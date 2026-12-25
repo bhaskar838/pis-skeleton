@@ -20,7 +20,8 @@ command -v go > /dev/null || { echo "Go is not installed: see README.md, Go" >&2
 export GOTOOLCHAIN=local  # the version go.work names, never one fetched behind our back
 BIN="$PWD/.tools/go"
 BASELINE=contracts/bridge/v1/released.binpb
-LICENCES=Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,ISC,Unlicense
+# MPL-2.0 is MySQL's driver's alone: shipped unchanged, its source's address in the notices (the founder's yes, ADR-0184)
+LICENCES=Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,ISC,Unlicense,MPL-2.0
 modules() { go list -m -f '{{.Dir}}'; }
 
 tools() {

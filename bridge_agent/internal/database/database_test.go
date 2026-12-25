@@ -510,6 +510,11 @@ func TestWhatAnOwnerOffers(t *testing.T) {
 	if _, err := it.Offer(typed(map[string]string{"computer": "192.168.1.5", "port": "5433", "password": ""})); err != nil {
 		t.Errorf("%v", err)
 	}
+	for kind, want := range map[string]string{"2": "MySQL “shop” on localhost:3306, as dcs", "3": "MariaDB “shop” on localhost:3306, as dcs"} {
+		if of, err := it.Offer(typed(map[string]string{"engine": kind})); err != nil || it.Place(of) != want {
+			t.Errorf("%s: %s, %v", kind, it.Place(of), err)
+		}
+	}
 	for _, wrong := range []map[string]string{
 		{"engine": ""}, {"engine": "5"}, {"computer": "203.0.113.9"}, {"computer": "db example"}, {"port": "0"}, {"port": "http"},
 		{"database": ""}, {"database": "a\x00b"}, {"user": " "}, {"user": strings.Repeat("a", 129)}, {"password": "a\x00"},

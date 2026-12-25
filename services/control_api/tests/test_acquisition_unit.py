@@ -147,9 +147,8 @@ def test_the_routers_rules(entry: Known | None, deployment: str | None, expected
 
 POSTGRES = known(engine="postgres", adapter="sql", engine_shipped=True)
 MYSQL = known(engine="mysql", adapter="sql")  # its connector is not in this release
-MARIADB = known(
-    engine="mariadb", adapter="sql", engine_shipped=True
-)  # nor does the Bridge speak to this one yet
+MARIADB = known(engine="mariadb", adapter="sql", engine_shipped=True)
+MSSQL = known(engine="mssql", adapter="sql", engine_shipped=True)  # the Bridge does not speak to this one yet
 
 
 @pytest.mark.parametrize(
@@ -160,7 +159,8 @@ MARIADB = known(
         (POSTGRES, "DATABASE", ("FILE",), ["DATABASE", "FILE"]),
         (MYSQL, "DATABASE", ("FILE",), ["FILE"]),
         (POSTGRES, "BRIDGE", ("DATABASE", "FILE"), ["BRIDGE", "DATABASE", "FILE"]),
-        (MARIADB, "BRIDGE", ("DATABASE", "FILE"), ["DATABASE", "FILE"]),
+        (MARIADB, "BRIDGE", ("DATABASE", "FILE"), ["BRIDGE", "DATABASE", "FILE"]),
+        (MSSQL, "BRIDGE", ("DATABASE", "FILE"), ["DATABASE", "FILE"]),
         (MYSQL, "BRIDGE", ("DATABASE", "FILE"), ["FILE"]),
         (known(adapter="tally"), "BRIDGE", ("FILE",), ["BRIDGE", "FILE"]),
         (known(adapter="quickbooks_desktop"), "BRIDGE", ("FILE",), ["FILE"]),

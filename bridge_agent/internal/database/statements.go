@@ -12,6 +12,7 @@ type statement struct {
 	values []value
 	// What a value is compared with, one for each: some drivers must be told its type.
 	columns []column
+	at      []int  // where in text each value's place is
 	rows    uint64 // how many it gives at the most
 }
 
@@ -32,14 +33,17 @@ type dialect struct {
 	place      func(n int) string // of the nth value, from 1
 	limit      limiting
 	nothing    string // what a SELECT of no table names
-	plain      bool   // the agent's own numbers are written, not bound: a driver may take a bound value in a comparison only
+	// How a key's column is put in order and compared, for a column the engine would order one way and compare another; nil:
+	// as it is.
+	ordered func(c column, written string) string
+	plain   bool // the agent's own numbers are written, not bound: a driver may take a bound value in a comparison only
 }
 
 func question(int) string { return "?" }
 
 var (
 	postgresWords = &dialect{open: `"`, shut: `"`, place: func(n int) string { return "$" + strconv.Itoa(n) }}
-	mysqlWords    = &dialect{open: "`", shut: "`", place: question}
+	mysqlWords    = &dialect{open: "`", shut: "`", place: question, ordered: mysqlOrdered}
 	mssqlWords    = &dialect{open: "[", shut: "]", place: func(n int) string { return "@p" + strconv.Itoa(n) }, limit: topFirst}
 	oracleWords   = &dialect{
 		open: `"`, shut: `"`, place: func(n int) string { return ":" + strconv.Itoa(n) }, limit: fetchLast, nothing: " FROM DUAL",
@@ -75,6 +79,7 @@ func (w *writer) add(words ...string) {
 
 func (w *writer) bind(v value, beside column) {
 	w.is.values, w.is.columns = append(w.is.values, v), append(w.is.columns, beside)
+	w.is.at = append(w.is.at, w.text.Len())
 	w.add(w.place(len(w.is.values)))
 }
 
@@ -89,8 +94,16 @@ func (w *writer) number(digits string) {
 
 func (w *writer) column(name string) string { return w.table + "." + w.quote(name) }
 
+// order is a column as the table's rows are put in order by it.
+func (w *writer) order(name string) string {
+	if of, _ := w.of.column(name); w.ordered != nil {
+		return w.ordered(of, w.column(name))
+	}
+	return w.column(name)
+}
+
 func (w *writer) compare(name, how string, v value) {
-	w.add(w.column(name), how)
+	w.add(w.order(name), how)
 	beside, _ := w.of.column(name)
 	w.bind(v, beside)
 }
@@ -154,7 +167,7 @@ func (d *dialect) page(t *table, order []string, since value, position []value, 
 		if i > 0 {
 			w.add(", ")
 		}
-		w.add(w.column(name), " ASC")
+		w.add(w.order(name), " ASC")
 	}
 	return w.end(rows)
 }
