@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * S-07 (P5-T8b, ADR-0164): the computers paired with DCS, the Tally companies open on one and the folders its owner
- * offers (P5-T5d, ADR-0168), and a code to pair another.
+ * S-07 (P5-T8b, ADR-0164): the computers paired with DCS, the Tally companies open on one, the folders (P5-T5d,
+ * ADR-0168) and databases (P5-T5b, ADR-0178) its owner offers, and a code to pair another.
  * DCS is told a name and a state for what a computer's owner allows, never an address or a password. A pairing code is
  * shown once and kept in memory until the person is done with it. Companies are asked for when somebody asks: Tally
  * names only the ones open at that moment.
@@ -35,13 +35,15 @@ import {
   companyBody,
   dayText,
   FIRST_DAY,
-  folderBody,
+  isDatabase,
   isFolder,
   localDay,
+  placeBody,
   resourceState,
   systemText,
 } from "@/lib/bridge";
-import { SOURCE_NAME_MAX } from "@/lib/connectors";
+import { connectorLabel, SOURCE_NAME_MAX } from "@/lib/connectors";
+import { chosenTables } from "@/lib/sources";
 
 type Ask = (agentId: string, resourceId: string) => Promise<CompaniesResult>;
 type Connect = (body: BridgeSourceIn) => Promise<ConnectedResult>;
@@ -57,7 +59,7 @@ const STEPS = [
   { title: "On that page, allow what DCS may read", text: "DCS reads only what you allow there. Addresses and passwords never leave the computer." },
   {
     title: "Choose on this page what DCS reads",
-    text: "A folder at any time, a Tally company while it is open: Tally names only the companies that are open.",
+    text: "A folder or a database at any time, a Tally company while it is open: Tally names only the companies that are open.",
   },
 ];
 
@@ -251,7 +253,8 @@ function Resource({
   const [pending, startTransition] = useTransition();
   const state = resourceState(resource.state, resource.adapter);
   const tally = resource.adapter === "tally";
-  const folder = isFolder(resource.adapter);
+  const direct = isFolder(resource.adapter) || isDatabase(resource.adapter); // a source by itself: nothing to list first
+  const kind = resource.engine ? connectorLabel(resource.engine) : adapterLabel(resource.adapter);
   const message = answer ? companiesMessage(answer) : undefined;
 
   function ask() {
@@ -267,9 +270,7 @@ function Resource({
     <li className="flex flex-col gap-3 p-3">
       <div className="flex flex-wrap items-center gap-3">
         <span className="font-medium">{resource.label}</span>
-        {resource.label === adapterLabel(resource.adapter) ? null : (
-          <span className="text-muted-foreground">{adapterLabel(resource.adapter)}</span>
-        )}
+        {resource.label === kind ? null : <span className="text-muted-foreground">{kind}</span>}
         {agent.online ? <Badge tone={state.tone}>{state.label}</Badge> : null}
         {tally && canWrite ? (
           <Button size="sm" variant="outline" className="ml-auto" disabled={pending} onClick={ask}>
@@ -277,8 +278,8 @@ function Resource({
           </Button>
         ) : null}
       </div>
-      {folder ? <Folder place={{ agent_id: agent.id, resource_id: resource.id }} folder={resource} canWrite={canWrite} connect={connect} /> : null}
-      {tally || folder ? null : <p className="text-muted-foreground">DCS cannot read this kind of software yet.</p>}
+      {direct ? <Direct place={{ agent_id: agent.id, resource_id: resource.id }} resource={resource} canWrite={canWrite} connect={connect} /> : null}
+      {tally || direct ? null : <p className="text-muted-foreground">DCS cannot read this kind of software yet.</p>}
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {message ? (
         <Notice tone={message.tone}>
@@ -300,7 +301,7 @@ function Resource({
   );
 }
 
-/** Makes a source of what was chosen, and goes to its first sync. */
+/** Makes a source of what was chosen, and goes to its first sync, or to a database's tables: none is read unchosen. */
 function useConnect(connect: Connect) {
   const router = useRouter();
   const [failed, setFailed] = useState<{ error: string; sourceId?: string }>();
@@ -310,6 +311,7 @@ function useConnect(connect: Connect) {
     startTransition(async () => {
       const result = await connect(body);
       if (!result.ok) setFailed(result);
+      else if (chosenTables(result.source)) router.push(`/sources/${result.source.id}?tab=streams`);
       else router.push(`/sources/${result.source.id}${result.runId ? `/runs/${result.runId}` : ""}`);
     });
   }
@@ -325,7 +327,17 @@ function Problem({ text }: { text?: string }) {
 }
 
 /** The end of a form that makes a source: why it was refused, with the source that has it already, and its buttons. */
-function StartReading({ failed, pending, cancel }: { failed?: { error: string; sourceId?: string }; pending: boolean; cancel: () => void }) {
+function StartReading({
+  failed,
+  pending,
+  label = "Start reading",
+  cancel,
+}: {
+  failed?: { error: string; sourceId?: string };
+  pending: boolean;
+  label?: string;
+  cancel: () => void;
+}) {
   return (
     <>
       {failed ? (
@@ -340,7 +352,7 @@ function StartReading({ failed, pending, cancel }: { failed?: { error: string; s
       ) : null}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="sm" disabled={pending}>
-          {pending ? "Starting…" : "Start reading"}
+          {pending ? "Starting…" : label}
         </Button>
         <Button type="button" size="sm" variant="outline" disabled={pending} onClick={cancel}>
           Cancel
@@ -350,35 +362,36 @@ function StartReading({ failed, pending, cancel }: { failed?: { error: string; s
   );
 }
 
-/** A folder made a source. Its place on the computer is not known here: only what its owner calls it. */
-function Folder({
+/** A folder or a database made a source. Its place on the computer is not known here: only what its owner calls it. */
+function Direct({
   place,
-  folder,
+  resource,
   canWrite,
   connect,
 }: {
   place: { agent_id: string; resource_id: string };
-  folder: BridgeResource;
+  resource: BridgeResource;
   canWrite: boolean;
   connect: Connect;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState(folder.label);
+  const [name, setName] = useState(resource.label);
   const [error, setError] = useState<string>();
   const { failed, pending, start, clear } = useConnect(connect);
+  const database = isDatabase(resource.adapter);
 
   function submit(e: FormEvent) {
     e.preventDefault();
     clear();
-    const made = folderBody(place, name);
+    const made = placeBody(place, name);
     setError("errors" in made ? made.errors.name : undefined);
     if ("body" in made) start(made.body);
   }
 
-  if (folder.source_id) {
+  if (resource.source_id) {
     return (
-      <Link href={`/sources/${folder.source_id}`} className="w-fit text-primary hover:underline">
+      <Link href={`/sources/${resource.source_id}`} className="w-fit text-primary hover:underline">
         DCS reads it already
       </Link>
     );
@@ -386,22 +399,23 @@ function Folder({
   if (!canWrite) return null;
   if (!open) {
     return (
-      <Button size="sm" className="w-fit" aria-label={`Read ${folder.label}`} onClick={() => setOpen(true)}>
-        Read this folder
+      <Button size="sm" className="w-fit" aria-label={`Read ${resource.label}`} onClick={() => setOpen(true)}>
+        {database ? "Read this database" : "Read this folder"}
       </Button>
     );
   }
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3" aria-label={`Read ${folder.label}`} noValidate>
+    <form onSubmit={submit} className="flex flex-col gap-3" aria-label={`Read ${resource.label}`} noValidate>
       <Field label="Name in DCS" htmlFor={id}>
         <Input id={id} value={name} maxLength={SOURCE_NAME_MAX} aria-invalid={Boolean(error)} onChange={(e) => setName(e.target.value)} />
       </Field>
       <Problem text={error} />
       <p className="text-xs text-muted-foreground">
-        DCS reads the files that are there now, and after that each new or changed one, on the source&apos;s own schedule.
-        It changes and deletes nothing in the folder. Which files count is set on the DCS Bridge page on that computer.
+        {database
+          ? "Next, DCS asks the computer which tables the database has, and you choose the ones it reads. It reads no row of the others, and changes nothing in the database."
+          : "DCS reads the files that are there now, and after that each new or changed one, on the source's own schedule. It changes and deletes nothing in the folder. Which files count is set on the DCS Bridge page on that computer."}
       </p>
-      <StartReading failed={failed} pending={pending} cancel={() => setOpen(false)} />
+      <StartReading failed={failed} pending={pending} label={database ? "Choose its tables" : undefined} cancel={() => setOpen(false)} />
     </form>
   );
 }

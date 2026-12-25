@@ -126,7 +126,7 @@ def test_a_databases_tables_are_read_in_the_owners_order_as_they_chose() -> None
         }
     )
     assert config.settings_at == datetime(2026, 12, 24, 9, tzinfo=UTC)
-    assert table_selections(config, ["plans"]) == [
+    assert table_selections(config.tables, ["plans"]) == [
         StreamSelection("orders", cursor="updated_at"),
         StreamSelection("audit_log", key=("at", "what")),
         StreamSelection("plans", full_refresh=True),

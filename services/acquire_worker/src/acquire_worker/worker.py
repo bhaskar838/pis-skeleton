@@ -34,6 +34,7 @@ from acquire_worker.credentials import CredentialActivities, transit_key
 from acquire_worker.discovery import DiscoveryActivities
 from acquire_worker.folders import FOLDER_READERS
 from acquire_worker.oauth import OAUTH_SECRETS, OAuthActivities
+from acquire_worker.table_syncs import TablesReader, TableSyncActivities
 from acquire_worker.tally import TallyReader
 from acquire_worker.tokens import TokenActivities
 from acquire_worker.workflows import WORKFLOWS
@@ -56,7 +57,7 @@ SYNCS_AT_ONCE = 4
 SHORT_AT_ONCE = 20
 WAITS_AT_ONCE = 500  # runs waiting for a paired machine: each sleeps, and looks at one row every 15 seconds
 
-_READERS: tuple[BridgeReader, ...] = (TallyReader(), *FOLDER_READERS)
+_READERS: tuple[BridgeReader, ...] = (TallyReader(), *FOLDER_READERS, TablesReader())
 READERS: dict[str, BridgeReader] = {reader.adapter: reader for reader in _READERS}
 
 
@@ -153,17 +154,18 @@ async def main() -> None:
     threads = ThreadPoolExecutor(2 * SYNCS_AT_ONCE + SHORT_AT_ONCE, "acquire")
     asyncio.get_running_loop().set_default_executor(threads)
     bridge = BridgeActivities(acts, READERS)
+    tables = TableSyncActivities(acts, bridge)
     syncs = Worker(
         client,
         task_queue=SYNC_TASK_QUEUE,
-        activities=[acts.extract, bridge.collect],
+        activities=[acts.extract, bridge.collect, tables.extract],
         interceptors=[TracingInterceptor()],
         max_concurrent_activities=SYNCS_AT_ONCE,
     )
     waits = Worker(
         client,
         task_queue=BRIDGE_TASK_QUEUE,
-        activities=[bridge.wait, bridge.companies],
+        activities=[bridge.wait, bridge.companies, tables.look, tables.read_tables],
         interceptors=[TracingInterceptor()],
         max_concurrent_activities=WAITS_AT_ONCE,
     )

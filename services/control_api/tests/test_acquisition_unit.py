@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from control_api.acquisition import Known, Route, available, lines, route
 from control_api.bridge_sources import ADAPTERS, CATALOG_ID
-from control_api.catalog import ADAPTER_OF, BRIDGE_ADAPTERS, adapter_of, catalog_dir, read
+from control_api.catalog import ADAPTER_OF, BRIDGE_ADAPTERS, BRIDGE_ENGINES, adapter_of, catalog_dir, read
 from control_api.schemas import AcquisitionPlanIn
 from dcs_common.problem import ProblemError
 
@@ -147,6 +147,9 @@ def test_the_routers_rules(entry: Known | None, deployment: str | None, expected
 
 POSTGRES = known(engine="postgres", adapter="sql", engine_shipped=True)
 MYSQL = known(engine="mysql", adapter="sql")  # its connector is not in this release
+MARIADB = known(
+    engine="mariadb", adapter="sql", engine_shipped=True
+)  # nor does the Bridge speak to this one yet
 
 
 @pytest.mark.parametrize(
@@ -156,7 +159,9 @@ MYSQL = known(engine="mysql", adapter="sql")  # its connector is not in this rel
         (known(), "API", (), ["FILE"]),  # its connector was taken away
         (POSTGRES, "DATABASE", ("FILE",), ["DATABASE", "FILE"]),
         (MYSQL, "DATABASE", ("FILE",), ["FILE"]),
-        (POSTGRES, "BRIDGE", ("DATABASE", "FILE"), ["DATABASE", "FILE"]),
+        (POSTGRES, "BRIDGE", ("DATABASE", "FILE"), ["BRIDGE", "DATABASE", "FILE"]),
+        (MARIADB, "BRIDGE", ("DATABASE", "FILE"), ["DATABASE", "FILE"]),
+        (MYSQL, "BRIDGE", ("DATABASE", "FILE"), ["FILE"]),
         (known(adapter="tally"), "BRIDGE", ("FILE",), ["BRIDGE", "FILE"]),
         (known(adapter="quickbooks_desktop"), "BRIDGE", ("FILE",), ["FILE"]),
         (known(), "FILE", ("BROWSER",), ["FILE"]),
@@ -177,6 +182,7 @@ def test_what_this_deployment_can_use_for_a_tool_now(
 
 def test_the_bridge_is_offered_for_the_adapters_s07_makes_sources_of() -> None:
     assert set(CATALOG_ID) <= BRIDGE_ADAPTERS <= set(ADAPTERS)
+    assert {ADAPTER_OF[engine] for engine in BRIDGE_ENGINES} == {"sql"}
 
 
 def test_the_releases_seeds_reach_the_bridge_by_their_own_adapter_or_their_engines() -> None:

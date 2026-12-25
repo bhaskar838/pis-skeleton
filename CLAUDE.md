@@ -133,8 +133,9 @@ Commit format: conventional commits.
   Dockerfile name each one. Its streams' templates live in `dcs_cbm/templates/<id>.py`, bound to the parser family
   `<id>`; `tests/connector_templates` maps its cassettes through Bronze, the profiler, the template and the dry run
   against golden core rows (`golden.py`, shared; `DCS_UPDATE_GOLDEN=1`); `test_postgres.py` and `test_mongodb.py` there
-  take a real database from S-04's routes to core (`owner_database.py`: every worker, for the next engine too). A connector with webhooks keeps its events in
-  `webhooks/events.json` (synthetic until recorded). `razorpay` is the first (webhooks too); `hubspot` the OAuth
+  take a real database from S-04's routes to core (`owner_database.py`: every worker, for the next engine too;
+  `shop_database.py`: Postgres's shop, which `tests/bridge/test_database_core.py` reads through the Bridge as well). A
+  connector with webhooks keeps its events in `webhooks/events.json` (synthetic until recorded). `razorpay` is the first (webhooks too); `hubspot` the OAuth
   reference (ADR-0124: the CRM search by last change, oldest first, 50 pages a sync; owners and pipelines read whole);
   `salesforce`, `zoho_crm` and `pipedrive` (ADR-0130) answer each account at its own address: the provider `keep`s
   the token answer's field (`instance_url`, `api_domain`), the connector names it in `BASE_FROM`, and `base_for` and
@@ -310,7 +311,8 @@ Commit format: conventional commits.
     transit pair `testing.TRANSIT_*` is in the test settings. A database source (channel `database`, ADR-0154) goes the
     same way with chosen `tables` for streams; routes for both check `SYNCED_CHANNELS`. `databases.py`: `look`
     (`DiscoverSourceWorkflow` through `WorkflowStarter.join`: 45 seconds at most, `looking` when it still runs), the
-    sealed discovery opened in one thread, `choice_problems` (pointers, never a table's name). Changed settings set
+    sealed discovery opened in one thread, `choice_problems` (pointers, never a table's name); all of it for a database in
+    an office too (`bridge.has_tables`). Changed settings set
     `config.settings_at` and delete the discovery: the worker ignores states kept before it. `certificates.py` (ADR-0166):
     what a database's server is trusted by (`config.tls`: a CA or a pin, parsed and written again; none: the public CAs;
     never unchecked), and `POST .../certificate`, the one it shows (`ServerCertificateWorkflow`, sealed). A setting the
@@ -384,8 +386,10 @@ Commit format: conventional commits.
     update with real programs
   - `bridge_sources.py` (ADR-0164): a Tally company as a source (channel `bridge`, one per company and organisation, by
     Tally's GUID), or a folder on a machine (`FOLDER_ADAPTERS`, ADR-0168: no settings, one source each, hourly by
-    `wheels.folder_sync_minutes`; a firing that finds its machine away makes no run). `companies` asks the machine now (`ListTallyCompaniesWorkflow` through `WorkflowStarter.join`); the
-    names stay in `bridge_job.result`, never in a workflow's answer, a log or the audit. `bridge.machine` finds a resource,
+    `wheels.folder_sync_minutes`; a firing that finds its machine away makes no run), or a database in the office (`sql`,
+    ADR-0178: `catalog_id` is its engine, whose connector must be shipped; `tables` as a database source's; one source
+    each; a change of machine sets `settings_at`). `companies` asks the machine now (`ListTallyCompaniesWorkflow` through
+    `WorkflowStarter.join`); the names stay in `bridge_job.result`, never in a workflow's answer, a log or the audit. `bridge.machine` finds a resource,
     `bridge.unreadable` says why a source cannot be read. `source_schedules`: an interval of whole days on a machine fires
     at night in the organisation's time zone (`at_night`), its job held out of office hours for `wheels.bridge_hold_hours`;
     a source on a machine is stale by the day, never sooner.
@@ -395,8 +399,8 @@ Commit format: conventional commits.
     `route` is the rules, pure (API for a shipped connector with FULL/PARTIAL coverage; on the premises the Bridge where
     an adapter reads it, `catalog.adapter_of`; its database wherever it runs; a browser recipe; files). What this
     deployment can use for a tool is `Known.reads`, asked on every read (`available`, `offered`, `built`): the engine's
-    connector shipped (`catalog.SHIPS`), or an adapter in `catalog.BRIDGE_ADAPTERS` (add it once S-07 makes sources of it);
-    files always. `POST
+    connector shipped (`catalog.SHIPS`), or an adapter in `catalog.BRIDGE_ADAPTERS` (add it once S-07 makes sources of it; for `sql`
+    also the engine in `BRIDGE_ENGINES`, which the web's `IN_OFFICE` copies: a test holds them equal); files always. `POST
     /v1/acquisition-plan` replaces the org's plan by the owner's list, keyed per tool (a connected item stays); a
     typed name is that entry only when exact, else the closest by trigram at `wheels.catalog_match_percent` is a
     suggestion the owner confirms, and the name a `catalog_candidate`. Below the score (P4-T3b), every such name
@@ -516,7 +520,12 @@ Commit format: conventional commits.
   memo file one ZIP), and `BridgeAnswer.left` says what the machine left and why. A printed report is any text the parse
   worker knows for one (ADR-0168 §7): `printout.py` takes printer's codes out and tells it from other text,
   `formats/printed.py` reads its tables by rules alone, never a model; what is no row goes to `quarantined rows` with its
-  reason. A real report it reads wrongly becomes a file of `services/parse_worker/tests/corpus/printed`
+  reason. A real report it reads wrongly becomes a file of `services/parse_worker/tests/corpus/printed`. A database in an
+  office (ADR-0178) hands over no files: `TablesReader` only asks what it holds; then `table_syncs.py`'s
+  `acquire.bridge_tables` writes a `ReadTable` job per chosen table (two waiting at most) and `acquire.bridge_extract` makes
+  one batch of the answers, as a database's (`batch.py`, `SyncActivities.close_tables`; manifest channel `DATABASE`).
+  `tables.py` is pure: the SDK's `TableReader` runs once over a table that notes what it is asked (`plan`: the job) and once
+  over the answer (`Answers`), so nothing about how a table is read is decided twice. Tests use `tables_testing`
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068;
   a refusal sends `core.replay_refused`, ADR-0074);
@@ -624,8 +633,10 @@ Commit format: conventional commits.
   datasets, not streams. S-07 `sources/bridge`
   (P5-T8b, ADR-0164): `lib/bridge.ts` words a computer's state (`machineState`), its reasons (`bridgeReason`: a new reason
   of the agent, the relay or the worker needs words, a test checks) and a company's form, a folder in words of its own
-  (`isFolder`, `FOLDER_REASONS`, ADR-0168); `components/sources/`
-  `bridge-computers.tsx` pairs, lists, asks for the companies, reads a folder and removes, `bridge-settings.tsx` is S-08's. A synced source
+  (`isFolder`, `FOLDER_REASONS`, ADR-0168) and a database too (`isDatabase`, `OFFICE_DATABASE_REASONS`, ADR-0178), whose
+  tables are chosen on S-08's Tables tab (`chosenTables`, `readTables` in `lib/sources.ts` serve both kinds of database);
+  `components/sources/` `bridge-computers.tsx` pairs, lists, asks for the companies, reads a folder or a database and
+  removes, `bridge-settings.tsx` is S-08's. A synced source
   whose syncs hand files over (a drive, a computer) has two kinds of runs: `readsFile` tells them apart on S-08 and S-09
 - `contracts/bridge/v1/bridge.proto` (ADR-0157) — Bridge Protocol v1 between the Bridge Agent (Go, on a client's machine),
   the relay (Go) and the acquire worker: rules beside the fields (protovalidate), no field for SQL, a command, a path or
@@ -677,7 +688,8 @@ Commit format: conventional commits.
   oldest first; `ledger.go` remembers what was sent and by which job, and counts only a job DCS says it kept; no file name in
   a log; `share_windows.go` signs in to a share.
   `tests/bridge/test_tally_core.py` takes two companies from the simulator through agent, relay and every worker to core,
-  `test_folder_core.py` a folder and printed reports; `bridge_business.py` is every worker's work, for both
+  `test_folder_core.py` a folder and printed reports, `test_database_core.py` a PostgreSQL; `bridge_business.py` is every
+  worker's work, for all of them
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `tests/e2e` — Playwright: a journey per phase (`specs/phaseN.spec.ts`, CI's `e2e-smoke`) and demos (`demo/`, by
   hand). The `staff` setup project does the staff's first login, once per stack; specs work as staff through

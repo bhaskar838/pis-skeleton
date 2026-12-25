@@ -39,6 +39,7 @@ CheckReason = Literal[
     "ssh_refused",  # it does not take DCS's key for this user
     "ssh_forward_refused",  # it lets DCS in, and not through to the database's address
     "ssh_database_unreachable",  # it could not reach the database itself
+    "broken_answer",  # what a paired computer sent of a table is not what it says it is (ADR-0178)
 ]
 LogLevel = Literal["info", "warning", "error"]
 

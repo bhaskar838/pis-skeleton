@@ -776,7 +776,8 @@ class CheckSourceResult:
 # A database source looked into (P5-T2a, ADR-0154): control-api waits for this workflow on queue ``acquire``. The worker
 # connects with the source's credential, reads what the database holds (names, types, keys; no row) and keeps it as the
 # source's ``source_discovery`` row, sealed with the tenant's key (AAD purpose ``SOURCE_DISCOVERY_PURPOSE``, record the
-# source), which control-api opens. The result holds counts and a reason code only.
+# source), which control-api opens. The result holds counts and a reason code only. A database in an office is looked
+# into by the Bridge Agent there (``bridge``; P5-T5b, ADR-0178), and the same row keeps what it found.
 DISCOVER_SOURCE_WORKFLOW = "DiscoverSourceWorkflow"
 SOURCE_DISCOVERY_PURPOSE = "source_discovery"
 BRIDGE_CHANNEL = "bridge"  # a source read by the Bridge Agent on its owner's computer (P5-T3d, ADR-0160)
@@ -784,6 +785,7 @@ FOLDER_ADAPTERS = (
     "files",
     "report_spool",
 )  # its adapters that read a folder, as the agent names them (ADR-0168)
+SQL_ADAPTER = "sql"  # its adapter that reads a database's tables (ADR-0177)
 READ_CHANNELS = ("api", "database")  # the sources the acquire worker reads itself, with a credential it holds
 SYNCED_CHANNELS = (*READ_CHANNELS, BRIDGE_CHANNEL)  # every source with syncs and a schedule
 
@@ -793,12 +795,13 @@ class DiscoverSourceInput:
     org_id: str
     tenant_id: str
     source_id: str
+    bridge: bool = False
 
 
 @dataclass(frozen=True)
 class DiscoverSourceResult:
     """``ok``: ``tables`` were found and kept (``left_out``: more than DCS lists, or names that clash); otherwise
-    ``reason``, a connector's reason code, and what was found before stays."""
+    ``reason``, a connector's reason code or a paired computer's, and what was found before stays."""
 
     ok: bool
     reason: str | None = None

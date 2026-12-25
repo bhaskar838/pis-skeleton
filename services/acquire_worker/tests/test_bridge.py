@@ -32,6 +32,7 @@ from acquire_worker.contracts import (
     BridgeJobInput,
     CommitResult,
 )
+from acquire_worker.tables_testing import Relay
 from acquire_worker.testing import Books, Pieces, answered
 from control_api.bootstrap import CONTROL_DB
 from control_api.config import ConfigRegistry
@@ -46,7 +47,6 @@ from dcs_contracts.workflows import (
     ListCompaniesInput,
     ListCompaniesResult,
     SyncSourceInput,
-    bridge_chunk_key,
     bridge_job_prefix,
     drive_upload_id,
 )
@@ -100,48 +100,18 @@ class Rig:
         return row
 
     async def as_relay(self, sql: str, *args: Any) -> None:
-        async with self.relay.transaction():
-            await self.relay.execute("SELECT set_config('app.org_id', $1, true)", self.org["id"])
-            await self.relay.execute(sql, *args)
+        await self.wire.run(sql, *args)
 
     async def answer(self, job_id: str, finished: pb.JobFinished, pieces: Pieces, attempt: int = 1) -> None:
-        """What the relay does with a machine's answer."""
-        job = uuid.UUID(job_id)
-        for index, (data, compression) in enumerate(pieces):
-            self.s3.put_object(Bucket=BUCKET, Key=self.key(job_id, attempt, index), Body=data)
-            await self.as_relay(
-                "INSERT INTO bridge_chunk (job_id, attempt, index, org_id, size, sha256, compression) "
-                "VALUES ($1, $2, $3, $4, $5, $6, $7)",
-                job,
-                attempt,
-                index,
-                uuid.UUID(self.org["id"]),
-                len(data),
-                hashlib.sha256(data).digest(),
-                compression,
-            )
-        outcome = pb.JobOutcome.Name(finished.outcome).removeprefix("JOB_OUTCOME_").lower()
-        reason = (
-            pb.JobReason.Name(finished.reason).removeprefix("JOB_REASON_").lower()
-            if finished.reason
-            else None
-        )
-        await self.as_relay(
-            "UPDATE bridge_job SET status = 'finished', attempt = $2, next_index = $3, received = $4, "
-            "finished_at = now(), outcome = $5, reason = $6, result = $7 WHERE id = $1",
-            job,
-            attempt,
-            len(pieces),
-            sum(len(d) for d, _ in pieces),
-            outcome,
-            reason,
-            finished.SerializeToString(),
-        )
+        await self.wire.answer(job_id, finished, pieces, attempt)
 
     def key(self, job_id: str, attempt: int, index: int) -> str:
-        return bridge_chunk_key(
-            self.acts.sync.settings.s3_staging_prefix, self.org["tenant_id"], job_id, attempt, index
-        )
+        return self.wire.key(job_id, attempt, index)
+
+    @property
+    def wire(self) -> Relay:
+        staging = self.acts.sync.settings.s3_staging_prefix
+        return Relay(self.relay, self.s3, BUCKET, staging, self.org["id"], self.org["tenant_id"])
 
     def left(self, job_id: str) -> int:
         """Versions of the job's pieces in staging, hidden ones too."""

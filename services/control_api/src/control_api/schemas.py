@@ -722,7 +722,7 @@ class BridgeResourceOut(BaseModel):
     engine: Literal["postgres", "mysql", "mariadb", "mssql", "oracle"] | None = None
     source_id: uuid.UUID | None = Field(
         default=None,
-        description="A folder's: the source that reads it already. A Tally's companies are sources each",
+        description="A folder's or a database's: the source that reads it already. Each Tally company is a source",
     )
 
 
@@ -1170,12 +1170,21 @@ class BridgeSourceOut(BaseModel):
     """What DCS reads on a paired machine (P5-T8b, ADR-0164): never an address, a folder's place or a password, which
     only that machine knows."""
 
-    adapter: str = Field(description="tally, files (a folder) or report_spool (a folder of printed reports)")
+    adapter: str = Field(
+        description="tally, files (a folder), report_spool (a folder of printed reports) or sql (a database)"
+    )
     agent_id: uuid.UUID
     resource_id: uuid.UUID
     company: TallyCompanyRef | None = Field(description="A Tally's")
     from_day: date | None = Field(
         description="Vouchers from this day on; null: this financial year and the two before it"
+    )
+    engine: str | None = Field(
+        default=None,
+        description="A database's (ADR-0178): the connector whose tables it has, such as postgres",
+    )
+    tables: list[TableChoiceOut] | None = Field(
+        default=None, description="A database's: the tables chosen; none: the source does not sync"
     )
     machine: BridgeMachineOut | None = Field(description="null: the machine was revoked, choose another")
 
@@ -1393,7 +1402,8 @@ class TallyCompanyIn(Strict):
 
 class BridgeSourceIn(Strict):
     """A new source on a paired machine: one Tally company, chosen among those open there (P5-T8b, ADR-0164), or a
-    folder its owner offers (P5-T5d, ADR-0168), by its resource alone."""
+    folder (P5-T5d, ADR-0168) or a database (P5-T5b2, ADR-0178) its owner offers, by its resource alone. A database's
+    tables are chosen afterwards, from what the machine finds in it."""
 
     channel: Literal["bridge"]
     name: str = Field(min_length=1, max_length=120)
@@ -1518,7 +1528,8 @@ class SourceTablesOut(BaseModel):
     found_at: datetime | None = Field(description="When this list was read; null: DCS has not looked yet")
     looked_at: datetime | None = Field(description="When DCS last tried, whether it could or not")
     reason: str | None = Field(
-        description="Why the last look failed (a check's reason codes); the list is then the one before"
+        description="Why the last look failed (a check's reason codes, or a paired machine's); the list is then the "
+        "one before"
     )
 
 
@@ -1859,8 +1870,8 @@ class ConnectorOut(BaseModel):
     )
 
 
-# What a patch changes of a synced source's configuration: ``streams`` an API's only, ``tables`` and ``tls`` a
-# database's, ``bridge`` a paired machine's.
+# What a patch changes of a synced source's configuration: ``streams`` an API's only, ``tables`` a database's wherever
+# it is read, ``tls`` one's that DCS signs in to, ``bridge`` a paired machine's.
 CONFIGURATION: Final = ("settings", "streams", "tables", "tls", "ssh", "bridge", "credentials", "schedule")
 
 
@@ -1872,7 +1883,9 @@ class SourcePatch(Strict):
     )
     streams: list[StreamName] | None = Field(default=None, max_length=100, description="API sources only")
     tables: list[TableChoiceIn] | None = Field(
-        default=None, max_length=200, description="Database sources only: every table to read, replaced"
+        default=None,
+        max_length=200,
+        description="Database sources only, on a paired machine too: every table to read, replaced",
     )
     tls: DatabaseTlsIn | None = Field(default=None, description="Database sources only (ADR-0166)")
     ssh: DatabaseSshIn | None = Field(default=None, description="Database sources only (ADR-0175)")

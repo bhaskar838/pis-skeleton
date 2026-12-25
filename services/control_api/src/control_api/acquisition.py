@@ -37,7 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from control_api import audit
-from control_api.catalog import BRIDGE_ADAPTERS, SHIPS, adapter_of, engine_of, normalise
+from control_api.catalog import SHIPS, adapter_of, bridge_reads, engine_of, normalise
 from control_api.deps import OrgContext
 from control_api.llm import LlmLedger
 from control_api.models import AcquisitionPlanItem, CatalogCandidate, CatalogEntry, Source
@@ -116,7 +116,7 @@ class Known:
         if (
             channel == "BRIDGE"
         ):  # without an adapter of its own: the folder its exports are kept in (ADR-0168)
-            return self.adapter is None or self.adapter in BRIDGE_ADAPTERS
+            return self.adapter is None or bridge_reads(self.adapter, self.engine, self.engine_shipped)
         return channel == "FILE"
 
 

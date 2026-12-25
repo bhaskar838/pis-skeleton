@@ -41,14 +41,25 @@ import { DatabaseTables } from "@/components/sources/database-tables";
 import { DriveFiles } from "@/components/sources/drive-files";
 import { SourceSettings } from "@/components/sources/source-settings";
 import { call } from "@/lib/api";
-import { adapterLabel, fromDayText, isFolder, machineState, placesOf } from "@/lib/bridge";
+import { adapterLabel, fromDayText, isDatabase, isFolder, machineState, placesOf } from "@/lib/bridge";
 import { authLabel, connectorLabel, needsSignIn, oauthAuth, providerLabel, signinNotice } from "@/lib/connectors";
 import { requireContext } from "@/lib/context";
 import { trustText, unconfirmed } from "@/lib/databases";
 import { DRIVE_CONNECTORS, driveLabel, picksOf } from "@/lib/drives";
 import { parserLabel } from "@/lib/ingest";
 import { can } from "@/lib/org";
-import { freshnessView, isSynced, readsFile, runReason, runStatus, scheduleText, sourceChannel, sourceStatus, triggerLabel } from "@/lib/sources";
+import {
+  chosenTables,
+  freshnessView,
+  isSynced,
+  readsFile,
+  runReason,
+  runStatus,
+  scheduleText,
+  sourceChannel,
+  sourceStatus,
+  triggerLabel,
+} from "@/lib/sources";
 
 import {
   browseDrive,
@@ -85,12 +96,16 @@ type Tab = (typeof TABS)[number]["id"];
 
 /** A file source has no streams and no schedule: its tables are what each file gave, when it arrived. A drive source's
  * one stream is the files picked, so its Streams tab is called Files (ADR-0148). A database's streams are its tables,
- * so that tab is called Tables, and what they became in DCS, Datasets (ADR-0156). A paired computer's source reads one
- * thing, a Tally company, so it has none (ADR-0164). */
-function tabsFor(channel: string, drive: boolean) {
-  const renamed: Record<string, string> =
-    channel === "database" ? { streams: "Tables", tables: "Datasets" } : drive ? { streams: "Files" } : {};
-  const has = (id: Tab) => (id === "streams" ? isSynced(channel) && channel !== "bridge" : id !== "schedule" || isSynced(channel));
+ * so that tab is called Tables, and what they became in DCS, Datasets (ADR-0156); so are those of a database a paired
+ * computer reads (ADR-0178). Any other source on one reads one thing, a Tally company or a folder, so it has none
+ * (ADR-0164). */
+function tabsFor(source: Source) {
+  const { channel } = source;
+  const database = chosenTables(source) !== undefined;
+  const drive = DRIVE_CONNECTORS.has(source.api?.connector ?? "");
+  const renamed: Record<string, string> = database ? { streams: "Tables", tables: "Datasets" } : drive ? { streams: "Files" } : {};
+  const has = (id: Tab) =>
+    id === "streams" ? isSynced(channel) && (channel !== "bridge" || database) : id !== "schedule" || isSynced(channel);
   return TABS.filter((t) => has(t.id)).map((t) => ({
     ...t,
     label: renamed[t.id] ?? t.label,
@@ -109,7 +124,8 @@ interface Props {
 // here with `signin` (and `reason`), which only ever pick fixed words. A database source (P5-T8a, ADR-0156) is the same
 // with tables for streams; its Settings are where it is, the SSH server on the way and what its certificate is trusted by
 // (P5-T8c, ADR-0176). One on a paired computer (P5-T8b, ADR-0164) says how that computer stands, and its settings are
-// where the company is read and from which day.
+// where the company is read and from which day; a database there (P5-T5b, ADR-0178) has a Tables tab too, filled by asking
+// that computer.
 export default async function SourcePage({ params, searchParams }: Props) {
   const { membership } = await requireContext();
   if (!can(membership, "sources:read")) return <ForbiddenState />;
@@ -119,7 +135,7 @@ export default async function SourcePage({ params, searchParams }: Props) {
   const result = await call<Source>(`/v1/sources/${sourceId}`, { org: membership.org_id });
   if (!result.ok) return <ApiState result={result} returnTo={`/sources/${sourceId}`} />;
   const source = result.data;
-  const tabs = tabsFor(source.channel, DRIVE_CONNECTORS.has(source.api?.connector ?? ""));
+  const tabs = tabsFor(source);
   const tab: Tab = tabs.find((t) => t.id === sp.tab)?.id ?? "overview";
   const canWrite = can(membership, "sources:write");
   const st = sourceStatus(source.status);
@@ -162,7 +178,7 @@ export default async function SourcePage({ params, searchParams }: Props) {
           </Link>
         ))}
       </nav>
-      {tab !== "streams" && source.database && source.database.tables.length === 0 && canWrite ? (
+      {tab !== "streams" && chosenTables(source)?.length === 0 && canWrite ? (
         <div className="mb-4">
           <Notice tone="warning">
             DCS reads only the tables you choose from this database, and none are chosen yet.{" "}
@@ -362,12 +378,18 @@ async function Overview({ source, orgId, canWrite }: { source: Source; orgId: st
 function OnComputer({ source, bridge, canWrite }: { source: Source; bridge: BridgeSource; canWrite: boolean }) {
   const machine = machineState(bridge.machine, bridge.adapter);
   const folder = isFolder(bridge.adapter);
+  const tables = bridge.tables ?? undefined; // a database's
   const readable = bridge.machine !== null && bridge.machine.state !== null; // still paired, and still allowed there
   return (
     <>
       <dl className="grid grid-cols-2 gap-4">
         {folder ? (
           <Fact label={adapterLabel(bridge.adapter)}>{bridge.machine?.label ?? "None"}</Fact>
+        ) : tables ? (
+          <>
+            <Fact label={connectorLabel(bridge.engine ?? "")}>{bridge.machine?.label ?? "None"}</Fact>
+            <Fact label="Tables read">{formatNumber(tables.length)}</Fact>
+          </>
         ) : (
           <>
             <Fact label="Tally company">{bridge.company?.name ?? "None"}</Fact>
@@ -380,7 +402,14 @@ function OnComputer({ source, bridge, canWrite }: { source: Source; bridge: Brid
         </Fact>
       </dl>
       {machine.help ? <Notice tone={machine.tone === "danger" ? "danger" : "warning"}>{machine.help}</Notice> : null}
-      {canWrite ? <SyncControls sourceId={source.id} channel={source.channel} ready={source.status === "active" && readable} sync={syncSource} /> : null}
+      {canWrite ? (
+        <SyncControls
+          sourceId={source.id}
+          channel={source.channel}
+          ready={source.status === "active" && readable && tables?.length !== 0}
+          sync={syncSource}
+        />
+      ) : null}
       <Link href="/sources/bridge" className="w-fit text-primary hover:underline">
         See the paired computers
       </Link>
@@ -395,7 +424,7 @@ async function Tables({ source, orgId, canView }: { source: Source; orgId: strin
   if (!page.ok) return <ApiState result={page} returnTo={`/sources/${source.id}?tab=tables`} />;
   const items = page.data.items;
   if (items.length === 0) {
-    return source.database ? (
+    return chosenTables(source) ? (
       <EmptyState title="No datasets yet" description="Each table DCS reads becomes a dataset once a sync has brought it in." />
     ) : (
       <EmptyState title="No tables yet" description="Tables appear here once a file from this source has been read." />
@@ -508,23 +537,27 @@ async function History({ source, orgId, cursor }: { source: Source; orgId: strin
 }
 
 // The streams the source's connector offers, and which it reads (P4-T9a): `discover` reads the spec, never the app.
-// A database's are its tables, as DCS last found them (P5-T8a): the page asks nothing of the database itself.
+// A database's are its tables, as DCS last found them (P5-T8a): the page asks nothing of the database itself, but for
+// one on a paired computer that nobody has looked into yet (P5-T5b): S-07 leads here once it is a source.
 async function Streams({ source, orgId, canWrite }: { source: Source; orgId: string; canWrite: boolean }) {
-  if (source.database) {
+  const chosen = chosenTables(source);
+  if (chosen) {
     const held = await call<SourceTables>(`/v1/sources/${source.id}/tables`, { org: orgId });
     if (!held.ok) return <ApiState result={held} returnTo={`/sources/${source.id}?tab=streams`} />;
     return (
       <div className="flex max-w-3xl flex-col gap-3">
         <p className="text-sm text-muted-foreground">
-          The tables and views DCS&apos;s user may read, and those DCS reads. Each becomes a dataset. DCS knows them by name and
-          type only: it reads the rows of the ones you choose.
+          The tables and views {source.bridge ? "the database's" : "DCS's"} user may read, and those DCS reads. Each becomes a
+          dataset. DCS knows them by name and type only: it reads the rows of the ones you choose.
         </p>
         <DatabaseTables
           sourceId={source.id}
           initial={held.data}
-          connector={source.database.connector}
-          chosen={source.database.tables}
+          connector={source.database?.connector}
+          office={Boolean(source.bridge)}
+          chosen={chosen}
           canWrite={canWrite}
+          lookFirst={Boolean(source.bridge?.machine) && canWrite && held.data.looked_at === null}
           look={lookIntoDatabase}
           found={foundTables}
           columns={tableColumns}
@@ -589,7 +622,9 @@ async function Schedule({ source, orgId, canWrite }: { source: Source; orgId: st
           <p className="text-sm text-muted-foreground">
             {isFolder(source.bridge.adapter)
               ? "While the computer is off, nothing is read and nothing is lost: DCS looks at the folder again once it is on. A sync every day, or less often, runs at night, so the computer has to be on then, or DCS waits for it."
-              : "A sync every day, or less often, runs at night, when nobody works in Tally. Leave the computer on and the company open in Tally overnight. If that was not so, DCS waits, and reads it slowly during the next day, once the computer is on and the company open."}
+              : isDatabase(source.bridge.adapter)
+                ? "A sync every day, or less often, runs at night, when nobody waits for the database. Leave the computer on overnight. If it was off, DCS waits for it, and reads slowly during the next day once it is on."
+                : "A sync every day, or less often, runs at night, when nobody works in Tally. Leave the computer on and the company open in Tally overnight. If that was not so, DCS waits, and reads it slowly during the next day, once the computer is on and the company open."}
           </p>
         ) : null}
         <ScheduleSettings sourceId={source.id} schedule={source.schedule} canWrite={canWrite} save={updateSchedule} />
@@ -608,7 +643,8 @@ async function Schedule({ source, orgId, canWrite }: { source: Source; orgId: st
   );
 }
 
-// A paired computer's source: where its company is read, and from which day (P5-T8b), or which folder (P5-T5d).
+// A paired computer's source: where its company is read, and from which day (P5-T8b), or which folder (P5-T5d) or
+// database (P5-T5b).
 async function PlaceSettings({ source, orgId, canWrite }: { source: Source; orgId: string; canWrite: boolean }) {
   if (!source.bridge) return null;
   const agents = await call<BridgeAgent[]>("/v1/bridge/agents", { org: orgId });
@@ -617,7 +653,7 @@ async function PlaceSettings({ source, orgId, canWrite }: { source: Source; orgI
     <BridgeSettings
       sourceId={source.id}
       bridge={source.bridge}
-      places={placesOf(source.bridge.adapter, agents.data)}
+      places={placesOf(source.bridge.adapter, agents.data, source.bridge.engine)}
       canWrite={canWrite}
       save={updateBridgeSettings}
     />

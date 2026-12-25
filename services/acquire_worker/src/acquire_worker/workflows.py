@@ -17,6 +17,12 @@ A paired machine's source (channel ``bridge``, ADR-0160 §7) has no vendor to ex
           → commit (what the next job is planned from) → finish(succeeded | partial)
     and always, last → drop (the job ended if it still runs, its pieces deleted)
 
+A database in an office (adapter ``sql``, ADR-0178) is asked what it holds, then for each chosen table, and lands as a
+database DCS reads itself::
+
+    begin → ask → wait → tables (queue acquire-bridge: a job per table, until each has ended)
+      → extract (queue acquire-syncs: the answers into one batch) → drop → register → commit → finish → profile → map
+
 An OAuth source's check refused (401) asks the source's ``TokenWorkflow`` for a fresh token once and, given one,
 extracts again; ``TokenWorkflow`` (P4-T5c, ADR-0123) is described with its class.
 
@@ -31,6 +37,7 @@ imports no I/O code.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -46,6 +53,9 @@ with workflow.unsafe.imports_passed_through():
         BRIDGE_COMMIT_ACTIVITY,
         BRIDGE_COMPANIES_ACTIVITY,
         BRIDGE_DROP_ACTIVITY,
+        BRIDGE_EXTRACT_ACTIVITY,
+        BRIDGE_LOOK_ACTIVITY,
+        BRIDGE_TABLES_ACTIVITY,
         BRIDGE_TASK_QUEUE,
         BRIDGE_WAIT_ACTIVITY,
         BROWSE_DRIVE_ACTIVITY,
@@ -70,6 +80,8 @@ with workflow.unsafe.imports_passed_through():
         BridgeAsked,
         BridgeCollected,
         BridgeJobInput,
+        BridgeTables,
+        BridgeTablesInput,
         CommitFilesInput,
         CommitInput,
         CommitResult,
@@ -240,7 +252,8 @@ class SyncSourceWorkflow:
                     return SyncOutcome("skipped", begun.reason)
                 return await self._finish(inp, begun.outcome, begun.reason, {})
             if begun.bridge:
-                return await self._over_the_bridge(inp, begun)
+                over = self._tables_over_the_bridge if begun.tables else self._over_the_bridge
+                return await over(inp, begun)
 
             extracted = await self._extract(inp)
             if extracted.check == "unauthorized" and begun.oauth and await self._fresh_token(inp):
@@ -254,40 +267,48 @@ class SyncSourceWorkflow:
                 await self._host_key_changed(inp)
             if extracted.check is not None:
                 return await self._finish(inp, "failed", extracted.check, stats)
-            reason = failed[0].reason if failed else None
             if (
                 extracted.files
             ):  # a drive's changed files (ADR-0147): only histories that fetched one get here
                 return await self._hand_over(inp, extracted, stats)
-            if extracted.manifest_key is None:
-                everything_failed = bool(failed) and len(failed) == len(extracted.streams)
-                return await self._finish(inp, "failed" if everything_failed else "succeeded", reason, stats)
-
-            self.step = "register"
-            registered: RegisterBatchResult = await workflow.execute_activity(
-                REGISTER_BATCH_ACTIVITY,
-                RegisterBatchInput(inp.org_id, inp.tenant_id, extracted.manifest_key),
-                task_queue=REGISTRY_TASK_QUEUE,
-                result_type=RegisterBatchResult,
-                **_opts(10),
-            )
-            stats["batch_id"], stats["datasets"] = registered.batch_id, registered.datasets
-
-            self.step = "commit"
-            await workflow.execute_activity(
-                COMMIT_ACTIVITY,
-                CommitInput(inp, extracted.manifest_key),
-                result_type=CommitResult,
-                **_opts(5),
-            )
-            outcome = await self._finish(inp, "partial" if failed else "succeeded", reason, stats)
-            await self._profile(inp, registered.batch_id)
-            return outcome
+            return await self._land(inp, extracted, stats)
         except ActivityError as exc:
             cause = exc.cause
             refused = isinstance(cause, ApplicationError) and cause.type == SYNC_REFUSED
             await self._finish(inp, "failed", REFUSED if refused else INTERNAL_ERROR, {})
             raise
+
+    async def _land(
+        self, inp: SyncSourceInput, extracted: ExtractResult, stats: dict[str, Any]
+    ) -> SyncOutcome:
+        """What was read registered as a batch, and only then the streams' cursors moved on; then profiled and mapped. A
+        run that landed nothing ends."""
+        failed = [o for o in extracted.streams if o.status == "failed"]
+        reason = failed[0].reason if failed else None
+        if extracted.manifest_key is None:
+            everything_failed = bool(failed) and len(failed) == len(extracted.streams)
+            return await self._finish(inp, "failed" if everything_failed else "succeeded", reason, stats)
+
+        self.step = "register"
+        registered: RegisterBatchResult = await workflow.execute_activity(
+            REGISTER_BATCH_ACTIVITY,
+            RegisterBatchInput(inp.org_id, inp.tenant_id, extracted.manifest_key),
+            task_queue=REGISTRY_TASK_QUEUE,
+            result_type=RegisterBatchResult,
+            **_opts(10),
+        )
+        stats["batch_id"], stats["datasets"] = registered.batch_id, registered.datasets
+
+        self.step = "commit"
+        await workflow.execute_activity(
+            COMMIT_ACTIVITY,
+            CommitInput(inp, extracted.manifest_key),
+            result_type=CommitResult,
+            **_opts(5),
+        )
+        outcome = await self._finish(inp, "partial" if failed else "succeeded", reason, stats)
+        await self._profile(inp, registered.batch_id)
+        return outcome
 
     async def _hand_over(
         self, inp: SyncSourceInput, extracted: ExtractResult, stats: dict[str, Any]
@@ -342,17 +363,7 @@ class SyncSourceWorkflow:
             return await self._finish(inp, "failed", asked.reason, stats)
         job = BridgeJobInput(inp, asked.job_id)
         try:
-            self.step = "wait"
-            answer: BridgeAnswer = await workflow.execute_activity(
-                BRIDGE_WAIT_ACTIVITY,
-                job,
-                task_queue=BRIDGE_TASK_QUEUE,
-                result_type=BridgeAnswer,
-                schedule_to_close_timeout=timedelta(minutes=asked.minutes) + WAIT_SPARE,
-                heartbeat_timeout=timedelta(minutes=1),
-                retry_policy=WAIT_RETRY,
-            )
-            stats["bridge"] = {"job_id": job.job_id, "pieces": answer.pieces, "bytes": answer.received}
+            answer = await self._answered(job, asked.minutes, stats)
             if answer.left is not None:  # a folder's files that were not sent (ADR-0168)
                 stats["bridge"]["left"] = answer.left
             if answer.outcome in ("failed", "cancelled"):
@@ -393,6 +404,73 @@ class SyncSourceWorkflow:
             )
         finally:
             await self._drop(job)
+
+    async def _answered(self, job: BridgeJobInput, minutes: int, stats: dict[str, Any]) -> BridgeAnswer:
+        """How the run's job ended, however long that takes; what came of it into ``stats``."""
+        self.step = "wait"
+        answer: BridgeAnswer = await workflow.execute_activity(
+            BRIDGE_WAIT_ACTIVITY,
+            job,
+            task_queue=BRIDGE_TASK_QUEUE,
+            result_type=BridgeAnswer,
+            schedule_to_close_timeout=timedelta(minutes=minutes) + WAIT_SPARE,
+            heartbeat_timeout=timedelta(minutes=1),
+            retry_policy=WAIT_RETRY,
+        )
+        stats["bridge"] = {"job_id": job.job_id, "pieces": answer.pieces, "bytes": answer.received}
+        return answer
+
+    async def _tables_over_the_bridge(self, inp: SyncSourceInput, begun: BeginResult) -> SyncOutcome:
+        """A database in an office (ADR-0178): the machine says what it holds, then reads each chosen table; a table
+        that failed fails alone, and the others land as those of a database DCS reads itself."""
+        stats: dict[str, Any] = {"connector": f"{begun.connector}/{begun.version}"}
+        self.step = "ask"
+        asked: BridgeAsked = await workflow.execute_activity(
+            BRIDGE_ASK_ACTIVITY, inp, result_type=BridgeAsked, **_opts(2)
+        )
+        if asked.job_id is None:
+            return await self._finish(inp, "failed", asked.reason, stats)
+        job = BridgeJobInput(inp, asked.job_id)
+        try:
+            answer = await self._answered(job, asked.minutes, stats)
+            if answer.outcome != "succeeded":
+                stopped = answer.outcome == "cancelled"
+                return await self._finish(inp, "cancelled" if stopped else "failed", answer.reason, stats)
+
+            self.step = "tables"
+            tables = BridgeTablesInput(job, asked.panel, workflow.info().workflow_id)
+            read: BridgeTables = await workflow.execute_activity(
+                BRIDGE_TABLES_ACTIVITY,
+                tables,
+                task_queue=BRIDGE_TASK_QUEUE,
+                result_type=BridgeTables,
+                schedule_to_close_timeout=timedelta(minutes=asked.minutes) + WAIT_SPARE,
+                heartbeat_timeout=timedelta(minutes=1),
+                retry_policy=WAIT_RETRY,
+            )
+            if read.reason is not None:
+                return await self._finish(inp, "failed", read.reason, stats)
+            stats["bridge"]["pieces"] += read.pieces
+            stats["bridge"]["bytes"] += read.received
+
+            self.step = "extract"
+            extracted: ExtractResult = await workflow.execute_activity(
+                BRIDGE_EXTRACT_ACTIVITY,
+                replace(tables, failed=read.failed),
+                task_queue=SYNC_TASK_QUEUE,
+                result_type=ExtractResult,
+                start_to_close_timeout=timedelta(hours=12),
+                heartbeat_timeout=timedelta(minutes=2),
+                retry_policy=EXTRACT_RETRY,
+            )
+        finally:
+            await self._drop(job)
+        stats.update(outcome_stats(extracted.streams))
+        if extracted.check is not None:
+            return await self._finish(inp, "failed", extracted.check, stats)
+        if extracted.streams and all(o.reason == "stopped_on_computer" for o in extracted.streams):
+            return await self._finish(inp, "cancelled", "stopped_on_computer", stats)
+        return await self._land(inp, extracted, stats)
 
     async def _drop(self, job: BridgeJobInput) -> None:
         try:
@@ -517,10 +595,22 @@ class CheckSourceWorkflow:
 @workflow.defn(name=DISCOVER_SOURCE_WORKFLOW)
 class DiscoverSourceWorkflow:
     """A look at what a database source holds (P5-T2a, ADR-0154): control-api waits for it a while, and reads what it
-    kept once it ends. A database with hundreds of schemas takes minutes. Not retried: the owner can look again."""
+    kept once it ends. A database with hundreds of schemas takes minutes. Not retried: the owner can look again. One in
+    an office is asked of the machine beside it (ADR-0178)."""
 
     @workflow.run
     async def run(self, inp: DiscoverSourceInput) -> DiscoverSourceResult:
+        if inp.bridge:
+            asked: DiscoverSourceResult = await workflow.execute_activity(
+                BRIDGE_LOOK_ACTIVITY,
+                inp,
+                task_queue=BRIDGE_TASK_QUEUE,
+                result_type=DiscoverSourceResult,
+                start_to_close_timeout=timedelta(minutes=10),
+                heartbeat_timeout=timedelta(minutes=1),
+                retry_policy=RetryPolicy(maximum_attempts=1),
+            )
+            return asked
         result: DiscoverSourceResult = await workflow.execute_activity(
             DISCOVER_SOURCE_ACTIVITY,
             inp,

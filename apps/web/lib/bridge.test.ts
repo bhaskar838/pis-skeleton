@@ -12,16 +12,19 @@ import {
   dayProblem,
   dayText,
   FOLDER_REASONS,
-  folderBody,
   fromDayText,
+  isDatabase,
   isFolder,
   localDay,
   machineState,
+  OFFICE_DATABASE_REASONS,
+  placeBody,
   placeKey,
   placesOf,
   resourceState,
   systemText,
 } from "./bridge";
+import { DATABASE_REASONS } from "./databases";
 
 function resource(extra: Partial<BridgeResource> = {}): BridgeResource {
   return { id: "r1", adapter: "tally", label: "Tally", state: "ready", engine: null, ...extra };
@@ -75,6 +78,7 @@ describe("paired computers", () => {
     expect(resourceState("unreachable", "files").label).toBe("Cannot be reached");
     expect(resourceState("ready", "files").label).toBe("Ready");
     expect(["files", "report_spool", "tally", "sql", undefined].map(isFolder)).toEqual([true, true, false, false, false]);
+    expect(["sql", "odbc", "tally", "files", null].map(isDatabase)).toEqual([true, false, false, false, false]);
   });
 
   it("writes a pairing code as it is read aloud", () => {
@@ -93,6 +97,13 @@ describe("paired computers", () => {
     expect(places.map(placeKey)).toEqual(["a1/r1", "a2/r3"]);
     expect(placesOf("files", agents).map((p) => p.label)).toEqual(["Exports on ACCOUNTS-PC"]);
   });
+
+  it("offers a database only the places of its own engine", () => {
+    const shop = resource({ id: "r4", adapter: "sql", label: "Shop", engine: "postgres" });
+    const agents = [agent({ resources: [shop, resource({ id: "r5", adapter: "sql", label: "Stock", engine: "mssql" })] })];
+    expect(placesOf("sql", agents, "postgres").map((p) => p.label)).toEqual(["Shop on ACCOUNTS-PC"]);
+    expect(placesOf("sql", agents)).toHaveLength(2);
+  });
 });
 
 describe("a source's computer", () => {
@@ -110,6 +121,21 @@ describe("a source's computer", () => {
       help: FOLDER_REASONS.unreachable?.help,
     });
     expect(machineState(machine({ state: "unauthorized" }), "report_spool")).toMatchObject({ label: "May not be opened", tone: "danger" });
+  });
+
+  it("speaks of a database where one is read", () => {
+    expect(machineState(machine({ state: null }), "sql").help).toContain("this database");
+    expect(machineState(machine({ state: "unreachable" }), "sql")).toEqual({
+      label: "Does not answer",
+      tone: "warning",
+      help: OFFICE_DATABASE_REASONS.unreachable?.help,
+    });
+    expect(machineState(machine({ state: "unauthorized" }), "sql")).toEqual({
+      label: "Refuses the sign-in",
+      tone: "danger",
+      help: OFFICE_DATABASE_REASONS.unauthorized?.help,
+    });
+    expect(machineState(machine(), "sql")).toEqual({ label: "Ready", tone: "success" });
   });
 
   it("asks nothing of anybody when it can be read", () => {
@@ -166,27 +192,29 @@ describe("a company as a source", () => {
   });
 });
 
-describe("a folder as a source", () => {
+describe("a folder or a database as a source", () => {
   it("has a name and a place, and nothing else of its own", () => {
     const place = { agent_id: "a1", resource_id: "r3", label: "Exports on STORE" };
-    expect(folderBody(place, " Exports ")).toEqual({ body: { channel: "bridge", name: "Exports", agent_id: "a1", resource_id: "r3" } });
-    expect(folderBody(place, " ")).toEqual({ errors: { name: "Give the source a name." } });
-    expect(folderBody(place, "x".repeat(121))).toEqual({ errors: { name: "Use at most 120 characters." } });
+    expect(placeBody(place, " Exports ")).toEqual({ body: { channel: "bridge", name: "Exports", agent_id: "a1", resource_id: "r3" } });
+    expect(placeBody(place, " ")).toEqual({ errors: { name: "Give the source a name." } });
+    expect(placeBody(place, "x".repeat(121))).toEqual({ errors: { name: "Use at most 120 characters." } });
   });
 });
 
 describe("why a sync over the Bridge stopped", () => {
   it("has words for every reason a computer or DCS can give", () => {
-    // the agent's (JobReason), the relay's and the acquire worker's, as `bridge_job.reason` and a run keep them. A
-    // table's (table_not_found, table_too_large, key_not_unique) come with the databases read over the Bridge.
+    // the agent's (JobReason), the relay's and the acquire worker's, as `bridge_job.reason` and a run keep them; and a
+    // table's (P5-T5b), as a job says it and as a run keeps it beside the table (`acquire_worker.tables.REASONS`).
     const codes = [
+      "table_not_found", "table_too_large", "key_not_unique", "not_found", "forbidden", "vendor_error", "invalid_settings", "no_tables",
       "unsupported", "not_valid", "resource_not_offered", "paused", "deadline_passed", "spool_full", "unreachable", "unauthorized",
       "driver_missing", "timed_out", "source_error", "company_not_loaded",
       "file_too_large", "too_many_files", "agent_error", "too_much_data", "agent_revoked", "agent_paused", "agent_offline",
       "agent_busy", "broken_answer", "stopped_on_computer", "run_ended", "connector_unknown", "source_paused", "source_deleted",
     ];
     for (const code of codes) expect(bridgeReason(code)?.title, code).not.toBe("Stopped");
-    expect([...new Set([...Object.keys(BRIDGE_REASONS), ...Object.keys(FOLDER_REASONS)])].sort()).toEqual([...codes].sort());
+    const worded = [BRIDGE_REASONS, FOLDER_REASONS, OFFICE_DATABASE_REASONS].flatMap((words) => Object.keys(words));
+    expect([...new Set(worded)].sort()).toEqual([...codes].sort());
   });
 
   it("never speaks of Tally where a folder is read", () => {
@@ -196,6 +224,17 @@ describe("why a sync over the Bridge stopped", () => {
     for (const text of words) expect(text).not.toMatch(/Tally|first day/);
     expect(bridgeReason("unreachable", "tally")?.title).toBe("Tally did not answer");
     expect(bridgeReason("too_many_files")?.title).toBe("More files than one sync takes");
+  });
+
+  it("nor where a database is", () => {
+    const codes = [...Object.keys(BRIDGE_REASONS), ...Object.keys(OFFICE_DATABASE_REASONS)].filter((code) => code !== "company_not_loaded");
+    for (const code of codes) {
+      const text = JSON.stringify(bridgeReason(code, "sql"));
+      expect(text, code).not.toMatch(/Tally|first day|folder|snippet|DCS's address/);
+    }
+    expect(bridgeReason("unreachable", "sql")?.title).toBe("The database did not answer");
+    expect(bridgeReason("table_too_large", "sql")).toBe(DATABASE_REASONS.table_too_large);
+    expect(bridgeReason("agent_offline", "sql")?.title).toBe("The computer is offline"); // the same for whatever is read
   });
 
   it("reads a file's reasons too, and never shows an empty one", () => {

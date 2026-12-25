@@ -31,7 +31,8 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import ActivityEnvironment
 
-from acquire_worker.activities import SyncActivities, batch_id_for, producer_version
+from acquire_worker.activities import SyncActivities
+from acquire_worker.batch import batch_id_for, producer_version
 from acquire_worker.connectors import ConnectorRegistry
 from acquire_worker.contracts import (
     SYNC_REFUSED,

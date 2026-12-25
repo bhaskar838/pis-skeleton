@@ -147,14 +147,22 @@ def source_config(config: Mapping[str, Any]) -> SourceConfig:
         raise SourceConfigError("the source's settings are not an object")
     if not isinstance(streams, list) or not all(isinstance(s, str) for s in streams):
         raise SourceConfigError("the source's streams are not a list of names")
+    if len(set(streams)) != len(streams):
+        raise SourceConfigError("the source names a stream twice")
+    (tables, moment), tls = chosen_tables(config), _tls(config.get("tls"))
+    return SourceConfig(auth_type, settings, tuple(streams), tables, moment, tls, _ssh(config.get("ssh")))
+
+
+def chosen_tables(config: Mapping[str, Any]) -> tuple[tuple[StreamSelection, ...], datetime | None]:
+    """A database's chosen tables and its ``settings_at``: all that a source on a paired machine says of its own
+    (ADR-0178)."""
     entries = config.get("tables", [])
     if not isinstance(entries, list):
         raise SourceConfigError("the source's tables are not a list of streams")
     tables = tuple(_table(e) for e in entries)
-    if len(set(streams)) != len(streams) or len({t.name for t in tables}) != len(tables):
+    if len({t.name for t in tables}) != len(tables):
         raise SourceConfigError("the source names a stream twice")
-    moment, tls = _moment(config.get("settings_at")), _tls(config.get("tls"))
-    return SourceConfig(auth_type, settings, tuple(streams), tables, moment, tls, _ssh(config.get("ssh")))
+    return tables, _moment(config.get("settings_at"))
 
 
 def _moment(value: Any) -> datetime | None:
@@ -169,10 +177,12 @@ def _moment(value: Any) -> datetime | None:
     return found
 
 
-def table_selections(config: SourceConfig, full_refresh: Iterable[str] = ()) -> list[StreamSelection]:
+def table_selections(
+    tables: Iterable[StreamSelection], full_refresh: Iterable[str] = ()
+) -> list[StreamSelection]:
     """The tables to read, in the owner's order."""
     again = set(full_refresh)
-    return [replace(t, full_refresh=t.name in again) for t in config.tables]
+    return [replace(t, full_refresh=t.name in again) for t in tables]
 
 
 def selections(

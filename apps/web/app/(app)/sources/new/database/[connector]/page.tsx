@@ -9,6 +9,7 @@ import { ConnectDatabase } from "@/components/sources/connect-database";
 import { call } from "@/lib/api";
 import { connectorLabel } from "@/lib/connectors";
 import { requireContext } from "@/lib/context";
+import { readsInOffice } from "@/lib/databases";
 import { can } from "@/lib/org";
 import { planItem } from "@/lib/plan";
 
@@ -32,7 +33,8 @@ export const metadata: Metadata = { title: "Connect a database" };
 const CONNECTOR = /^[a-z][a-z0-9_]{1,47}$/;
 
 // S-04 (P5-T8a, ADR-0156): where the database is, the snippet that makes DCS's read-only user, the sign-in test, the
-// tables to read and a first sync; and how DCS gets there and what it trusts (P5-T8c, ADR-0176). Opened from O-03 (`?plan=<item>`, ADR-0167), connecting also ticks that plan item.
+// tables to read and a first sync; and how DCS gets there and what it trusts (P5-T8c, ADR-0176). Opened from O-03 (`?plan=<item>`, ADR-0167),
+// connecting also ticks that plan item. One in an office is DCS Bridge's to read, where it can (P5-T5b, ADR-0178).
 export default async function ConnectDatabasePage({
   params,
   searchParams,
@@ -64,6 +66,15 @@ export default async function ConnectDatabasePage({
         title={`Connect ${connectorLabel(connector.connector)}`}
         description={`Let DCS in as a user that can only read, and choose the tables. Connector version ${connector.version}.`}
       />
+      {readsInOffice(connector.connector) ? (
+        <p className="mb-6 max-w-3xl text-sm text-muted-foreground">
+          Is it on a computer in your office, closed to the internet?{" "}
+          <Link href={`/sources/bridge${plan ? `?plan=${plan}` : ""}`} className="text-primary underline-offset-4 hover:underline">
+            Read it with DCS Bridge
+          </Link>{" "}
+          instead: nothing is opened to the outside, and its password stays on that computer.
+        </p>
+      ) : null}
       <ConnectDatabase
         connector={connector}
         connect={plan ? connectPlannedDatabase.bind(null, plan) : connectDatabase}

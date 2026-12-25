@@ -3,11 +3,12 @@
  * received file went through, read from the run's counts and verdicts (never the file's content). An API source's
  * sync (P4-T9a) has its own steps and a line per stream, read from the run's counts and reason codes; a database's
  * (P5-T8a) is the same, with tables for streams. A paired computer's (P5-T8b, ADR-0164) asks the computer and hands
- * its answer over as files, as a drive's sync does; each file is then read in a run of its own.
+ * its answer over as files, as a drive's sync does; each file is then read in a run of its own. A database read there
+ * (P5-T5b, ADR-0178) hands none over: its tables are read and recorded as those of a database DCS signs in to.
  */
-import type { Source, SourceRun, SourceRunDetail, SourceRunStream, SourceSchedule } from "@dcs/api-client";
+import type { Source, SourceRun, SourceRunDetail, SourceRunStream, SourceSchedule, TableChoice } from "@dcs/api-client";
 
-import { adapterLabel, bridgeReason, isFolder } from "./bridge";
+import { adapterLabel, bridgeReason, isDatabase, isFolder } from "./bridge";
 import { checkReason, connectorLabel } from "./connectors";
 import { databaseReason } from "./databases";
 import { formatBytes, parserLabel, REASONS, type ReasonText, reasonText, type Tone } from "./ingest";
@@ -34,12 +35,18 @@ export function isSynced(channel: string): boolean {
   return channel === "api" || channel === "database" || channel === "bridge";
 }
 
+/** The tables chosen of a source that is a database, whether DCS signs in to it or a paired computer reads it;
+ * undefined for any other. */
+export function chosenTables(source: Pick<Source, "database" | "bridge">): TableChoice[] | undefined {
+  return source.database?.tables ?? source.bridge?.tables ?? undefined;
+}
+
 /** A source's line under its name in S-01: its channel, then its files, its connector, or its software and computer. */
 export function sourceSummary(source: Pick<Source, "channel" | "files" | "api" | "database" | "bridge">): string {
   const channel = sourceChannel(source.channel).label;
   if (source.bridge) {
-    const { adapter, machine } = source.bridge;
-    return `${channel} · ${adapterLabel(adapter)}${machine ? ` on ${machine.hostname}` : ", computer no longer paired"}`;
+    const { adapter, engine, machine } = source.bridge;
+    return `${channel} · ${engine ? connectorLabel(engine) : adapterLabel(adapter)}${machine ? ` on ${machine.hostname}` : ", computer no longer paired"}`;
   }
   const connector = (source.api ?? source.database)?.connector;
   if (isSynced(source.channel)) return connector ? `${channel} · ${connectorLabel(connector)}` : channel;
@@ -310,16 +317,24 @@ const SYNC_LABELS: Record<SyncStep["key"], string> = {
   handed_over: "Handed over to be read",
 };
 
-/** The steps of each way to sync: a drive's and a paired computer's end by handing files over (ADR-0147, ADR-0160). */
+/** The steps of each way to sync: a drive's and a paired computer's end by handing files over (ADR-0147, ADR-0160),
+ * but for a database's there (ADR-0178). */
 const SYNC_STEPS = {
   data: ["queued", "signed_in", "read", "recorded"],
   files: ["queued", "signed_in", "read", "handed_over"],
   bridge: ["queued", "answered", "read", "handed_over"],
+  office: ["queued", "answered", "read", "recorded"],
 } as const satisfies Record<string, readonly SyncStep["key"][]>;
 
+/** Whether a run read a database's tables, and so speaks of tables and rows: DCS's own sync of one, or a paired
+ * computer's. */
+export function readTables(d: Pick<SourceRunDetail, "channel" | "bridge">): boolean {
+  return d.channel === "database" || isDatabase(d.bridge?.adapter);
+}
+
 /** What a sync reads one by one: an app's streams, a database's tables. */
-export function partWords(channel: string): { one: string; many: string } {
-  return channel === "database" ? { one: "table", many: "tables" } : { one: "stream", many: "streams" };
+export function partWords(d: Pick<SourceRunDetail, "channel" | "bridge">): { one: string; many: string } {
+  return readTables(d) ? { one: "table", many: "tables" } : { one: "stream", many: "streams" };
 }
 
 /** What a folder's sync left where it is, and why, in the order people ask (S-09, ADR-0168). Only what is so. */
@@ -334,11 +349,12 @@ export function leftInFolder(said: SourceRunDetail["bridge"]): string[] {
 
 /** What a sync read, for its step: a computer's answer in bytes, a drive's files, an app's or a database's records. */
 function readNote(d: SourceRunDetail, totals: SyncTotals): string | undefined {
-  if (d.channel === "bridge") return d.size ? `${formatBytes(d.size)} received` : undefined;
+  const tables = readTables(d);
+  if (d.channel === "bridge" && !tables) return d.size ? `${formatBytes(d.size)} received` : undefined;
   if (totals.streams === 0) return undefined;
   if (d.files !== null) return `${plural(d.files, "changed file", "changed files")} fetched`;
-  const part = partWords(d.channel);
-  const count = d.channel === "database" ? plural(totals.records, "row", "rows") : plural(totals.records, "record", "records");
+  const part = partWords(d);
+  const count = tables ? plural(totals.records, "row", "rows") : plural(totals.records, "record", "records");
   return `${plural(totals.read, part.one, part.many)} of ${totals.streams} · ${count}`;
 }
 
@@ -351,7 +367,7 @@ export function syncSteps(d: SourceRunDetail, connector?: string): SyncStep[] {
   const streams = d.streams ?? [];
   const totals = syncTotals(streams);
   const finished = isRunFinished(d.status);
-  const database = d.channel === "database";
+  const database = readTables(d);
   const bridge = d.channel === "bridge";
   const adapter = d.bridge?.adapter;
   const files = d.files ?? 0;
@@ -369,7 +385,7 @@ export function syncSteps(d: SourceRunDetail, connector?: string): SyncStep[] {
       ? undefined
       : finished
         ? runReason(d.reason, d.channel, adapter)?.title
-        : isFolder(adapter)
+        : isFolder(adapter) || isDatabase(adapter)
           ? "It answers once it is on and connected"
           : "A scheduled sync waits for a computer that is off, or for Tally to be opened, until the next night",
     handed_over: files > 0 ? `${plural(files, "file", "files")}, each read in a run of its own` : undefined,
@@ -378,7 +394,7 @@ export function syncSteps(d: SourceRunDetail, connector?: string): SyncStep[] {
       ? `${database ? plural(d.datasets ?? 0, "dataset", "datasets") : plural(d.datasets ?? 0, "table", "tables")} · ready in Data Studio`
       : undefined,
   };
-  const keys: readonly SyncStep["key"][] = SYNC_STEPS[bridge ? "bridge" : d.files !== null ? "files" : "data"];
+  const keys: readonly SyncStep["key"][] = SYNC_STEPS[bridge ? (database ? "office" : "bridge") : d.files !== null ? "files" : "data"];
   let reached = false;
   return keys.map((key) => {
     const label = database && key === "signed_in" ? "Signed in to the database" : SYNC_LABELS[key];

@@ -243,8 +243,10 @@ SHIPS: Final = (
     "EXISTS (SELECT 1 FROM connector_version v WHERE v.connector_id = c.spec #>> '{channels,database,engine}' "
     "AND v.status = 'active' AND (v.spec -> 'database') IS NOT NULL) AS database_shipped"
 )
-# The Bridge's adapters S-07 makes sources of (ADR-0164, ADR-0168); the agent's others are named by the seeds, and wait.
-BRIDGE_ADAPTERS: Final = frozenset({"tally", "files"})
+# The Bridge's adapters S-07 makes sources of (ADR-0164, ADR-0168, ADR-0178); the agent's others are named by the
+# seeds, and wait.
+BRIDGE_ADAPTERS: Final = frozenset({"tally", "files", "sql"})
+BRIDGE_ENGINES: Final = frozenset({"postgres"})  # those the agent's `sql` speaks to so far (ADR-0177)
 # How the Bridge reads an engine on its own machine (Phase 5 plan D10): `sql` speaks to these itself, `odbc` goes
 # through the driver installed there, and a database that is one file is a file. An engine not here has no adapter.
 ADAPTER_OF: Final[Mapping[str, str]] = {
@@ -270,6 +272,14 @@ def adapter_of(spec: Mapping[str, Any]) -> str | None:
     """The Bridge adapter that reads the system where it runs: its own, else its engine's."""
     adapter: str | None = (spec["channels"].get("bridge") or {}).get("adapter")
     return adapter or ADAPTER_OF.get(engine_of(spec) or "")
+
+
+def bridge_reads(adapter: str | None, engine: str | None, engine_shipped: bool) -> bool:
+    """Whether S-07 can make a source of what this adapter reads: a database also needs its engine's connector here,
+    whose spec says how its tables become streams."""
+    if adapter == "sql":
+        return engine in BRIDGE_ENGINES and engine_shipped
+    return adapter in BRIDGE_ADAPTERS
 
 
 _FIELDS: Final = (
@@ -308,6 +318,7 @@ ONE: Final = text(
 
 
 def summary(row: Any) -> CatalogEntrySummaryOut:
+    adapter, engine = adapter_of(row.spec), engine_of(row.spec)
     return CatalogEntrySummaryOut(
         id=row.id,
         display_name=row.display_name,
@@ -315,8 +326,8 @@ def summary(row: Any) -> CatalogEntrySummaryOut:
         deployment=row.deployment,
         coverage=row.coverage,
         connector=row.connector_id if row.shipped else None,
-        database=engine_of(row.spec) if row.database_shipped else None,
-        bridge=adapter if (adapter := adapter_of(row.spec)) in BRIDGE_ADAPTERS else None,
+        database=engine if row.database_shipped else None,
+        bridge=adapter if bridge_reads(adapter, engine, row.database_shipped) else None,
         verified=row.verified_source is not None,
     )
 

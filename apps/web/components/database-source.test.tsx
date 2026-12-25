@@ -180,6 +180,23 @@ describe("DatabaseTables", () => {
     expect(screen.getByLabelText("public.orders")).toBeInTheDocument();
   });
 
+  it("speaks of the computer where one there reads the database (ADR-0178)", async () => {
+    const away = held({ tables: [], reason: "agent_offline" });
+    const look = vi.fn(async () => ({ ok: true as const, tables: away, looking: false }));
+    const saved = { ...source(), channel: "bridge", database: null, bridge: { adapter: "sql", tables: [{ stream: "orders", cursor: null, key: [] }] } };
+    const save = vi.fn(async () => ({ ok: true as const, source: saved as unknown as Source }));
+    tables({ office: true, connector: undefined, look, save });
+    fireEvent.click(screen.getByLabelText("public.orders"));
+    fireEvent.click(screen.getByRole("button", { name: "Save tables" }));
+    expect(await screen.findByText("Saved. The next sync reads these tables.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Each sync reads")).toHaveValue(""); // as DCS keeps it, not as it was sent
+
+    fireEvent.click(screen.getByRole("button", { name: "Look again" }));
+    expect(await screen.findByText("The computer is offline")).toBeInTheDocument();
+    expect(screen.getByText(/The computer found no table/)).toBeInTheDocument();
+    expect(screen.queryByText(/GRANT/)).not.toBeInTheDocument();
+  });
+
   it("follows a look that outlasts its request", async () => {
     vi.useFakeTimers();
     try {

@@ -26,6 +26,7 @@ import {
   missingTables,
   newPassword,
   picksOf,
+  readsInOffice,
   readSsh,
   readTrust,
   rowsText,
@@ -333,11 +334,20 @@ describe("what a server is trusted by", () => {
   });
 });
 
+describe("a database in an office", () => {
+  it("is offered to DCS Bridge for the engines this release reads there, and no others", () => {
+    const catalog = readFileSync(resolve(process.cwd(), "../../services/control_api/src/control_api/catalog.py"), "utf8");
+    const engines: string[] = /^BRIDGE_ENGINES\b[^{]*\{([^}]*)\}/m.exec(catalog)?.[1]?.match(/[a-z]+/g) ?? [];
+    expect(engines).toContain("postgres");
+    for (const spec of SHIPPED) expect(readsInOffice(spec.connector), spec.connector).toBe(engines.includes(spec.connector));
+  });
+});
+
 describe("databaseReason", () => {
   it("words every reason a database gives, and falls back with the code", () => {
     const codes = ["unauthorized", "forbidden", "not_found", "rate_limited", "unreachable", "vendor_error", "invalid_settings"];
     codes.push("ssh_host_key_unconfirmed", "ssh_host_key_changed", "ssh_unreachable", "ssh_refused", "ssh_forward_refused", "ssh_database_unreachable");
-    for (const code of [...codes, "blocked_address", "tls_failed", "timed_out", "table_too_large", "key_not_unique"]) {
+    for (const code of [...codes, "blocked_address", "tls_failed", "timed_out", "table_too_large", "key_not_unique", "no_tables"]) {
       expect(databaseReason(code), code).toBe(DATABASE_REASONS[code]);
       expect(databaseReason(code)?.help).not.toMatch(/\bapp\b/);
     }

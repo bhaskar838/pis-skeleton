@@ -36,7 +36,7 @@ import json
 import logging
 import tempfile
 import uuid
-from collections.abc import Callable, Collection, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -49,9 +49,8 @@ from sqlalchemy.dialects.postgresql import insert
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
-from acquire_worker.checkpoints import Checkpoint, CheckpointError, resumable
-from acquire_worker.checkpoints import from_json as checkpoint_from_json
-from acquire_worker.checkpoints import to_json as checkpoint_to_json
+from acquire_worker.batch import Batch, batch_id_for, earlier_batches, states_of, tables_of
+from acquire_worker.checkpoints import resumable
 from acquire_worker.connectors import ConnectorRegistry, Shipped, ShippedDatabase, over_https
 from acquire_worker.contracts import (
     BEGIN_ACTIVITY,
@@ -89,19 +88,14 @@ from acquire_worker.sources import (
     table_selections,
 )
 from acquire_worker.storage import (
-    checkpoint_key,
     delete_versions,
     get_bytes,
-    manifest_key,
     put_args,
-    put_bytes,
     put_file,
-    store_stream,
 )
 from acquire_worker.sync import (
     Progress,
     StoppedError,
-    StreamRead,
     Webhook,
     read_events,
     read_source,
@@ -125,15 +119,16 @@ from dcs_connector_sdk.sql.base import Reach, TableConnector
 from dcs_connector_sdk.sql.reading import Limits
 from dcs_connector_sdk.sql.warehouse import Warehouse
 from dcs_connector_sdk.state import StateError, StreamState
-from dcs_connector_sdk.types import ResolvedConfig
+from dcs_connector_sdk.types import ResolvedConfig, StreamSelection
 from dcs_connector_sdk.webhooks import parse_event, verify
 from dcs_contracts.connector_spec import CREDENTIAL_HOSTS, ConnectorSpec, Signature, credential_hosts
-from dcs_contracts.manifest import ManifestError, manifest_bytes, validate_manifest
+from dcs_contracts.manifest import Manifest, ManifestError, Producer, validate_manifest
 from dcs_contracts.workflows import (
     BRIDGE_CHANNEL,
     DRIVE_LISTING_PURPOSE,
     DROP_INBOX_ACTIVITY,
     READ_CHANNELS,
+    SQL_ADAPTER,
     SYNCED_CHANNELS,
     WEBHOOK_SECRET_FIELD,
     BrowseDriveInput,
@@ -158,27 +153,15 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-PRODUCER = "acquire-worker"
 EVENT_TYPE = "sync.status"
-BATCH_NAMESPACE = uuid.UUID("0b8f5a52-6c55-4a7e-9a8e-5b3c3d6f1e17")  # batch IDs: uuid5(run, attempt)
 HEARTBEAT_S = 10.0
 SessionFactory = Callable[[EgressPolicy], requests.Session]
 MISSING = frozenset({"NoSuchKey", "404", "NotFound"})
 WEBHOOK_TYPE = "application/json"  # an inbox document without a content type: what every shipped vendor sends
 
 
-def batch_id_for(sync_run_id: str, attempt: int) -> str:
-    return str(uuid.uuid5(BATCH_NAMESPACE, f"{sync_run_id}:{attempt}"))
-
-
 def refused(message: str) -> ApplicationError:
     return ApplicationError(message, type=SYNC_REFUSED, non_retryable=True)
-
-
-def producer_version() -> str:
-    from importlib import metadata
-
-    return metadata.version("dcs-acquire-worker")
 
 
 @dataclass(frozen=True)
@@ -352,7 +335,7 @@ class SyncActivities:
             begun = self._begun(source, bridge)
             if begun is None:
                 return BeginResult(False, "failed", "connector_unknown")
-            if source.channel == "database" and not (source.config or {}).get("tables"):
+            if (source.channel == "database" or begun.tables) and not (source.config or {}).get("tables"):
                 return BeginResult(False, "failed", "no_tables")
             if not resumed:
                 await s.execute(
@@ -369,6 +352,13 @@ class SyncActivities:
         config = source.config or {}
         if bridge:
             adapter = str(config.get("adapter"))
+            if adapter == SQL_ADAPTER:  # its engine's connector describes it, whoever reads it (ADR-0178)
+                engine = self.connectors.database(source.catalog_id)
+                if engine is None:
+                    return None
+                return BeginResult(
+                    True, connector=engine.id, version=engine.version, bridge=True, tables=True
+                )
             version = self.bridge.get(adapter)
             return BeginResult(True, connector=adapter, version=version, bridge=True) if version else None
         shipped = self.connectors.of(source.channel, source.catalog_id)
@@ -430,8 +420,7 @@ class SyncActivities:
         context.tenant_id_var.set(sync.tenant_id)
         info = activity.info()
         batch_id = batch_id_for(sync.sync_run_id, info.attempt)
-        earlier = {batch_id_for(sync.sync_run_id, n) for n in range(1, info.attempt)}
-        done = resumable(info.heartbeat_details, earlier)
+        done = resumable(info.heartbeat_details, earlier_batches(sync.sync_run_id, info.attempt))
         org_id, source_id = uuid.UUID(sync.org_id), uuid.UUID(sync.source_id)
         async with self.db.org_tx(org_id, None) as s:
             await self._org(s, sync)
@@ -468,7 +457,7 @@ class SyncActivities:
         database = isinstance(shipped, ShippedDatabase)
         cfg = ResolvedConfig(settings, config.auth_type, fields, vendor_base_url(self.settings, shipped))
         if database:
-            chosen, unknown = table_selections(config, sync.full_refresh), list[str]()
+            chosen, unknown = table_selections(config.tables, sync.full_refresh), list[str]()
         else:
             chosen, unknown = selections(shipped.spec, config, sync.full_refresh)
         if sync.inbox:  # the chosen streams webhooks bring records of; the rest wait for the schedule
@@ -488,40 +477,11 @@ class SyncActivities:
                 sync, shipped.cls, cfg, policy, versions, batch_id, per_second, shipped.spec
             )
 
+        batch = Batch(self.s3, self.settings.s3_bucket, sync, batch_id, extra)
         names = {c.name for c in chosen}
-        kept = await asyncio.to_thread(self._resume, sync, {k: v for k, v in done.items() if k in names})
-        progress = Progress(
-            batch_id=batch_id, done={name: kept_batch for name, (kept_batch, _) in kept.items()}
-        )
+        await asyncio.to_thread(batch.resume, {k: v for k, v in done.items() if k in names})
+        progress = batch.progress
         limits = await panel_limits(self.config) if database else Limits()
-
-        def keep(read: StreamRead) -> None:
-            """In the reading thread, once a stream is read: store it, checkpoint it, say so in the heartbeats."""
-            tables = store_stream(
-                self.s3,
-                self.settings.s3_bucket,
-                read,
-                tenant_id=sync.tenant_id,
-                source_id=sync.source_id,
-                batch_id=batch_id,
-                extra=extra,
-            )
-            checkpoint = Checkpoint(read.outcome, read.state, tables)
-            kept[read.outcome.stream] = (batch_id, checkpoint)
-            if not tables:
-                # nothing stored (an empty stream): no checkpoint, which would outlive a batch no manifest names
-                # when nothing else is new; a retry reads it again
-                return
-            doc = checkpoint_to_json(
-                checkpoint,
-                tenant_id=sync.tenant_id,
-                source_id=sync.source_id,
-                batch_id=batch_id,
-                sync_run_id=sync.sync_run_id,
-            )
-            key_name = checkpoint_key(sync.tenant_id, sync.source_id, batch_id, read.outcome.stream)
-            put_bytes(self.s3, self.settings.s3_bucket, key_name, json.dumps(doc).encode(), extra)
-            progress.done[read.outcome.stream] = batch_id
 
         counts: dict[str, int] = {}
         as_of = (
@@ -538,7 +498,7 @@ class SyncActivities:
                 clock=lambda: started,
                 sleep=progress.stop.wait,
             ) as connector:
-                todo = [c for c in chosen if c.name not in kept]
+                todo = [c for c in chosen if c.name not in batch.kept]
                 work = Path(tmp)
                 if sync.inbox:
                     assert hooks is not None  # noqa: S101 - refused above
@@ -552,53 +512,87 @@ class SyncActivities:
                     as_of = min(as_of, started)
                     parser = f"{connector.id}/{connector.version}"
                     reading = await self._read(
-                        lambda: read_events(events, todo, work, progress, parser=parser, keep=keep), progress
+                        lambda: read_events(events, todo, work, progress, parser=parser, keep=batch.keep),
+                        progress,
                     )
                 else:
                     reading = await self._read(
-                        lambda: read_source(connector, cfg, todo, states, work, progress, keep=keep), progress
+                        lambda: read_source(connector, cfg, todo, states, work, progress, keep=batch.keep),
+                        progress,
                     )
-            if not reading.check.ok:
-                return ExtractResult(batch_id, None, [], check=reading.check.reason)
-            failed = {r.outcome.stream: r.outcome for r in reading.streams if r.outcome.status == "failed"}
-            outcomes = [kept[c.name][1].outcome if c.name in kept else failed[c.name] for c in chosen]
-            outcomes += [StreamOutcome(name, "failed", reason="invalid_settings") for name in unknown]
-            finished = [kept[c.name][1] for c in chosen if c.name in kept]
-            stored = [table for checkpoint in finished for table in checkpoint.tables]
-            if database:
-                unchanged = {c.outcome.stream: c.state for c in finished if c.state and not c.tables}
-                moved = {name: s.to_json() for name, s in unchanged.items() if s != states.get(name)}
-                version = f"{shipped.id}/{shipped.version}"
-                await self._keep_states(sync, moved, version, batch_id)
-            if not stored:
-                return ExtractResult(batch_id, None, outcomes, webhooks=counts)
-            states_after = {c.outcome.stream: c.state for c in finished if c.state is not None}
-            if database:
-                landed = {c.outcome.stream: c.state for c in finished if c.state and c.tables}
-                incremental = not read_whole(states, landed)
-            try:
-                doc = (database_manifest if database else api_manifest)(
-                    batch_id=batch_id,
+        if not reading.check.ok:
+            return ExtractResult(batch_id, None, [], check=reading.check.reason)
+        outcomes = batch.outcomes([c.name for c in chosen], reading.streams)
+        outcomes += [StreamOutcome(name, "failed", reason="invalid_settings") for name in unknown]
+        if database:
+            return await self.close_tables(
+                batch, shipped.spec, chosen, states, outcomes, started, consent, inp.workflow_id
+            )
+        finished = batch.finished([c.name for c in chosen])
+        if not (stored := tables_of(finished)):
+            return ExtractResult(batch_id, None, outcomes, webhooks=counts)
+
+        def made(producer: Producer) -> Manifest:
+            return api_manifest(
+                batch_id=batch_id,
+                tenant_id=sync.tenant_id,
+                source_id=sync.source_id,
+                spec=shipped.spec,
+                extracted_at=as_of,
+                window={"mode": "incremental" if incremental else "full", "to": timestamp(as_of)},
+                tables=stored,
+                states=states_of(finished),
+                producer=producer,
+                consent_record_id=None if consent is None else str(consent),
+            )
+
+        key_name = await self._write(batch, made, inp.workflow_id)
+        return ExtractResult(batch_id, key_name, outcomes, webhooks=counts)
+
+    async def close_tables(
+        self,
+        batch: Batch,
+        spec: ConnectorSpec,
+        chosen: Sequence[StreamSelection],
+        states: Mapping[str, StreamState],
+        outcomes: list[StreamOutcome],
+        started: datetime,
+        consent: uuid.UUID | None,
+        workflow_id: str,
+    ) -> ExtractResult:
+        """A database's batch, whoever read it: a table that had nothing new keeps its state at once, as no batch will;
+        the others' go into the manifest."""
+        sync, finished = batch.sync, batch.finished([c.name for c in chosen])
+        version = f"{spec['connector']}/{spec['version']}"
+        unchanged = states_of([c for c in finished if not c.tables])
+        moved = {name: s.to_json() for name, s in unchanged.items() if s != states.get(name)}
+        key_name = None
+        if stored := tables_of(finished):
+            whole = read_whole(states, states_of([c for c in finished if c.tables]))
+
+            def made(producer: Producer) -> Manifest:
+                return database_manifest(
+                    batch_id=batch.id,
                     tenant_id=sync.tenant_id,
                     source_id=sync.source_id,
-                    spec=shipped.spec,
-                    extracted_at=as_of,
-                    window={"mode": "incremental" if incremental else "full", "to": timestamp(as_of)},
+                    spec=spec,
+                    extracted_at=started,
+                    window={"mode": "full" if whole else "incremental", "to": timestamp(started)},
                     tables=stored,
-                    states=states_after,
-                    producer={
-                        "service": PRODUCER,
-                        "version": producer_version(),
-                        "workflow_id": inp.workflow_id,
-                    },
+                    states=states_of(finished),
+                    producer=producer,
                     consent_record_id=None if consent is None else str(consent),
                 )
-                data = manifest_bytes(doc)
-            except (ManifestError, ValueError) as exc:  # our own output breaking the contract: a bug
-                raise refused(f"the manifest does not keep to the contract: {exc}") from None
-            key_name = manifest_key(sync.tenant_id, sync.source_id, batch_id)
-            await asyncio.to_thread(put_bytes, self.s3, self.settings.s3_bucket, key_name, data, extra)
-        return ExtractResult(batch_id, key_name, outcomes, webhooks=counts)
+
+            key_name = await self._write(batch, made, workflow_id)
+        await self._keep_states(sync, moved, version, batch.id)
+        return ExtractResult(batch.id, key_name, outcomes)
+
+    async def _write(self, batch: Batch, made: Callable[[Producer], Manifest], workflow_id: str) -> str:
+        try:
+            return await asyncio.to_thread(batch.write, made, workflow_id)
+        except (ManifestError, ValueError) as exc:  # our own output breaking the contract: a bug
+            raise refused(f"the manifest does not keep to the contract: {exc}") from None
 
     async def _drive(
         self,
@@ -726,30 +720,6 @@ class SyncActivities:
                 extra={k: v for k, v in counts.items() if k != "events"} | {"source_id": sync.source_id},
             )
         return events, counts
-
-    def _resume(self, sync: SyncSourceInput, done: dict[str, str]) -> dict[str, tuple[str, Checkpoint]]:
-        """The checkpoints of the streams an earlier attempt finished (stream → its batch and checkpoint); one that
-        cannot be read is left out, and its stream is read again."""
-        bucket, kept = self.settings.s3_bucket, dict[str, tuple[str, Checkpoint]]()
-        for stream, batch in done.items():
-            key_name = checkpoint_key(sync.tenant_id, sync.source_id, batch, stream)
-            try:
-                doc = json.loads(get_bytes(self.s3, bucket, key_name))
-                kept[stream] = (
-                    batch,
-                    checkpoint_from_json(
-                        doc,
-                        bucket=bucket,
-                        tenant_id=sync.tenant_id,
-                        source_id=sync.source_id,
-                        batch_id=batch,
-                        sync_run_id=sync.sync_run_id,
-                        stream=stream,
-                    ),
-                )
-            except (ClientError, ValueError, CheckpointError):
-                log.warning("a checkpoint was not resumed", extra={"stream": stream, "batch_id": batch})
-        return kept
 
     # -------------------------------------------------------------------------------------------- drop inbox
     @activity.defn(name=DROP_INBOX_ACTIVITY)

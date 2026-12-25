@@ -37,6 +37,7 @@ import {
   logText,
   partWords,
   readsFile,
+  readTables,
   runReason,
   type RunStep,
   runStatus,
@@ -79,7 +80,8 @@ interface Props {
 // failure (ADR-0039). Counts and verdicts only: never the file's content. An API sync (P4-T9a) has its own steps and
 // a line per stream: its pages, records and tables, why it failed, and how many warnings and errors it logged. A
 // database's sync (P5-T8a) is the same, a line per table. A paired computer's sync (P5-T8b), like a drive's, ends by
-// handing files over: each has a run of its own here, with a file's steps.
+// handing files over: each has a run of its own here, with a file's steps; but for a database's there (P5-T5b), whose
+// tables are read as those of any other database.
 export default async function RunPage({ params }: Props) {
   const { membership } = await requireContext();
   if (!can(membership, "sources:read")) return <ForbiddenState />;
@@ -99,15 +101,16 @@ export default async function RunPage({ params }: Props) {
       : undefined;
   const st = runStatus(d);
   const api = !readsFile(d, d.channel); // a sync, not one of the files it handed over
-  const bridge = d.channel === "bridge";
-  const database = d.channel === "database";
-  const part = partWords(d.channel);
+  const database = readTables(d);
+  const bridge = d.channel === "bridge" && !database; // a computer's answer, handed over as files
+  const part = partWords(d);
   const Parts = database ? "Tables" : "Streams";
   // a warehouse's reasons have words of their own (P5-T8c): which connector it is, the source says
-  const stopped = database && Boolean(d.reason || d.streams?.some((s) => s.reason));
+  const stopped = d.channel === "database" && Boolean(d.reason || d.streams?.some((s) => s.reason));
   const source = stopped ? await call<Source>(`/v1/sources/${sourceId}`, { org }) : undefined;
   const connector = source?.ok ? source.data.database?.connector : undefined;
-  const reason = runReason(d.reason, d.channel, d.bridge?.adapter ?? connector);
+  const kind = d.bridge?.adapter ?? connector;
+  const reason = runReason(d.reason, d.channel, kind);
   const folder = isFolder(d.bridge?.adapter);
   const left = leftInFolder(d.bridge);
   const steps: (RunStep | SyncStep)[] = api ? syncSteps(d, connector) : runSteps(d);
@@ -310,7 +313,7 @@ export default async function RunPage({ params }: Props) {
             <TBody>
               {streams.map((s) => {
                 const sst = streamStatus(s.status);
-                const notes = [runReason(s.reason, d.channel, connector)?.title, logText(s.logs)].filter(Boolean).join(" · ");
+                const notes = [runReason(s.reason, d.channel, kind)?.title, logText(s.logs)].filter(Boolean).join(" · ");
                 return (
                   <TR key={s.name} data-stream={s.name}>
                     <TD className="font-medium">{s.name}</TD>

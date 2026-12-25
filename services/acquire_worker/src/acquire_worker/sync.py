@@ -18,22 +18,22 @@ from __future__ import annotations
 import shutil
 import threading
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import requests
 
 from acquire_worker.contracts import StreamOutcome
 from dcs_connector_sdk.bronze import ROWS_PER_PART, BronzeError, BronzeTable, BronzeWriter
 from dcs_connector_sdk.landing import SUFFIX, LandingFile, LandingWriter
-from dcs_connector_sdk.rest import ConnectorError, RestConnector
-from dcs_connector_sdk.sql.base import TableConnector
+from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.state import StreamState
 from dcs_connector_sdk.types import (
     CheckResult,
+    Event,
     Page,
     RecordBatch,
     ResolvedConfig,
@@ -78,6 +78,19 @@ class StreamRead:
     out: Path | None = None  # where the tables' parts are: ``out/<dataset>/part-NNNNN.parquet``
 
 
+class Connector(Protocol):
+    """What a sync reads from: a connector of the SDK's, or a paired machine's answers (``tables.Answers``)."""
+
+    @property
+    def id(self) -> str: ...
+    @property
+    def version(self) -> str: ...
+    def check(self, cfg: ResolvedConfig) -> CheckResult: ...
+    def read(
+        self, cfg: ResolvedConfig, streams: Sequence[StreamSelection], state: Mapping[str, StreamState]
+    ) -> Iterator[Event]: ...
+
+
 @dataclass(frozen=True)
 class Reading:
     check: CheckResult
@@ -85,7 +98,7 @@ class Reading:
 
 
 def read_source(
-    connector: RestConnector | TableConnector,
+    connector: Connector,
     cfg: ResolvedConfig,
     chosen: Sequence[StreamSelection],
     states: Mapping[str, StreamState],
@@ -117,7 +130,7 @@ def read_source(
 
 
 def read_stream(
-    connector: RestConnector | TableConnector,
+    connector: Connector,
     cfg: ResolvedConfig,
     selection: StreamSelection,
     states: Mapping[str, StreamState],

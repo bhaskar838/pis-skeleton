@@ -2,15 +2,39 @@
 
 /**
  * S-08's settings for a source on a paired computer (P5-T8b, ADR-0164): which computer's Tally the company is read in,
- * and from which day, or which folder is read (P5-T5d, ADR-0168). A company itself never changes: another company is
- * another source. The API decides, and its words are shown: nothing moves while a sync runs.
+ * and from which day, or which folder (P5-T5d, ADR-0168) or database (P5-T5b, ADR-0178) is read. A company itself never
+ * changes: another company is another source. The API decides, and its words are shown: nothing moves while a sync runs.
  */
 import type { BridgeSettingsIn, BridgeSource } from "@dcs/api-client";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Input, Notice, Select } from "@dcs/ui";
 import { type FormEvent, useState, useTransition } from "react";
 
 import type { SourceResult } from "@/app/(app)/sources/actions";
-import { dayProblem, FIRST_DAY, isFolder, localDay, type Place, placeKey } from "@/lib/bridge";
+import { dayProblem, FIRST_DAY, isDatabase, isFolder, localDay, type Place, placeKey } from "@/lib/bridge";
+
+/** What the form says of each kind of place. A Tally's company is named beside its words. */
+const WORDS = {
+  tally: {
+    label: "Computer",
+    choose: "Choose a computer",
+    hint: "A Tally its owner allows DCS to read. The company has to be open in it.",
+    about: "Another company is another source: add it on the DCS Bridge page.",
+  },
+  folder: {
+    label: "Folder",
+    choose: "Choose a folder",
+    hint: "A folder its owner allows DCS to read. Which files count is set on the DCS Bridge page there.",
+    about:
+      "Choose another folder when this one moved, or when its computer was replaced. DCS then looks at every file there, and records none twice.",
+  },
+  database: {
+    label: "Database",
+    choose: "Choose a database",
+    hint: "A database of the same kind that its owner allows DCS to read.",
+    about:
+      "Choose another place when the database moved, or when its computer was replaced. DCS then reads the chosen tables whole once. A different database is another source: add it on the DCS Bridge page.",
+  },
+};
 
 export function BridgeSettings({
   sourceId,
@@ -34,7 +58,8 @@ export function BridgeSettings({
   const chosen = places.find((p) => placeKey(p) === place);
   const changed = place !== saved.place || from !== saved.from;
   const disabled = !canWrite || pending;
-  const folder = isFolder(bridge.adapter);
+  const kind = isFolder(bridge.adapter) ? "folder" : isDatabase(bridge.adapter) ? "database" : "tally";
+  const words = WORDS[kind];
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -55,24 +80,15 @@ export function BridgeSettings({
       <CardHeader>
         <CardTitle>Where it is read</CardTitle>
         <CardDescription>
-          {folder
-            ? "Choose another folder when this one moved, or when its computer was replaced. DCS then looks at every file there, and records none twice."
-            : `${bridge.company ? `${bridge.company.name}, in Tally. ` : ""}Another company is another source: add it on the DCS Bridge page.`}
+          {bridge.company ? `${bridge.company.name}, in Tally. ` : ""}
+          {words.about}
         </CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={submit} className="flex flex-col gap-4" aria-label="Where it is read" noValidate>
-          <Field
-            label={folder ? "Folder" : "Computer"}
-            htmlFor="bridge-place"
-            hint={
-              folder
-                ? "A folder its owner allows DCS to read. Which files count is set on the DCS Bridge page there."
-                : "A Tally its owner allows DCS to read. The company has to be open in it."
-            }
-          >
+          <Field label={words.label} htmlFor="bridge-place" hint={words.hint}>
             <Select id="bridge-place" value={chosen ? place : ""} disabled={disabled} onChange={(e) => setPlace(e.target.value)}>
-              {chosen ? null : <option value="">{folder ? "Choose a folder" : "Choose a computer"}</option>}
+              {chosen ? null : <option value="">{words.choose}</option>}
               {places.map((p) => (
                 <option key={placeKey(p)} value={placeKey(p)}>
                   {p.label}
@@ -80,7 +96,7 @@ export function BridgeSettings({
               ))}
             </Select>
           </Field>
-          {folder ? null : (
+          {kind !== "tally" ? null : (
             <Field
               label="Vouchers from"
               htmlFor="bridge-from"

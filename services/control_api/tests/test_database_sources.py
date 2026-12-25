@@ -1,7 +1,8 @@
 """Database sources (P5-T2a, ADR-0154) on a real Control DB: connecting one, letting DCS look into it, choosing its
-tables, changing it, syncing it by hand and by schedule, and who may do and see what. The acquire worker is a stand-in
-that keeps a discovery sealed as the worker does (``acquire_worker/tests/test_databases.py`` runs the real one). No
-response, log line or audit detail holds the password, and no audit detail a table's name."""
+tables, changing it, syncing it by hand and by schedule, and who may do and see what; and the same of one that a paired
+machine reads (P5-T5b2, ADR-0178). The acquire worker is a stand-in that keeps a discovery sealed as the worker does
+(``acquire_worker/tests/test_databases.py`` and ``test_table_syncs.py`` run the real one). No response, log line or
+audit detail holds the password, and no audit detail a table's name."""
 
 from __future__ import annotations
 
@@ -38,7 +39,7 @@ from control_api.models import (
 )
 from control_api.realtime import MemoryPublisher
 from control_api.sftp import parse_public_key
-from control_api.testing import TRANSIT_PRIVATE, FakeSchedules, seed_connector
+from control_api.testing import TRANSIT_PRIVATE, FakeSchedules, seed_agent, seed_connector
 from control_api.workflows.inputs import (
     ScheduledSync,
     ScheduledSyncInput,
@@ -53,6 +54,7 @@ from dcs_contracts.workflows import (
     ACQUIRE_TASK_QUEUE,
     CHECK_SOURCE_WORKFLOW,
     DISCOVER_SOURCE_WORKFLOW,
+    HOLD_MINUTES,
     MAKE_KEY_PAIR_WORKFLOW,
     SERVER_CERTIFICATE_PURPOSE,
     SERVER_CERTIFICATE_WORKFLOW,
@@ -151,6 +153,9 @@ INNER: dict[str, Any] = {  # also behind an SSH server of its owner's (ADR-0175)
     },
     "database": SPEC["database"] | {"networks": ["direct", "ssh"]},
 }
+# A machine names an engine as the contract does, so this stand-in has a real one's name: only what every version of
+# its connector shares is looked at below.
+NEARBY: dict[str, Any] = {**SPEC, "connector": "postgres", "version": "0.0.1"}
 API: dict[str, Any] = {
     "connector_spec_version": "1.0",
     "connector": "pebbly",
@@ -1286,6 +1291,266 @@ async def test_the_form_names_the_addresses_to_let_in(
     finally:
         for region in ("ap-south-1", "eu-west-2"):
             await control.state.config.reset(egress_addresses_key(region), actor=actor)
+
+
+# ------------------------------------------------------------- one that a paired machine reads (ADR-0178)
+SHOP = {"id": str(uuid.uuid4()), "adapter": "sql", "label": "Billing", "state": "ready", "engine": "postgres"}
+OLD_SHOP = {**SHOP, "id": str(uuid.uuid4()), "label": "Billing, last year"}
+STOCK = {**SHOP, "id": str(uuid.uuid4()), "label": "Stock", "engine": "oracle"}
+
+
+@pytest.fixture
+async def office(control: Any, cluster: Any, org: dict[str, Any], worker: Worker) -> uuid.UUID:
+    await seed_connector(cluster, NEARBY)
+    return await seed_agent(cluster, org["id"], resources=[SHOP, OLD_SHOP, STOCK])
+
+
+async def in_the_office(control: Any, org: dict[str, Any], agent: uuid.UUID, **over: Any) -> dict[str, Any]:
+    sent = {"channel": "bridge", "name": "Billing", "agent_id": str(agent), "resource_id": SHOP["id"]} | over
+    r = await control.client.post("/v1/sources", json=sent, headers=org["headers"])
+    assert r.status_code == 201, r.text
+    return r.json()  # type: ignore[no-any-return]
+
+
+def schedules_of(control: Any) -> tuple[ss.SourceScheduleActivities, FakeSchedules]:
+    fake = FakeSchedules()
+    acts = ss.SourceScheduleActivities(
+        control.state.db, control.state.config, MemoryPublisher(), MemoryMailer(), client=lambda: fake
+    )
+    return acts, fake
+
+
+async def test_a_database_in_an_office_is_looked_into_and_its_tables_synced(
+    control: Any, org: dict[str, Any], worker: Worker, office: uuid.UUID, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    src = await in_the_office(control, org, office)
+    assert (src["channel"], src["status"], src["database"]) == ("bridge", "active", None)
+    assert src["bridge"] == {
+        "adapter": "sql",
+        "agent_id": str(office),
+        "resource_id": SHOP["id"],
+        "company": None,
+        "from_day": None,
+        "engine": "postgres",
+        "tables": [],
+        "machine": {
+            "hostname": "ACCOUNTS-PC",
+            "label": "Billing",
+            "online": True,
+            "paused": False,
+            "state": "ready",
+        },
+    }
+    row = await stored(control, src)
+    assert row.catalog_id == "postgres" and row.config == {
+        "adapter": "sql",
+        "agent_id": str(office),
+        "resource_id": SHOP["id"],
+        "settings": {},
+        "tables": [],
+    }
+    assert worker.fields == []  # no credential: the machine holds it
+    (machine,) = (await control.client.get("/v1/bridge/agents", headers=org["headers"])).json()
+    assert {r["label"]: r["source_id"] for r in machine["resources"]} == {
+        "Billing": src["id"],
+        "Billing, last year": None,
+        "Stock": None,
+    }
+
+    url = f"/v1/sources/{src['id']}"
+    r = await control.client.post(f"{url}/sync", headers=org["headers"])
+    assert r.status_code == 409 and r.json()["type"].endswith("/no-tables")
+    r = await patch(control, org, src, {"tables": [{"stream": "salary_slips"}]})
+    assert r.status_code == 409 and r.json()["type"].endswith("/tables-not-found-yet")
+    out = await looked(control, org, src)
+    assert (out["connector"], out["streams"], out["looking"]) == ("postgres", [], False)
+    assert worker.looks == [DiscoverSourceInput(org["id"], org["tenant"], src["id"], bridge=True)]
+    assert [t["stream"] for t in out["tables"]["tables"]] == ["salary_slips", "day_book", "dues_view"]
+
+    r = await patch(control, org, src, {"tables": [{"stream": "salary_slips", "cursor": "employee"}]})
+    assert r.status_code == 422, r.text
+    assert r.json()["errors"] == ["/tables/0/cursor: not a column changes can be read by"]
+    chosen = [{"stream": "salary_slips", "cursor": "updated_at", "key": []}]
+    r = await patch(control, org, src, {"tables": chosen})
+    assert r.status_code == 200 and r.json()["bridge"]["tables"] == chosen, r.text
+    one = (await control.client.get(f"{url}/tables/salary_slips", headers=org["headers"])).json()
+    assert one["choice"] == chosen[0] and one["columns"][0]["name"] == "id"
+
+    r = await control.client.post(f"{url}/sync", json={"full_refresh": ["sql"]}, headers=org["headers"])
+    assert r.status_code == 422 and r.json()["errors"] == ["/full_refresh/0: not one of the source's tables"]
+    again = {"full_refresh": ["salary_slips"]}
+    r = await control.client.post(f"{url}/sync", json=again, headers=org["headers"])
+    assert r.status_code == 202, r.text
+    wf = sync_workflow_id(org["tenant"], src["id"])
+    [(_, arg, _, queue)] = [
+        x for x in control.state.workflows.started if x[0] == SYNC_SOURCE_WORKFLOW and x[2] == wf
+    ]
+    assert queue == ACQUIRE_TASK_QUEUE
+    assert arg == SyncSourceInput(org["id"], org["tenant"], src["id"], r.json()["id"], ["salary_slips"])
+
+    events = await audit_of(control, org["id"])
+    assert events == [
+        (
+            "source.created",
+            {"channel": "bridge", "adapter": "sql", "agent_id": str(office), "engine": "postgres"},
+        ),
+        ("source.discovered", {"ok": True, "reason": None, "tables": 3, "left_out": 2}),
+        ("source.updated", {"tables": 1}),
+        ("source.sync_requested", {"sync_run_id": r.json()["id"], "full_refresh": 1}),
+    ]
+    written = caplog.text + " ".join(str(rec.__dict__) for rec in caplog.records)
+    assert "employee" not in written and "Billing" not in written
+
+
+async def test_a_machine_that_would_not_answer_is_not_asked_about_its_database(
+    control: Any, cluster: Any, org: dict[str, Any], worker: Worker, office: uuid.UUID
+) -> None:
+    src = await in_the_office(control, org, office)
+    first = (await looked(control, org, src))["tables"]
+    hour_ago = datetime.now(UTC) - timedelta(hours=1)
+    for values, reason in (
+        ({"paused": True}, "agent_paused"),
+        ({"last_seen_at": hour_ago}, "agent_offline"),
+    ):
+        there = await seed_agent(cluster, org["id"], resources=[SHOP], **values)
+        async with control.state.db.platform_tx() as s:
+            config = (await stored(control, src)).config | {"agent_id": str(there)}
+            await s.execute(update(Source).where(Source.id == uuid.UUID(src["id"])).values(config=config))
+        out = await looked(control, org, src)
+        assert out["looking"] is False and out["tables"] == first | {"reason": reason}  # what was found stays
+        assert (await audit_of(control, org["id"]))[-1] == (
+            "source.discovered",
+            {"ok": False, "reason": reason, "tables": 0, "left_out": 0},
+        )
+    assert len(worker.looks) == 1
+    held = (await control.client.get(f"/v1/sources/{src['id']}/tables", headers=org["headers"])).json()
+    assert held == first  # it was not looked at: only that answer says why
+
+    for path in ("/discover", "/sync"):  # its owner took it off the list there, or the computer was removed
+        gone = await seed_agent(cluster, org["id"], resources=[STOCK])
+        for agent_id, slug in ((str(gone), "resource-not-offered"), (str(uuid.uuid4()), "agent-revoked")):
+            async with control.state.db.platform_tx() as s:
+                config = (await stored(control, src)).config | {"agent_id": agent_id}
+                await s.execute(update(Source).where(Source.id == uuid.UUID(src["id"])).values(config=config))
+            r = await control.client.post(f"/v1/sources/{src['id']}{path}", headers=org["headers"])
+            assert r.status_code == 409 and r.json()["type"].endswith(f"/{slug}"), r.text
+    assert len(worker.looks) == 1
+
+
+async def test_a_database_in_an_office_is_read_once_and_may_be_another_of_its_kind(
+    control: Any, cluster: Any, org: dict[str, Any], worker: Worker, office: uuid.UUID
+) -> None:
+    src = await in_the_office(control, org, office)
+    sent = {"channel": "bridge", "name": "Twice", "agent_id": str(office), "resource_id": SHOP["id"]}
+    r = await control.client.post("/v1/sources", json=sent, headers=org["headers"])
+    assert r.status_code == 409 and r.json()["type"].endswith("/database-already-read")
+    assert r.json()["source_id"] == src["id"]
+    r = await control.client.post(
+        "/v1/sources", json=sent | {"resource_id": STOCK["id"]}, headers=org["headers"]
+    )
+    assert r.status_code == 422
+    assert r.json()["errors"] == ["/resource_id: not a kind of database this release reads"]
+
+    await looked(control, org, src)
+    chosen = [{"stream": "salary_slips", "cursor": "updated_at", "key": []}]
+    assert (await patch(control, org, src, {"tables": chosen})).status_code == 200
+    here = {"agent_id": str(office), "resource_id": SHOP["id"]}
+    r = await patch(control, org, src, {"bridge": here, "tables": chosen})  # as it is
+    assert r.status_code == 200 and "settings_at" not in (await stored(control, src)).config
+    for where, errors in (
+        ({**here, "resource_id": STOCK["id"]}, ["/bridge/resource_id: another kind of database"]),
+        ({**here, "from_day": "2024-04-01"}, ["/bridge/from_day: only a Tally has one"]),
+    ):
+        r = await patch(control, org, src, {"bridge": where})
+        assert r.status_code == 422 and r.json()["errors"] == errors, r.text
+    there = {**here, "resource_id": OLD_SHOP["id"]}
+    r = await patch(control, org, src, {"bridge": there, "tables": chosen})
+    assert r.json()["errors"] == ["/tables: choose them after the settings have changed"]
+
+    r = await control.client.post(f"/v1/sources/{src['id']}/sync", headers=org["headers"])
+    assert r.status_code == 202, r.text
+    r = await patch(control, org, src, {"bridge": there})
+    assert r.status_code == 409 and r.json()["type"].endswith("/sync-running")
+    async with control.state.db.platform_tx() as s:
+        await s.execute(
+            update(SyncRun).where(SyncRun.source_id == uuid.UUID(src["id"])).values(status="succeeded")
+        )
+    r = await patch(control, org, src, {"bridge": there})
+    assert r.status_code == 200 and r.json()["bridge"]["machine"]["label"] == "Billing, last year", r.text
+    config = (await stored(control, src)).config
+    # another database: read whole from now on, and what the one before held is forgotten
+    assert datetime.fromisoformat(config["settings_at"]) <= datetime.now(UTC)
+    assert config["tables"] == chosen and await row_of(control, src) is None
+    assert (await audit_of(control, org["id"]))[-1] == (
+        "source.updated",
+        {"bridge": {"agent_id": str(office)}},
+    )
+    second = await in_the_office(control, org, office, name="Billing now")
+    r = await patch(control, org, second, {"bridge": there})
+    assert r.status_code == 409 and r.json()["source_id"] == src["id"]
+
+
+async def test_a_database_in_an_office_syncs_at_night_once_its_tables_are_chosen(
+    control: Any, org: dict[str, Any], worker: Worker, office: uuid.UUID
+) -> None:
+    src = await in_the_office(control, org, office)
+    assert src["schedule"]["every_minutes"] == src["schedule"]["default_minutes"] == 1440
+    acts, fake = schedules_of(control)
+    run, firing = ActivityEnvironment().run, ScheduledSyncInput(org["id"], org["tenant"], src["id"])
+    await run(acts.sync, SourceSchedulesInput(org["id"], org["tenant"]))
+    held = fake.schedules[sync_schedule_id(org["tenant"], src["id"])].spec.intervals[0]  # type: ignore[attr-defined]
+    assert held.every == timedelta(days=1) and timedelta(hours=1) <= held.offset < timedelta(hours=5)
+    assert await run(acts.scheduled_sync, firing) == ScheduledSync(reason="no_tables")
+    await looked(control, org, src)
+    await patch(control, org, src, {"tables": [{"stream": "salary_slips"}]})
+    made = await run(acts.scheduled_sync, firing)
+    async with control.state.db.platform_tx() as s:
+        queued = await s.get(SyncRun, uuid.UUID(made.sync_run_id))
+        assert queued is not None and queued.stats == {HOLD_MINUTES: 240}
+        assert await ss.syncs_under_way(s, uuid.UUID(org["id"])) == 0  # the machine reads, not DCS
+        await s.execute(update(SyncRun).where(SyncRun.id == queued.id).values(status="succeeded"))
+        await s.execute(
+            update(Source).where(Source.id == uuid.UUID(src["id"])).values(catalog_id="withdrawn")
+        )
+    assert await run(acts.scheduled_sync, firing) == ScheduledSync(reason="connector_not_shipped")
+    r = await control.client.post(f"/v1/sources/{src['id']}/sync", headers=org["headers"])
+    assert r.status_code == 409 and r.json()["type"].endswith("/connector-not-shipped")
+
+
+async def test_who_reaches_a_database_in_an_office(
+    control: Any, org: dict[str, Any], worker: Worker, office: uuid.UUID
+) -> None:
+    src = await in_the_office(control, org, office)
+    await looked(control, org, src)
+    url = f"/v1/sources/{src['id']}"
+    manager = await member(control, org, "data_manager")
+    held = await control.client.get(f"{url}/tables", headers=manager)
+    assert held.status_code == 200 and len(held.json()["tables"]) == 3
+    viewer = await member(control, org, "viewer")
+    for method, path in (("GET", "/tables"), ("GET", "/tables/salary_slips"), ("POST", "/discover")):
+        r = await control.client.request(method, f"{url}{path}", headers=viewer)
+        assert r.status_code == 403 and r.json()["permission"] == "sources:read", path
+    for path in ("/check", "/certificate", "/key-pair", "/ssh-host-key"):  # the machine signs in, not DCS
+        assert (await control.client.post(f"{url}{path}", headers=org["headers"])).status_code == 409, path
+
+    token, other = await control.signup(f"Other Stones {uuid.uuid4().hex[:6]}", "IN")
+    stranger = control.auth(token, other["id"])
+    for method, path, sent in (
+        ("GET", "", None),
+        ("GET", "/tables", None),
+        ("GET", "/tables/salary_slips", None),
+        ("POST", "/discover", None),
+        ("POST", "/sync", None),
+        ("PATCH", "", {"tables": [{"stream": "salary_slips"}]}),
+        ("PATCH", "", {"bridge": {"agent_id": str(office), "resource_id": OLD_SHOP["id"]}}),
+    ):
+        r = await control.client.request(method, f"{url}{path}", json=sent, headers=stranger)
+        assert r.status_code == 404, (method, path, r.text)
+    sent = {"channel": "bridge", "name": "Ours", "agent_id": str(office), "resource_id": SHOP["id"]}
+    r = await control.client.post("/v1/sources", json=sent, headers=stranger)
+    assert r.status_code == 422 and r.json()["errors"] == ["/agent_id: not one of the paired computers"]
+    assert len(worker.looks) == 1
 
 
 # ------------------------------------------------------------------------------------- who

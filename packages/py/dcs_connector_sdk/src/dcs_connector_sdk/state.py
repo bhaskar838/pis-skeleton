@@ -198,9 +198,12 @@ def order(kind: CursorKind, value: Any) -> Any:
         return int(value)
     if kind == "number":
         try:
-            return Decimal(str(value))
+            number = Decimal(str(value))
         except InvalidOperation as exc:
             raise ValueError("not a number") from exc
+        if number.is_nan():  # a database's: it compares with nothing
+            raise ValueError("not a number")
+        return number
     if kind == "datetime":
         return _datetime(value)
     if not isinstance(value, str):

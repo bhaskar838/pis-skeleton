@@ -55,7 +55,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
-from control_api.bridge import OFFLINE_MINUTES, away, machine, unreadable
+from control_api.bridge import OFFLINE_MINUTES, away, has_tables, machine, unreadable
 from control_api.consent import has_consent
 from control_api.models import ConnectorVersion, Credential, Membership, Org, Source, SyncRun
 from control_api.notifications import notify
@@ -118,7 +118,8 @@ MIN_KEY: Final = "wheels.min_sync_minutes"
 FACTOR_KEY: Final = "wheels.freshness_factor"
 CAP_KEY: Final = "wheels.max_concurrent_syncs"
 ORG_BUSY: Final = "org_busy"  # the organisation's syncs are at the panel's cap
-NO_TABLES: Final = "no_tables"  # a database source whose owner has chosen no table yet
+NO_TABLES: Final = "no_tables"  # a database whose owner has chosen no table yet
+NOT_SHIPPED: Final = "connector_not_shipped"
 SETTINGS: Final = frozenset(  # a change asks every source's schedule again
     {
         DEFAULT_KEY,
@@ -161,6 +162,16 @@ async def syncs_under_way(s: AsyncSession, org_id: uuid.UUID) -> int:
         )
     )
     return int(count or 0)
+
+
+async def shipped(s: AsyncSession, connector_id: str) -> bool:
+    """Whether this release ships the connector: the acquire worker recorded a version of it that is active."""
+    found = await s.scalar(
+        select(ConnectorVersion.version)
+        .where(ConnectorVersion.connector_id == connector_id, ConnectorVersion.status == "active")
+        .limit(1)
+    )
+    return found is not None
 
 
 @dataclass(frozen=True)
@@ -510,12 +521,15 @@ class SourceScheduleActivities:
                 return ScheduledSync(reason="source_deleted")
             if source.status != "active":  # paused, waiting for a sign-in, in error or deleted
                 return ScheduledSync(reason=f"source_{source.status}")
-            if source.channel == "database" and not (source.config or {}).get("tables"):
+            tables = has_tables(source)
+            if tables and not (source.config or {}).get("tables"):
                 return ScheduledSync(reason=NO_TABLES)
             if not await has_consent(s, org_id):
                 return ScheduledSync(reason="no_consent")
             over_bridge = source.channel == BRIDGE_CHANNEL
             why = await (unreadable(s, org_id, source.config) if over_bridge else self._unready(s, source))
+            if why is None and over_bridge and tables and not await shipped(s, source.catalog_id or ""):
+                why = NOT_SHIPPED  # the engine's connector says how its tables become streams
             stats = await self._held_back(source) if over_bridge and why is None else {}
             if why is None and over_bridge and not stats[HOLD_MINUTES]:
                 why = await self._away(s, source)
@@ -549,16 +563,8 @@ class SourceScheduleActivities:
 
     async def _unready(self, s: AsyncSession, source: Source) -> str | None:
         """Why the acquire worker cannot read an API's or a database source now: its connector or its credential."""
-        shipped = await s.scalar(
-            select(ConnectorVersion.version)
-            .where(
-                ConnectorVersion.connector_id == (source.catalog_id or ""),
-                ConnectorVersion.status == "active",
-            )
-            .limit(1)
-        )
-        if shipped is None:
-            return "connector_not_shipped"
+        if not await shipped(s, source.catalog_id or ""):
+            return NOT_SHIPPED
         held = await s.scalar(
             select(Credential.id).where(
                 Credential.org_id == source.org_id,

@@ -1,8 +1,10 @@
-"""A database source's tables (P5-T2a, ADR-0154): what DCS last found in it, and the owner's choice among them.
+"""A database source's tables (P5-T2a, ADR-0154): what DCS last found in it, and the owner's choice among them. The
+same for a database that a paired machine reads (P5-T5b2, ADR-0178).
 
 - ``look`` asks the acquire worker, the only holder of the source's credential, to look into the database
-  (``DiscoverSourceWorkflow``). One look runs at a time per source: a second request waits for the same one. The
-  request waits for ``LOOK_WAIT``; a look into a large database goes on, and the page asks for the tables again.
+  (``DiscoverSourceWorkflow``), or to have the machine beside it do so. One look runs at a time per source: a second
+  request waits for the same one. The request waits for ``LOOK_WAIT``; a look into a large database goes on, and the
+  page asks for the tables again.
 - What a look found is the source's ``source_discovery`` row, sealed with the tenant's key and opened here for a person
   who may read the source, as a drive's listing is (ADR-0148). Opened in one thread of its own, one at a time: a
   database of five thousand tables opens to tens of megabytes, which this process should hold once, not once per
@@ -33,6 +35,7 @@ from typing import Any, Final, Literal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from control_api.bridge import has_tables
 from control_api.certificates import CertificateError, from_der
 from control_api.deps import OrgContext
 from control_api.models import Source, SourceDiscovery, TenantKey
@@ -99,7 +102,7 @@ def settings_at(config: Mapping[str, Any] | None) -> datetime | None:
 
 async def database_source(session: AsyncSession, ctx: OrgContext, source_id: uuid.UUID) -> Source:
     source = await _source(session, ctx, source_id)
-    if source.channel != "database":
+    if not has_tables(source):
         raise ProblemError(409, slug="not-a-database", detail="Only a database source has tables.")
     return source
 
@@ -229,13 +232,14 @@ async def table(state: AppState, ctx: OrgContext, source_id: uuid.UUID, stream: 
 
 
 async def look(
-    state: AppState, ctx: OrgContext, source_id: uuid.UUID
+    state: AppState, ctx: OrgContext, source_id: uuid.UUID, *, bridge: bool = False
 ) -> tuple[DiscoverSourceResult | None, SourceTablesOut]:
-    """The database looked into now, and what DCS then knows of it; None: the look still runs."""
+    """The database looked into now, and what DCS then knows of it; None: the look still runs. ``bridge``: by the
+    machine that reads it."""
     try:
         result = await state.workflows.join(
             DISCOVER_SOURCE_WORKFLOW,
-            DiscoverSourceInput(str(ctx.org_id), ctx.tenant_id, str(source_id)),
+            DiscoverSourceInput(str(ctx.org_id), ctx.tenant_id, str(source_id), bridge),
             workflow_id=workflow_id("discover", ctx.tenant_id, str(source_id)),
             task_queue=ACQUIRE_TASK_QUEUE,
             result_type=DiscoverSourceResult,

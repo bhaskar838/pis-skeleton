@@ -179,6 +179,8 @@ def test_cursor_values_compare_by_their_kind(kind: Any, value: Any, expected: An
         ("integer", True),
         ("integer", 2.5),
         ("number", "many"),
+        ("number", "NaN"),  # a database's: it compares with nothing
+        ("number", Decimal("NaN")),
         ("datetime", "yesterday"),
         ("datetime", False),
         ("datetime", ["2026"]),

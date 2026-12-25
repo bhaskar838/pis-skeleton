@@ -2,6 +2,7 @@ import type { SourceRunDetail, SourceRunStream } from "@dcs/api-client";
 import { describe, expect, it } from "vitest";
 
 import {
+  chosenTables,
   freshnessView,
   intervalChoices,
   intervalText,
@@ -10,6 +11,7 @@ import {
   leftInFolder,
   LISTED_CHANNELS,
   logText,
+  partWords,
   readsFile,
   runReason,
   runStatus,
@@ -319,6 +321,39 @@ describe("paired computers (P5-T8b)", () => {
     expect(syncSteps(sync({ status: "running", bridge: said }))[1]?.note).toBe("It answers once it is on and connected");
     const over = syncSteps(sync({ status: "failed", reason: "unreachable", bridge: said }));
     expect(over[1]?.note).toBe("The folder cannot be reached");
+  });
+
+  it("a database's records its tables, as one DCS signs in to itself", () => {
+    const said = { adapter: "sql", seen_before: null, still_changing: null, too_large: null };
+    const place = { adapter: "sql", agent_id: "a1", resource_id: "r4", company: null, from_day: null, engine: "postgres" };
+    const source = { channel: "bridge", files: 0, api: null, database: null, bridge: { ...place, machine, tables: [] } };
+    expect(sourceSummary(source)).toBe("DCS Bridge · PostgreSQL on ACCOUNTS-PC");
+    expect(chosenTables(source)).toEqual([]);
+    expect(chosenTables({ ...source, bridge: { ...source.bridge, tables: null } })).toBeUndefined(); // a Tally's
+
+    const tables: SourceRunStream[] = [
+      { ...read, name: "orders", records: 1200 },
+      { ...read, name: "day_book", status: "failed", records: 0, reason: "not_found" },
+    ];
+    const done = sync({ status: "partial", size: 9_000, streams: tables, batch_id: "b1", datasets: 1, bridge: said });
+    expect(partWords(done)).toEqual({ one: "table", many: "tables" });
+    const steps = syncSteps(done);
+    expect(steps.map((s) => [s.key, s.state])).toEqual([
+      ["queued", "done"],
+      ["answered", "done"],
+      ["read", "done"],
+      ["recorded", "done"],
+    ]);
+    expect(steps[2]?.note).toBe("1 table of 2 · 1,200 rows");
+    expect(steps[3]?.note).toBe("1 dataset · ready in Data Studio");
+    expect(runReason("not_found", "bridge", "sql")?.title).toBe("The table was not found");
+
+    expect(syncSteps(sync({ status: "running", bridge: said }))[1]?.note).toBe("It answers once it is on and connected");
+    const over = syncSteps(sync({ status: "failed", reason: "unreachable", bridge: said }));
+    expect(over.map((s) => s.state)).toEqual(["done", "failed", "skipped", "skipped"]);
+    expect(over[1]?.note).toBe("The database did not answer");
+    const same = syncSteps(sync({ status: "succeeded", size: 200, streams: [{ ...read, name: "orders", status: "empty", records: 0 }], bridge: said }));
+    expect(same[3]).toMatchObject({ state: "skipped", note: "Nothing new to record" });
   });
 
   it("finish well with nothing changed", () => {

@@ -13,7 +13,8 @@
  * token passes through these. A database source (P5-T8a, ADR-0156): connect one, look into it, one table's columns, and
  * the tables it reads (through `updateConnection`); what its server shows, for its owner to compare, and a new key pair of
  * DCS's own (P5-T8c, ADR-0176): public halves only. Paired computers (S-07, P5-T8b, ADR-0164): a pairing code, shown
- * once and kept nowhere; the companies open in Tally on one, asked now; one of them made a source and synced; revoking.
+ * once and kept nowhere; the companies open in Tally on one, asked now; one of them, a folder or a database (P5-T5b,
+ * ADR-0178) made a source; revoking. A database there is looked into, and its tables chosen, as any other's.
  */
 import type {
   ApiSourceIn,
@@ -48,6 +49,7 @@ import { PROVIDER_ID } from "@/lib/connectors";
 import { requireContext } from "@/lib/context";
 import { TABLES_MAX } from "@/lib/databases";
 import { problemMessage } from "@/lib/problem";
+import { chosenTables } from "@/lib/sources";
 
 export type SourceResult = { ok: true; source: Source } | { ok: false; error: string };
 export type RetryResult = { ok: true; runId: string } | { ok: false; error: string };
@@ -488,8 +490,9 @@ export async function listCompanies(agentId: string, resourceId: string): Promis
   return { ok: true, answer: result.data };
 }
 
-/** A Tally company or a folder made a source, and its first sync asked for. It is connected whether or not the sync could
- * start: the source's page offers it again, and says why. */
+/** A Tally company, a folder or a database made a source, and its first sync asked for, but for a database's: nothing is
+ * read of one before its tables are chosen. It is connected whether or not the sync could start: the source's page offers
+ * it again, and says why. */
 export async function connectOnComputer(body: BridgeSourceIn): Promise<ConnectedResult> {
   const { membership } = await requireContext();
   const parsed = onComputerSchema.safeParse(body);
@@ -501,6 +504,7 @@ export async function connectOnComputer(body: BridgeSourceIn): Promise<Connected
   }
   revalidatePath("/sources");
   revalidatePath("/sources/bridge");
+  if (chosenTables(result.data)) return { ok: true, source: result.data };
   const synced = await syncSource(result.data.id);
   return { ok: true, source: result.data, runId: synced.ok ? synced.runId : undefined };
 }

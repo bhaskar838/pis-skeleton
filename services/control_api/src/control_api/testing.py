@@ -900,6 +900,7 @@ async def seed_connector(cluster: ClusterUrls, spec: dict[str, Any]) -> None:
     from dcs_contracts.connector_spec import validate_spec
 
     validate_spec(spec)
+    canonical = json.dumps(spec, sort_keys=True, separators=(",", ":"), ensure_ascii=False)  # as the worker's
     db = Database(cluster.control("dcs_control_acquire"), pool_size=1)
     try:
         async with db.platform_tx() as s:
@@ -909,7 +910,7 @@ async def seed_connector(cluster: ClusterUrls, spec: dict[str, Any]) -> None:
                     connector_id=spec["connector"],
                     version=spec["version"],
                     spec=spec,
-                    spec_sha256=hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest(),
+                    spec_sha256=hashlib.sha256(canonical.encode()).hexdigest(),
                 )
                 .on_conflict_do_nothing()
             )

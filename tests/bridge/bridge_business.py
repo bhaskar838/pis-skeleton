@@ -1,12 +1,13 @@
 """An office with its sources, and DCS's own work on what a paired machine sends: every worker's activities run in the
 order of their workflows, each with its own Control DB login where it has one. Nothing here stands in but Temporal and
-the model (the dev model, which these tests never ask). ``test_tally_core`` and ``test_folder_core`` share it.
+the model (the dev model, which answers the rules' draft). ``test_tally_core``, ``test_folder_core`` and
+``test_database_core`` share it.
 """
 
 from __future__ import annotations
 
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -20,9 +21,16 @@ from temporalio.testing import ActivityEnvironment
 from acquire_worker.activities import SyncActivities
 from acquire_worker.bridge import BridgeActivities
 from acquire_worker.connectors import ConnectorRegistry
-from acquire_worker.contracts import BridgeAnswer, BridgeJobInput
+from acquire_worker.contracts import (
+    BridgeAnswer,
+    BridgeAsked,
+    BridgeJobInput,
+    BridgeTablesInput,
+    CommitInput,
+)
 from acquire_worker.contracts import FinishInput as SyncEnd
-from acquire_worker.worker import READERS
+from acquire_worker.table_syncs import TableSyncActivities
+from acquire_worker.worker import READERS, record_versions
 from control_api.config import ConfigRegistry
 from control_api.db import Database
 from control_api.drive_files import DriveFileActivities
@@ -33,8 +41,10 @@ from control_api.realtime import MemoryPublisher
 from control_api.registry import RegistryActivities
 from dcs_cbm.entities import CBM
 from dcs_common.tenant import TenantContext
+from dcs_connector_sdk.sql.base import TableConnector
 from dcs_contracts.workflows import (
     BRIDGE_CHANNEL,
+    DISCOVER_SOURCE_WORKFLOW,
     DecideInput,
     DriveFilesInput,
     DryRunInput,
@@ -70,6 +80,7 @@ class Workers:
     """Each worker's activities, with its own Control DB login where it has one."""
 
     bridge: BridgeActivities
+    tables: TableSyncActivities
     files: DriveFileActivities
     landing: IngestActivities
     inspect: InspectActivities
@@ -82,7 +93,14 @@ class Workers:
 
 
 @asynccontextmanager
-async def working(control: Any, cluster: Any, s3_client: Any, tmp_path: Path) -> AsyncIterator[Workers]:
+async def working(
+    control: Any,
+    cluster: Any,
+    s3_client: Any,
+    tmp_path: Path,
+    databases: Mapping[str, type[TableConnector]] | None = None,
+) -> AsyncIterator[Workers]:
+    """``databases``: the connectors this DCS ships, whose engines it reads in an office too (ADR-0178)."""
     dbs: list[Database] = []
 
     def worker(login: str) -> tuple[Any, Database, Vault, ConfigRegistry]:
@@ -98,13 +116,15 @@ async def working(control: Any, cluster: Any, s3_client: Any, tmp_path: Path) ->
 
     settings, db, vault, config = worker("dcs_control_acquire")
     versions = {name: reader.version for name, reader in READERS.items()}
+    shipped = ConnectorRegistry({}, databases or {})
+    await record_versions(db, shipped)
     sync = SyncActivities(
         settings,
         db,
         vault,
         s3_client,
         config,
-        ConnectorRegistry({}),
+        shipped,
         bridge=versions,
         workdir=folder("joins"),
     )
@@ -125,11 +145,19 @@ async def working(control: Any, cluster: Any, s3_client: Any, tmp_path: Path) ->
     settings, db, vault, config = worker("dcs_control_transform")
     loader = TransformActivities(settings, db, vault, s3_client, config, None, folder("loads"))
 
+    bridge = BridgeActivities(sync, READERS, first_look_s=0.1, look_every_s=0.5)
+    tables = TableSyncActivities(sync, bridge)
+
+    async def look(inp: Any) -> Any:  # what control-api waits for (`DiscoverSourceWorkflow`)
+        return await ActivityEnvironment().run(tables.look, inp)
+
     state, ours = control.state, control.settings
+    state.workflows.handlers[DISCOVER_SOURCE_WORKFLOW] = look
     sandbox = SandboxServer(SandboxSettings(scratch=str(folder("scratch")), job_timeout_s=120))
     async with serving(sandbox.handle) as client:
         yield Workers(
-            BridgeActivities(sync, READERS, first_look_s=0.1, look_every_s=0.5),
+            bridge,
+            tables,
             DriveFileActivities(ours, state.db),
             IngestActivities(ours, state.db, s3_client, state.config),
             InspectActivities(ours, state.db, s3_client),
@@ -140,6 +168,7 @@ async def working(control: Any, cluster: Any, s3_client: Any, tmp_path: Path) ->
             mapper,
             loader,
         )
+    state.workflows.handlers.pop(DISCOVER_SOURCE_WORKFLOW, None)
     for opened in dbs:
         await opened.dispose()
 
@@ -185,9 +214,10 @@ class Business:
         source_id: str = made.json()["id"]
         return source_id
 
-    async def synced(self, source_id: str) -> tuple[BridgeAnswer, list[Received]]:
-        """A sync somebody asked for, as ``SyncSourceWorkflow`` runs it: what the machine said, and what it brought, as
-        the workflows after it do."""
+    async def _answered(
+        self, source_id: str
+    ) -> tuple[ActivityEnvironment, BridgeJobInput, BridgeAsked, BridgeAnswer]:
+        """A sync somebody asked for, up to what the machine said to its first job."""
         w, run, run_id = self.workers, ActivityEnvironment(), uuid.uuid4()
         org, tenant = self.ids
         async with self.office.control.state.db.platform_tx() as s:
@@ -208,7 +238,13 @@ class Business:
         asked = await run.run(w.bridge.ask, inp)
         assert asked.job_id is not None, asked
         job = BridgeJobInput(inp, asked.job_id)
-        answer = await run.run(w.bridge.wait, job)
+        return run, job, asked, await run.run(w.bridge.wait, job)
+
+    async def synced(self, source_id: str) -> tuple[BridgeAnswer, list[Received]]:
+        """A sync as ``SyncSourceWorkflow`` runs it: what the machine said, and what it brought, as the workflows after
+        it do."""
+        w, (org, tenant) = self.workers, self.ids
+        run, job, _, answer = await self._answered(source_id)
         assert answer.outcome in ("succeeded", "partial", "unchanged"), answer
         found: list[Received] = []
         if answer.outcome != "unchanged":
@@ -216,14 +252,39 @@ class Business:
             assert collected.reason is None, collected
             handed = await run.run(
                 w.files.drive_files,
-                DriveFilesInput(org, tenant, source_id, str(run_id), collected.files, BRIDGE_CHANNEL),
+                DriveFilesInput(
+                    org, tenant, source_id, job.sync.sync_run_id, collected.files, BRIDGE_CHANNEL
+                ),
             )
             assert len(handed.ingests) == len(collected.files)
             found = [await self.ingested(ingest) for ingest in handed.ingests]
         await run.run(w.bridge.commit, job)
         assert await run.run(w.bridge.drop, job) == answer.pieces
-        await run.run(w.bridge.sync.finish, SyncEnd(inp, "succeeded", answer.reason))
+        await run.run(w.bridge.sync.finish, SyncEnd(job.sync, "succeeded", answer.reason))
         return answer, found
+
+    async def tables(self, source_id: str) -> dict[str, Table]:
+        """A database's sync, which hands no file over: its tables are read and land as those of one DCS signs in to
+        itself (ADR-0178)."""
+        w, (org, tenant) = self.workers, self.ids
+        run, job, asked, answer = await self._answered(source_id)
+        assert answer.outcome == "succeeded", answer
+        inp = BridgeTablesInput(job, asked.panel, run.info.workflow_id)
+        read = await run.run(w.tables.read_tables, inp)
+        assert read.reason is None, read
+        extracted = await run.run(w.tables.extract, replace(inp, failed=read.failed))
+        assert extracted.check is None, extracted
+        assert extracted.manifest_key is not None, extracted
+        assert {s.status for s in extracted.streams} == {"read"}, extracted.streams
+        await run.run(w.bridge.drop, job)
+        batch = await run.run(
+            w.registry.register_batch, RegisterBatchInput(org, tenant, extracted.manifest_key)
+        )
+        await run.run(w.bridge.sync.commit, CommitInput(job.sync, extracted.manifest_key))
+        await run.run(
+            w.bridge.sync.finish, SyncEnd(job.sync, "succeeded", None, {"batch_id": batch.batch_id})
+        )
+        return await self._mapped(batch.batch_id)
 
     async def ingested(self, inp: IngestFileInput) -> Received:
         """``IngestFileWorkflow`` (all but the virus scan), then ``MappingWorkflow`` and ``TransformWorkflow``."""
@@ -247,8 +308,12 @@ class Business:
             w.registry.register_batch, RegisterBatchInput(org, tenant, written.manifest_key)
         )
         await run.run(w.pipeline.finish, FinishInput(inp, "ingested"))
-        profiled = await run.run(w.registry.profile_batch, ProfileBatchInput(org, tenant, batch.batch_id))
+        return Received(name, sniffed.format, route.parser, await self._mapped(batch.batch_id))
 
+    async def _mapped(self, batch_id: str) -> dict[str, Table]:
+        """A registered batch's tables, profiled, mapped and loaded."""
+        w, run, (org, tenant) = self.workers, ActivityEnvironment(), self.ids
+        profiled = await run.run(w.registry.profile_batch, ProfileBatchInput(org, tenant, batch_id))
         found: dict[str, Table] = {}
         for dataset_id in profiled.dataset_ids:
             mapped = await run.run(
@@ -267,4 +332,4 @@ class Business:
                     uuid.UUID(dataset_id),
                 )
             found[row["stream"]] = Table(row["row_count"], status, mapped.notes)
-        return Received(name, sniffed.format, route.parser, found)
+        return found

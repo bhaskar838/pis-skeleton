@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * The tables of a database source (S-04's last step and S-08's Tables tab; P5-T8a, ADR-0156): what DCS found when it
- * last looked, which of them it reads, and how. A table with a key is read by the column its owner confirms, so a sync
+ * The tables of a database source (S-04's last step and S-08's Tables tab; P5-T8a, ADR-0156), one a paired computer
+ * reads too (P5-T5b, ADR-0178): what DCS found when it last looked, which of them it reads, and how. A table with a key is read by the column its owner confirms, so a sync
  * brings only new and changed rows; one without a key is read whole each time, unless the owner names the columns that
  * identify a row. Names and types come from the database: text only. The API checks every choice again.
  */
@@ -11,6 +11,7 @@ import { Badge, Button, Input, Label, Notice, relativeTime, Select } from "@dcs/
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 
 import type { LookResult, SourceResult, TableResult } from "@/app/(app)/sources/actions";
+import { bridgeReason } from "@/lib/bridge";
 import {
   choicesOf,
   cursorChoices,
@@ -27,10 +28,13 @@ import {
   TABLES_MAX,
   withKey,
 } from "@/lib/databases";
+import { chosenTables } from "@/lib/sources";
 
 export interface DatabaseTablesProps {
   sourceId: string;
   connector?: string;
+  /** A paired computer reads it, not DCS itself: what is in the way is that computer's. */
+  office?: boolean;
   /** What DCS last found; null: it has not looked yet. */
   initial: SourceTables | null;
   chosen: TableChoice[];
@@ -52,6 +56,7 @@ const NONE: SourceTables = { tables: [], left_out: 0, found_at: null, looked_at:
 export function DatabaseTables({
   sourceId,
   connector,
+  office = false,
   initial,
   chosen,
   canWrite,
@@ -133,7 +138,7 @@ export function DatabaseTables({
         setError(result.error);
         return;
       }
-      const now = picksOf(result.source.database?.tables ?? choicesOf(picks));
+      const now = picksOf(chosenTables(result.source) ?? choicesOf(picks));
       setSaved(now);
       setPicks(now);
       setDone(true);
@@ -146,7 +151,7 @@ export function DatabaseTables({
   const missing = held.found_at ? missingTables(picks, held.tables) : [];
   const matching = findTables(held.tables, query).filter((t) => !onlyChosen || Boolean(picks[t.stream]));
   const shown = matching.slice(0, SHOWN_MAX);
-  const reason = databaseReason(held.reason, connector);
+  const reason = office ? bridgeReason(held.reason, "sql") : databaseReason(held.reason, connector);
 
   return (
     <section className="flex flex-col gap-3" aria-label="Tables to read">
@@ -155,8 +160,12 @@ export function DatabaseTables({
         <span className="text-muted-foreground" role="status">
           {busy
             ? waiting
-              ? "This is a large database: DCS is still reading its tables' names. This page follows it."
-              : "Looking into the database…"
+              ? office
+                ? "The computer has not answered yet. This page follows it."
+                : "This is a large database: DCS is still reading its tables' names. This page follows it."
+              : office
+                ? "Asking the computer…"
+                : "Looking into the database…"
             : held.found_at
               ? `${held.tables.length.toLocaleString("en-IN")} ${held.tables.length === 1 ? "table" : "tables"}, found ${relativeTime(held.found_at)}`
               : "DCS has not looked into this database yet."}
@@ -238,8 +247,9 @@ export function DatabaseTables({
         </>
       ) : held.found_at && !busy ? (
         <Notice tone="warning">
-          DCS found no table its user may read. Run the snippet&apos;s GRANT lines for the schema that holds your tables, then
-          look again.
+          {office
+            ? "The computer found no table the database's user may read. Give the user saved there the right to read the schema that holds your tables, then look again."
+            : "DCS found no table its user may read. Run the snippet's GRANT lines for the schema that holds your tables, then look again."}
         </Notice>
       ) : null}
       {error ? <Notice tone="danger">{error}</Notice> : null}

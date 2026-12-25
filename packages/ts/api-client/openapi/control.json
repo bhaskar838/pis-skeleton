@@ -782,7 +782,7 @@
                 "type": "null"
               }
             ],
-            "description": "A folder's: the source that reads it already. A Tally's companies are sources each",
+            "description": "A folder's or a database's: the source that reads it already. Each Tally company is a source",
             "title": "Source Id"
           },
           "state": {
@@ -842,7 +842,7 @@
       },
       "BridgeSourceIn": {
         "additionalProperties": false,
-        "description": "A new source on a paired machine: one Tally company, chosen among those open there (P5-T8b, ADR-0164), or a\nfolder its owner offers (P5-T5d, ADR-0168), by its resource alone.",
+        "description": "A new source on a paired machine: one Tally company, chosen among those open there (P5-T8b, ADR-0164), or a\nfolder (P5-T5d, ADR-0168) or a database (P5-T5b2, ADR-0178) its owner offers, by its resource alone. A database's\ntables are chosen afterwards, from what the machine finds in it.",
         "properties": {
           "agent_id": {
             "format": "uuid",
@@ -903,7 +903,7 @@
         "description": "What DCS reads on a paired machine (P5-T8b, ADR-0164): never an address, a folder's place or a password, which\nonly that machine knows.",
         "properties": {
           "adapter": {
-            "description": "tally, files (a folder) or report_spool (a folder of printed reports)",
+            "description": "tally, files (a folder), report_spool (a folder of printed reports) or sql (a database)",
             "title": "Adapter",
             "type": "string"
           },
@@ -922,6 +922,18 @@
               }
             ],
             "description": "A Tally's"
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A database's (ADR-0178): the connector whose tables it has, such as postgres",
+            "title": "Engine"
           },
           "from_day": {
             "anyOf": [
@@ -951,6 +963,21 @@
             "format": "uuid",
             "title": "Resource Id",
             "type": "string"
+          },
+          "tables": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TableChoiceOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A database's: the tables chosen; none: the source does not sync",
+            "title": "Tables"
           }
         },
         "required": [
@@ -9686,7 +9713,7 @@
                 "type": "null"
               }
             ],
-            "description": "Database sources only: every table to read, replaced",
+            "description": "Database sources only, on a paired machine too: every table to read, replaced",
             "title": "Tables"
           },
           "tls": {
@@ -10039,7 +10066,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why the last look failed (a check's reason codes); the list is then the one before",
+            "description": "Why the last look failed (a check's reason codes, or a paired machine's); the list is then the one before",
             "title": "Reason"
           },
           "tables": {

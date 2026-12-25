@@ -92,7 +92,7 @@ only the engines there are.
   a wrong password, a table not allowed, a view that writes, a statement too slow; TLS.
 
 ## Consequences
-- Until P5-T5b2 nothing asks the agent for a table: S-07 shows the database its owner allowed, without *Read this*.
+- P5-T5b2 (ADR-0178) asks for the tables; before it, S-07 shows the database its owner allowed, without *Read this*.
 - A document (`jsonb`) goes on as Postgres writes it, while DCS's connector writes it again: the same meaning, not the
   same bytes. Lists of a custom type are lists from the agent and text from DCS. Neither can be a key.
 - A row may take 256 MiB of memory at the worst, for one row; a value above the panel's cap is left out and counted.

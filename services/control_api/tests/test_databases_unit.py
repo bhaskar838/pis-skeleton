@@ -196,13 +196,24 @@ def test_a_new_source_is_an_apis_or_a_databases() -> None:
 
 
 def test_what_a_patch_may_change_follows_the_channel() -> None:
+    def misplaced(body: SourcePatch, channel: str, adapter: str | None = None) -> list[str]:
+        return _misplaced(Source(channel=channel, config={"adapter": adapter} if adapter else {}), body)
+
     tables = SourcePatch(tables=[choice("orders")], credentials={"password": "x"})
-    assert tables.configures and _misplaced("database", tables) == []
-    assert _misplaced("api", tables) == ["/tables: only a database source has tables"]
-    assert _misplaced("database", SourcePatch(streams=["orders"])) == [
+    assert tables.configures and misplaced(tables, "database") == []
+    assert misplaced(tables, "api") == ["/tables: only a database source has tables"]
+    assert misplaced(SourcePatch(streams=["orders"]), "database") == [
         "/streams: only an API source has streams"
     ]
-    assert _misplaced("upload", SourcePatch(schedule={"kind": "off"}, settings={})) == [  # type: ignore[arg-type]
+    # of what a paired computer reads, a database has tables; its password stays on the computer (ADR-0178)
+    assert misplaced(SourcePatch(tables=[choice("orders")]), "bridge", "sql") == []
+    assert misplaced(tables, "bridge", "sql") == [
+        "/credentials: only an API or a database source has credentials"
+    ]
+    assert misplaced(SourcePatch(tables=[choice("orders")]), "bridge", "tally") == [
+        "/tables: only a database source has tables"
+    ]
+    assert misplaced(SourcePatch(schedule={"kind": "off"}, settings={}), "upload") == [  # type: ignore[arg-type]
         "/settings: only an API or a database source has settings",
         "/schedule: only a source that syncs has a schedule",
     ]

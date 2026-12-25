@@ -2428,7 +2428,7 @@ export interface components {
             label: string;
             /**
              * Source Id
-             * @description A folder's: the source that reads it already. A Tally's companies are sources each
+             * @description A folder's or a database's: the source that reads it already. Each Tally company is a source
              */
             source_id?: string | null;
             /**
@@ -2459,7 +2459,8 @@ export interface components {
         /**
          * BridgeSourceIn
          * @description A new source on a paired machine: one Tally company, chosen among those open there (P5-T8b, ADR-0164), or a
-         *     folder its owner offers (P5-T5d, ADR-0168), by its resource alone.
+         *     folder (P5-T5d, ADR-0168) or a database (P5-T5b2, ADR-0178) its owner offers, by its resource alone. A database's
+         *     tables are chosen afterwards, from what the machine finds in it.
          */
         BridgeSourceIn: {
             /**
@@ -2495,7 +2496,7 @@ export interface components {
         BridgeSourceOut: {
             /**
              * Adapter
-             * @description tally, files (a folder) or report_spool (a folder of printed reports)
+             * @description tally, files (a folder), report_spool (a folder of printed reports) or sql (a database)
              */
             adapter: string;
             /**
@@ -2505,6 +2506,11 @@ export interface components {
             agent_id: string;
             /** @description A Tally's */
             company: components["schemas"]["TallyCompanyRef"] | null;
+            /**
+             * Engine
+             * @description A database's (ADR-0178): the connector whose tables it has, such as postgres
+             */
+            engine?: string | null;
             /**
              * From Day
              * @description Vouchers from this day on; null: this financial year and the two before it
@@ -2517,6 +2523,11 @@ export interface components {
              * Format: uuid
              */
             resource_id: string;
+            /**
+             * Tables
+             * @description A database's: the tables chosen; none: the source does not sync
+             */
+            tables?: components["schemas"]["TableChoiceOut"][] | null;
         };
         /**
          * BusinessProfile
@@ -6052,7 +6063,7 @@ export interface components {
             streams?: string[] | null;
             /**
              * Tables
-             * @description Database sources only: every table to read, replaced
+             * @description Database sources only, on a paired machine too: every table to read, replaced
              */
             tables?: components["schemas"]["TableChoiceIn"][] | null;
             /** @description Database sources only (ADR-0166) */
@@ -6228,7 +6239,7 @@ export interface components {
             looked_at: string | null;
             /**
              * Reason
-             * @description Why the last look failed (a check's reason codes); the list is then the one before
+             * @description Why the last look failed (a check's reason codes, or a paired machine's); the list is then the one before
              */
             reason: string | null;
             /** Tables */

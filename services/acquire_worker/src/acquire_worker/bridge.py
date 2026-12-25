@@ -188,6 +188,11 @@ def bridge_job_id(sync_run_id: str) -> uuid.UUID:
     return uuid.uuid5(JOB_NAMESPACE, sync_run_id)
 
 
+def asked_now_id() -> uuid.UUID:
+    """The one job of a workflow a person waits for: a retry of its activity finds it again."""
+    return bridge_job_id(activity.info().workflow_run_id or uuid.uuid4().hex)
+
+
 def offers(resources: Iterable[Mapping[str, Any]], config: BridgeConfig) -> bool:
     """Whether the machine's owner lets DCS read this resource, through this adapter."""
     return any(
@@ -339,7 +344,7 @@ class BridgeActivities:
         panel = await self._panel()
         async with self.sync.db.org_tx(org_id, None) as s:
             config, reader, asking = await self._asking(s, inp, now, panel, again=bool(inp.full_refresh))
-            agent = await _agent(s, config.agent_id)
+            agent = await agent_row(s, config.agent_id)
             if agent is None or agent.status != "active":
                 return BridgeAsked(None, "agent_revoked")
             if not offers(agent.resources, config):
@@ -379,7 +384,8 @@ class BridgeActivities:
                 )
                 .on_conflict_do_nothing(index_elements=[BridgeJob.id])
             )
-        return BridgeAsked(str(job_id), None, int((deadline - now) / timedelta(minutes=1)))
+        planned_by = {key: panel[key] for key in reader.panel}
+        return BridgeAsked(str(job_id), None, int((deadline - now) / timedelta(minutes=1)), planned_by)
 
     @activity.defn(name=BRIDGE_WAIT_ACTIVITY)
     async def wait(self, inp: BridgeJobInput) -> BridgeAnswer:
@@ -398,7 +404,7 @@ class BridgeActivities:
         """The machine's answer, or DCS's own when it gives the job up. The relay may finish a job in the same moment:
         whichever wrote the row first stands."""
         async with self.sync.db.org_tx(uuid.UUID(inp.sync.org_id), None) as s:
-            return await _stands(s, await _job(s, inp), offline_after)
+            return await stands(s, await job_of(s, inp), offline_after)
 
     @activity.defn(name=BRIDGE_COLLECT_ACTIVITY)
     async def collect(self, inp: BridgeJobInput) -> BridgeCollected:
@@ -408,18 +414,10 @@ class BridgeActivities:
         most_each = await self.sync.config.get_int(MAX_UPLOAD_MB) * MB
         async with self.sync.db.org_tx(uuid.UUID(sync.org_id), None) as s:
             _, reader, _ = await self._asking(s, sync, _now(), {})
-            job = await _job(s, inp)
-            rows = await s.execute(
-                select(
-                    BridgeChunk.index.label("number"),
-                    BridgeChunk.size,
-                    BridgeChunk.sha256,
-                    BridgeChunk.compression,
-                ).where(BridgeChunk.job_id == job.id, BridgeChunk.attempt == job.attempt)
-            )
-            pieces = {r.number: Piece(r.size, bytes(r.sha256), r.compression) for r in rows}
+            job = await job_of(s, inp)
+            pieces = await pieces_of(s, job)
         try:
-            files = list(reader.files(_finished(job)))
+            files = list(reader.files(finished_of(job)))
             checked(files, most, most_each)
             kept = await self._beating(
                 lambda stop: self._join_all(inp, job.attempt, files, pieces, most_each, stop)
@@ -431,6 +429,21 @@ class BridgeActivities:
             )
             return BridgeCollected([], "broken_answer")
         return BridgeCollected(kept)
+
+    def fetching(self, tenant_id: str, job_id: str, attempt: int) -> Fetch:
+        """A piece of a job's answer by its number, from staging."""
+        s3, settings = self.sync.s3, self.sync.settings
+        bucket, staging = settings.s3_bucket, settings.s3_staging_prefix
+
+        def fetch(index: int) -> bytes:
+            try:
+                return get_bytes(s3, bucket, bridge_chunk_key(staging, tenant_id, job_id, attempt, index))
+            except ClientError as exc:
+                if exc.response.get("Error", {}).get("Code") in MISSING:
+                    raise BrokenAnswerError("a piece is gone from staging") from None
+                raise
+
+        return fetch
 
     def _join_all(
         self,
@@ -444,16 +457,7 @@ class BridgeActivities:
         """In a thread: one file at a time on this disk, then in staging under its upload's ID."""
         s3, settings, sync = self.sync.s3, self.sync.settings, inp.sync
         bucket, staging = settings.s3_bucket, settings.s3_staging_prefix
-
-        def fetch(index: int) -> bytes:
-            try:
-                return get_bytes(
-                    s3, bucket, bridge_chunk_key(staging, sync.tenant_id, inp.job_id, attempt, index)
-                )
-            except ClientError as exc:
-                if exc.response.get("Error", {}).get("Code") in MISSING:
-                    raise BrokenAnswerError("a piece is gone from staging") from None
-                raise
+        fetch = self.fetching(sync.tenant_id, inp.job_id, attempt)
 
         kept: list[DriveFile] = []
         with tempfile.TemporaryDirectory(prefix="bridge-", dir=self.sync.workdir) as tmp:
@@ -495,13 +499,13 @@ class BridgeActivities:
         context.tenant_id_var.set(sync.tenant_id)
         panel = await self._panel()
         async with self.sync.db.org_tx(uuid.UUID(sync.org_id), None) as s:
-            job = await _job(s, inp)
+            job = await job_of(s, inp)
             # as the job was planned: what a machine answers is about what it was asked
             _, reader, asking = await self._asking(
                 s, sync, job.created_at, panel, again=bool(sync.full_refresh)
             )
             asked = pb.Job.FromString(bytes(job.spec))
-        state = reader.remember(asking, asked, _finished(job))
+        state = reader.remember(asking, asked, finished_of(job))
         if state is None:
             return CommitResult(0)
         version = f"{reader.adapter}/{reader.version}"
@@ -510,52 +514,80 @@ class BridgeActivities:
 
     @activity.defn(name=BRIDGE_DROP_ACTIVITY)
     async def drop(self, inp: BridgeJobInput) -> int:
-        """The job ended, if it still runs (its run failed, or was cancelled): the relay tells the machine. Then every
-        piece of every attempt deleted, and the number of objects answered."""
+        """The run's jobs ended (a database's are one a table), if any still runs (its run failed, or was cancelled):
+        the relay tells the machine. Then every piece of every attempt deleted, and the number of objects answered."""
         sync = inp.sync
         context.tenant_id_var.set(sync.tenant_id)
-        job_id = uuid.UUID(inp.job_id)
         async with self.sync.db.org_tx(uuid.UUID(sync.org_id), None) as s:
-            await _cancel(s, job_id, "run_ended")
-            await s.execute(delete(BridgeChunk).where(BridgeChunk.job_id == job_id))
-        settings = self.sync.settings
-        prefix = bridge_job_prefix(settings.s3_staging_prefix, sync.tenant_id, inp.job_id)
-        return await asyncio.to_thread(delete_prefix, self.sync.s3, settings.s3_bucket, prefix)
+            run = BridgeJob.sync_run_id == uuid.UUID(sync.sync_run_id)
+            jobs = [str(job_id) for job_id in await s.scalars(select(BridgeJob.id).where(run))]
+        return await self.forget(uuid.UUID(sync.org_id), sync.tenant_id, jobs)
+
+    async def forget(self, org_id: uuid.UUID, tenant_id: str, jobs: Sequence[str]) -> int:
+        """The jobs ended and their pieces deleted; how many objects."""
+        ids = [uuid.UUID(job) for job in jobs]
+        async with self.sync.db.org_tx(org_id, None) as s:
+            for job_id in ids:
+                await cancel(s, job_id, "run_ended")
+            await s.execute(delete(BridgeChunk).where(BridgeChunk.job_id.in_(ids)))
+        s3, settings = self.sync.s3, self.sync.settings
+
+        def emptied() -> int:
+            prefixes = [bridge_job_prefix(settings.s3_staging_prefix, tenant_id, job) for job in jobs]
+            return sum(delete_prefix(s3, settings.s3_bucket, prefix) for prefix in prefixes)
+
+        return await asyncio.to_thread(emptied)
 
     @activity.defn(name=BRIDGE_COMPANIES_ACTIVITY)
     async def companies(self, inp: ListCompaniesInput) -> ListCompaniesResult:
         """The companies open in Tally on a machine, asked now: they stay in the job's row (ADR-0164 §2)."""
         context.tenant_id_var.set(inp.tenant_id)
-        org_id, agent_id, resource_id, now = (
-            uuid.UUID(inp.org_id),
-            uuid.UUID(inp.agent_id),
-            uuid.UUID(inp.resource_id),
-            _now(),
-        )
-        offline_after = timedelta(minutes=await self.sync.config.get_int(OFFLINE_MINUTES))
-        # a retry asks nothing twice
-        job_id = bridge_job_id(activity.info().workflow_run_id or uuid.uuid4().hex)
-        async with self.sync.db.org_tx(org_id, None) as s:
+        config = BridgeConfig("tally", uuid.UUID(inp.agent_id), uuid.UUID(inp.resource_id), {})
+        async with self.sync.db.org_tx(uuid.UUID(inp.org_id), None) as s:
             await check_org(s, inp.org_id, inp.tenant_id)
-            agent = await _agent(s, agent_id)
+        asked = pb.Job(list_tally_companies=pb.ListTallyCompanies())
+        job_id = asked_now_id()
+        job, answer = await self.ask_now(
+            uuid.UUID(inp.org_id), config, job_id, asked, ANSWER_BYTES, ANSWER_WITHIN
+        )
+        listed = job is not None and answer.outcome == "succeeded"
+        return ListCompaniesResult(str(job.id) if listed and job is not None else None, answer.reason)
+
+    async def ask_now(
+        self,
+        org_id: uuid.UUID,
+        config: BridgeConfig,
+        job_id: uuid.UUID,
+        asked: pb.Job,
+        most: int,
+        within: timedelta,
+        source_id: uuid.UUID | None = None,
+    ) -> tuple[Any, BridgeAnswer]:
+        """A person asked and waits: the job, as it stands once it has ended, and how; None when it could not be asked.
+        One asked before under ``job_id`` is not asked again. ``most``: bytes of the answer's pieces."""
+        now = _now()
+        offline_after = timedelta(minutes=await self.sync.config.get_int(OFFLINE_MINUTES))
+        asked.run_now = True
+        async with self.sync.db.org_tx(org_id, None) as s:
+            agent = await agent_row(s, config.agent_id)
             if agent is None or agent.status != "active":
-                return ListCompaniesResult(None, "agent_revoked")
-            if not offers(agent.resources, BridgeConfig("tally", agent_id, resource_id, {})):
-                return ListCompaniesResult(None, "resource_not_offered")
-            asked = pb.Job(run_now=True, list_tally_companies=pb.ListTallyCompanies())
+                return None, BridgeAnswer("failed", "agent_revoked")
+            if not offers(agent.resources, config):
+                return None, BridgeAnswer("failed", "resource_not_offered")
             await s.execute(
                 insert(BridgeJob)
                 .values(
                     id=job_id,
                     org_id=org_id,
-                    agent_id=agent_id,
-                    resource_id=resource_id,
-                    kind="list_tally_companies",
+                    agent_id=config.agent_id,
+                    source_id=source_id,
+                    resource_id=config.resource_id,
+                    kind=asked.WhichOneof("spec"),
                     spec=asked.SerializeToString(),
-                    max_bytes=ANSWER_BYTES,
+                    max_bytes=most,
                     created_at=now,
                     send_by=now + ASK_WITHIN,
-                    deadline=now + ANSWER_WITHIN,
+                    deadline=now + within,
                 )
                 .on_conflict_do_nothing(index_elements=[BridgeJob.id])
             )
@@ -563,10 +595,9 @@ class BridgeActivities:
             activity.heartbeat()
             async with self.sync.db.org_tx(org_id, None) as s:
                 job = await s.get(BridgeJob, job_id)
-                answer = await _stands(s, job, offline_after)
+                answer = await stands(s, job, offline_after)
             if answer is not None:
-                listed = answer.outcome == "succeeded"
-                return ListCompaniesResult(str(job_id) if listed else None, answer.reason)
+                return job, answer
             await asyncio.sleep(min(ASK_EVERY_S, self.look_every_s))
 
     async def _panel(self) -> dict[str, int]:
@@ -599,26 +630,40 @@ class BridgeActivities:
         )
 
 
-def _finished(job: Any) -> pb.JobFinished:
+async def pieces_of(s: Any, job: Any) -> dict[int, Piece]:
+    """The stored pieces of the attempt a job ended with, by their numbers."""
+    rows = await s.execute(
+        select(
+            BridgeChunk.index.label("number"),
+            BridgeChunk.size,
+            BridgeChunk.sha256,
+            BridgeChunk.compression,
+        ).where(BridgeChunk.job_id == job.id, BridgeChunk.attempt == job.attempt)
+    )
+    return {r.number: Piece(r.size, bytes(r.sha256), r.compression) for r in rows}
+
+
+def finished_of(job: Any) -> pb.JobFinished:
     try:
         return pb.JobFinished.FromString(bytes(job.result or b""))
     except DecodeError:
         raise BrokenAnswerError("the job's end cannot be read") from None
 
 
-async def _stands(s: Any, job: Any, offline_after: timedelta) -> BridgeAnswer | None:
+async def stands(s: Any, job: Any, offline_after: timedelta) -> BridgeAnswer | None:
     """The machine's answer to the job, or DCS's own when it gives the job up here; ``None``: it still waits."""
     if job.status not in OPEN:
-        return _answer(job)
-    agent = await _agent(s, job.agent_id)
+        return answer_of(job)
+    agent = await agent_row(s, job.agent_id)
     why = "agent_revoked" if agent is None else given_up(job, agent, _now(), offline_after)
-    if why is None or not await _cancel(s, job.id, why):
+    if why is None or not await cancel(s, job.id, why):
         return None
     log.info("a bridge job was given up", extra={"job_id": str(job.id), "reason": why})
     return BridgeAnswer("failed", why)
 
 
-def _answer(job: Any) -> BridgeAnswer:
+def answer_of(job: Any) -> BridgeAnswer:
+    """How a job that has ended did."""
     if job.status == "cancelled":  # DCS gave it up, in an earlier attempt of this activity
         return BridgeAnswer("failed", job.reason)
     reason = "stopped_on_computer" if job.outcome == "cancelled" else job.reason
@@ -628,7 +673,7 @@ def _answer(job: Any) -> BridgeAnswer:
 def _left(job: Any) -> dict[str, int] | None:
     """How many of a folder's files were not sent, by why: a machine's other answers count nothing."""
     try:
-        finished = _finished(job)
+        finished = finished_of(job)
     except BrokenAnswerError:
         return None
     if not finished.HasField("files_collected"):
@@ -641,7 +686,7 @@ def _left(job: Any) -> dict[str, int] | None:
     }
 
 
-async def _job(s: Any, inp: BridgeJobInput) -> BridgeJob:
+async def job_of(s: Any, inp: BridgeJobInput) -> BridgeJob:
     job: BridgeJob | None = await s.scalar(
         select(BridgeJob).where(
             BridgeJob.id == uuid.UUID(inp.job_id), BridgeJob.sync_run_id == uuid.UUID(inp.sync.sync_run_id)
@@ -652,7 +697,7 @@ async def _job(s: Any, inp: BridgeJobInput) -> BridgeJob:
     return job
 
 
-async def _agent(s: Any, agent_id: uuid.UUID) -> Any:
+async def agent_row(s: Any, agent_id: uuid.UUID) -> Any:
     """Column by column: this login may read no other (Control migration 0029)."""
     return (
         await s.execute(
@@ -663,7 +708,7 @@ async def _agent(s: Any, agent_id: uuid.UUID) -> Any:
     ).one_or_none()
 
 
-async def _cancel(s: Any, job_id: uuid.UUID, reason: str) -> bool:
+async def cancel(s: Any, job_id: uuid.UUID, reason: str) -> bool:
     ended = await s.execute(
         update(BridgeJob)
         .where(BridgeJob.id == job_id, BridgeJob.status.in_(OPEN))

@@ -8,7 +8,7 @@ paired, and revoking one.
 * ``GET /v1/bridge/agents`` (``sources:read``): the agents not revoked, each online while the relay has heard it within
   ``wheels.bridge_offline_minutes``, and what its owner lets DCS read on that machine.
 * ``POST /v1/bridge/agents/{id}/companies`` (``sources:write``): the companies open in Tally there now
-  (``control_api.bridge_sources``, which makes them and folders sources; ADR-0164, ADR-0168).
+  (``control_api.bridge_sources``, which makes them, folders and databases sources; ADR-0164, ADR-0168, ADR-0178).
 * ``DELETE /v1/bridge/agents/{id}`` (``sources:write``): the agent is revoked, for good. Postgres tells every relay
   replica in the same moment (migration 0028's trigger); the one holding its stream closes it, and its certificate
   opens nothing from then on. A machine is used again by pairing it again.
@@ -61,7 +61,7 @@ from dcs_authz import Policy, default_policy
 from dcs_common import context
 from dcs_common.ids import uuid7
 from dcs_common.problem import ProblemError, not_found
-from dcs_contracts.workflows import BRIDGE_CHANNEL, FOLDER_ADAPTERS
+from dcs_contracts.workflows import BRIDGE_CHANNEL, FOLDER_ADAPTERS, SQL_ADAPTER
 
 log = logging.getLogger(__name__)
 
@@ -222,9 +222,18 @@ async def machine(
     return agent, next((r for r in offered if r["id"] == str(resource_id)), None)
 
 
+def has_tables(source: Source) -> bool:
+    """Whether the source reads tables its owner chooses: a database DCS signs in to itself, or one that a paired
+    machine reads (ADR-0178)."""
+    return source.channel == "database" or (
+        source.channel == BRIDGE_CHANNEL and (source.config or {}).get("adapter") == SQL_ADAPTER
+    )
+
+
 def subject_of(config: Mapping[str, Any]) -> str | None:
-    """What one source alone reads: a company, by its GUID, whatever machine it is on, or a folder of one machine."""
-    if config.get("adapter") in FOLDER_ADAPTERS:
+    """What one source alone reads: a company, by its GUID, whatever machine it is on, or a folder or a database as one
+    machine offers it."""
+    if config.get("adapter") in (*FOLDER_ADAPTERS, SQL_ADAPTER):
         return str(config["resource_id"])
     guid = ((config.get("settings") or {}).get("company") or {}).get("guid")
     return guid if isinstance(guid, str) else None

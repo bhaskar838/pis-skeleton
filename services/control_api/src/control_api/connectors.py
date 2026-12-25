@@ -29,6 +29,8 @@ both.
 - **An SSH server in between** (ADR-0175, ``control_api.ssh``): DCS signs in to it with a key pair of the source's own,
   made as a generated one is, and only once the owner has confirmed the host key it shows. Which server it is counts as
   a host of the credential's, and as a setting: another one may lead to another database.
+- **A database on a paired machine** (ADR-0178) is looked into, its tables are chosen and it syncs through the same
+  routes, without a credential: the machine holds that. One that is off or paused is not waited for.
 - **Audit**: ``source.created`` (connector, version, auth type, how many streams), ``source.updated`` (what changed,
   never the name or a value), ``source.credential_stored`` (kind, how many fields, whether it replaced one),
   ``source.discovered`` (how many tables a look into a database found), ``source.certificate_read``,
@@ -50,7 +52,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_api import audit, bridge_sources, databases, source_schedules, ssh
-from control_api.bridge import unreadable
+from control_api.bridge import OFFLINE_MINUTES, away, has_tables, machine, unreadable
 from control_api.certificates import CertificateError, as_pem, trusted
 from control_api.config.catalog import SETTINGS_BY_KEY, egress_addresses_key
 from control_api.consent import require_consent
@@ -125,6 +127,7 @@ from dcs_contracts.workflows import (
     WEBHOOK_SECRET_KIND,
     CheckSourceInput,
     CheckSourceResult,
+    DiscoverSourceResult,
     MakeKeyPairInput,
     MakeKeyPairResult,
     StoreCredentialInput,
@@ -534,7 +537,7 @@ def _not_editable() -> ProblemError:
 HAVE: Final[Mapping[str, tuple[tuple[str, ...], str]]] = {
     "settings": (READ_CHANNELS, "only an API or a database source has settings"),
     "streams": (("api",), "only an API source has streams"),
-    "tables": (("database",), "only a database source has tables"),
+    "tables": (("database", BRIDGE_CHANNEL), "only a database source has tables"),  # and only ``has_tables``
     "tls": (("database",), "only a database source has a server certificate to trust"),
     "ssh": (("database",), "only a database source is reached through an SSH server"),
     "bridge": ((BRIDGE_CHANNEL,), "only a source on a paired computer has one"),
@@ -543,24 +546,28 @@ HAVE: Final[Mapping[str, tuple[tuple[str, ...], str]]] = {
 }
 
 
-def _misplaced(channel: str, body: SourcePatch) -> list[str]:
-    """What the patch changes that a source of this channel does not have."""
+def _misplaced(source: Source, body: SourcePatch) -> list[str]:
+    """What the patch changes that this source does not have."""
     given = [f for f in CONFIGURATION if getattr(body, f) is not None]
-    return [f"/{f}: {HAVE[f][1]}" for f in given if channel not in HAVE[f][0]]
+    lacks = {f for f in given if source.channel not in HAVE[f][0]}
+    if not has_tables(source):
+        lacks.add("tables")
+    return [f"/{f}: {HAVE[f][1]}" for f in given if f in lacks]
 
 
 async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body: SourcePatch) -> SourceOut:
     """A patch that changes a synced source's settings, streams or tables, what its server is trusted by, the SSH server
     in between, schedule or credential (and perhaps its name and status). A host that changes needs the credential typed
-    again. Settings of a database that change may name another database, as another SSH server may lead to one: what DCS
-    found in it is forgotten, and the next sync reads every table whole (``databases.SETTINGS_AT``). So they do not
-    change under a sync; nor does the machine that reads a source, or the folder. A source stopped because its SSH
-    server showed another host key runs again once its owner has confirmed one."""
+    again. Settings of a database that change may name another database, as another SSH server may lead to one, or
+    another machine: what DCS found in it is forgotten, and the next sync reads every table whole
+    (``databases.SETTINGS_AT``). So they do not change under a sync; nor does the machine that reads a source, or the
+    folder. A source stopped because its SSH server showed another host key runs again once its owner has confirmed
+    one."""
     if body.credentials is not None:
         _active(ctx)
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
         source = await _source(session, ctx, source_id)
-        if misplaced := _misplaced(source.channel, body):
+        if misplaced := _misplaced(source, body):
             raise invalid(misplaced)
         tls = tls_config(body.tls)
         if source.status not in EDITABLE and not _mends(source, body):
@@ -648,9 +655,15 @@ async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body
                             Credential.kind == SSH_KEY_KIND,
                         )
                     )
+            there = config if body.bridge is None else bridge_sources.moved(config, body.bridge)
+            if (elsewhere or there != config) and (
+                busy := await _under_way(session, ctx, source_id)
+            ) is not None:
+                raise _running(busy)  # it began since: the lock held here keeps the next one waiting
+            if there != config:
+                changes["bridge"] = {"agent_id": there["agent_id"]}
+                config, elsewhere = there, has_tables(source)
             if elsewhere:
-                if (busy := await _under_way(session, ctx, source_id)) is not None:
-                    raise _running(busy)  # it began since: the lock held here keeps the next one waiting
                 config[databases.SETTINGS_AT] = _now().isoformat()
                 await session.execute(
                     delete(SourceDiscovery).where(
@@ -660,11 +673,6 @@ async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body
             if body.streams is not None and body.streams != config.get("streams"):
                 changes["streams"] = len(body.streams)
                 config["streams"] = body.streams
-            if body.bridge is not None and (there := bridge_sources.moved(config, body.bridge)) != config:
-                if (busy := await _under_way(session, ctx, source_id)) is not None:
-                    raise _running(busy)
-                changes["bridge"] = {"agent_id": there["agent_id"]}
-                config = there
             if body.tls is not None and tls != config.get("tls"):
                 changes["tls"] = tls["mode"] if tls is not None else "public"
                 config.pop("tls", None)
@@ -821,10 +829,12 @@ async def _read_source(session: AsyncSession, ctx: OrgContext, source_id: uuid.U
     """A source the acquire worker reads itself, with a connector and a credential."""
     source = await _source(session, ctx, source_id)
     if source.channel not in READ_CHANNELS:
-        raise ProblemError(
-            409, slug="not-a-synced-source", detail="Only an API or a database source does this."
-        )
+        raise _not_read_here()
     return source
+
+
+def _not_read_here() -> ProblemError:
+    return ProblemError(409, slug="not-a-synced-source", detail="Only an API or a database source does this.")
 
 
 async def _under_way(session: AsyncSession, ctx: OrgContext, source_id: uuid.UUID) -> uuid.UUID | None:
@@ -1006,20 +1016,27 @@ def _stream(s: dict[str, Any]) -> dict[str, Any]:
 async def discover(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> SourceDiscoverOut:
     """The streams the source's connector offers and which the source reads. An API's streams are the spec's own
     (``RestConnector.discover``), so the newest version answers without asking the vendor. A database is looked into
-    now (ADR-0154 §4), by whoever may change its source."""
+    now (ADR-0154 §4), by whoever may change its source; one in an office by its machine (ADR-0178), which is asked
+    only while it would answer."""
+    offline_after = timedelta(minutes=await state.config.get_int(OFFLINE_MINUTES))
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
-        source = await _read_source(session, ctx, source_id)
+        source = await _source(session, ctx, source_id)
+        if source.channel not in READ_CHANNELS and not has_tables(source):
+            raise _not_read_here()
         version = await released(session, source.catalog_id or "")
-        held = await _holds_credential(session, ctx, source_id)
-    if version is None:
-        raise _not_shipped()
-    if source.channel == "database":
-        if not ctx.has("sources:write"):
-            raise forbidden(permission="sources:write")
-        _active(ctx)
-        if not held:
-            raise _no_credential()
-        return await _look(state, ctx, source_id, version)
+        if version is None:
+            raise _not_shipped()
+        over_bridge, why = source.channel == BRIDGE_CHANNEL, None
+        if has_tables(source):
+            if not ctx.has("sources:write"):
+                raise forbidden(permission="sources:write")
+            _active(ctx)
+            if over_bridge:
+                why = await _away(session, ctx, source, offline_after)
+            elif not await _holds_credential(session, ctx, source_id):
+                raise _no_credential()
+    if has_tables(source):
+        return await _look(state, ctx, source_id, version, bridge=over_bridge, away=why)
     chosen = set(source.config.get("streams") or [])
     streams = [
         DiscoveredStreamOut(**_stream(s), chosen=s["name"] in chosen if chosen else bool(s["default"]))
@@ -1028,10 +1045,32 @@ async def discover(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> So
     return SourceDiscoverOut(connector=version.connector_id, version=version.version, streams=streams)
 
 
+async def _away(
+    session: AsyncSession, ctx: OrgContext, source: Source, offline_after: timedelta
+) -> str | None:
+    """Why the source's machine would not answer now; a 409 where none reads it any more."""
+    await _offered(session, ctx, source)
+    place = (uuid.UUID(source.config["agent_id"]), uuid.UUID(source.config["resource_id"]))
+    agent, _ = await machine(session, ctx.org_id, *place)
+    return away(agent, offline_after, _now()) if agent is not None else "agent_offline"
+
+
 async def _look(
-    state: AppState, ctx: OrgContext, source_id: uuid.UUID, version: ConnectorVersion
+    state: AppState,
+    ctx: OrgContext,
+    source_id: uuid.UUID,
+    version: ConnectorVersion,
+    *,
+    bridge: bool,
+    away: str | None,
 ) -> SourceDiscoverOut:
-    result, tables = await databases.look(state, ctx, source_id)
+    """``away``: why the machine is not asked; what DCS found before is then shown with it."""
+    result: DiscoverSourceResult | None
+    if away is None:
+        result, tables = await databases.look(state, ctx, source_id, bridge=bridge)
+    else:
+        result = DiscoverSourceResult(False, away)
+        tables = (await databases.tables(state, ctx, source_id)).model_copy(update={"reason": away})
     details: dict[str, Any] = {"looking": True}  # still running: what it finds is for the page to ask for
     if result is not None:
         details = {
@@ -1065,21 +1104,27 @@ def _not_shipped() -> ProblemError:
     )
 
 
+async def _offered(session: AsyncSession, ctx: OrgContext, source: Source) -> None:
+    """A 409 where no paired machine reads the source any more."""
+    if (why := await unreadable(session, ctx.org_id, source.config)) is not None:
+        raise ProblemError(
+            409,
+            slug=why.replace("_", "-"),
+            detail=bridge_sources.UNREADABLE[why],
+            source_id=str(source.id),
+        )
+
+
 async def _readable(session: AsyncSession, ctx: OrgContext, source: Source) -> tuple[set[str], str]:
     """What ``full_refresh`` may name of the source and what those names are; a 409 where nothing can be read now."""
     if source.channel == BRIDGE_CHANNEL:
-        if (why := await unreadable(session, ctx.org_id, source.config)) is not None:
-            raise ProblemError(
-                409,
-                slug=why.replace("_", "-"),
-                detail=bridge_sources.UNREADABLE[why],
-                source_id=str(source.id),
-            )
-        return {str(source.config["adapter"])}, "source's software"
+        await _offered(session, ctx, source)
+        if not has_tables(source):
+            return {str(source.config["adapter"])}, "source's software"
     version = await released(session, source.catalog_id or "")
     if version is None:
         raise _not_shipped()
-    if source.channel != "database":
+    if not has_tables(source):
         return {s["name"] for s in version.spec["streams"]}, "connector's streams"
     tables = {c.stream for c in choices_of(source.config)}
     if not tables:

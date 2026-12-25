@@ -15,6 +15,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -883,6 +884,13 @@ def test_a_cursor_with_no_python_form_reads_whole_each_sync(db: Path) -> None:
     kept = orders_state("infinity")  # kept by an older release
     again = run(lite(), db, StreamSelection("orders", cursor="updated_at"), state={"orders": kept})
     assert len(records(again)) == 7
+
+
+def test_an_increment_starts_only_after_a_value_that_others_come_after() -> None:
+    number, moment = reading.Cursor("rate", "number", Decimal), reading.Cursor("at", "datetime", datetime)
+    assert reading.readable("10.50", number) and reading.readable("2026-03-02T10:00:00", moment)
+    assert not reading.readable("NaN", number)  # Postgres keeps one, above every number
+    assert not reading.readable("infinity", moment)
 
 
 def test_a_kept_position_with_no_python_form_is_bound_as_its_text() -> None:

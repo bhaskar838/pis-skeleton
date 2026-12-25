@@ -253,7 +253,7 @@ async def test_databases_and_the_bridge_are_offered_where_this_deployment_has_th
     ]
     assert short == [
         ("DATABASE", True, "DATABASE", ["DATABASE", "FILE"], ["FILE"], "postgres", "MED"),
-        ("BRIDGE", False, "DATABASE", ["DATABASE", "FILE"], ["DATABASE", "FILE"], "postgres", "HIGH"),
+        ("BRIDGE", True, "BRIDGE", ["BRIDGE", "DATABASE", "FILE"], ["DATABASE", "FILE"], "postgres", "HIGH"),
         ("BRIDGE", False, "FILE", ["FILE"], ["DATABASE", "FILE"], None, "HIGH"),
         ("BRIDGE", True, "BRIDGE", ["BRIDGE", "FILE"], ["FILE"], None, "HIGH"),
         ("DATABASE", False, "FILE", ["FILE"], ["FILE"], None, "MED"),
@@ -265,8 +265,8 @@ async def test_databases_and_the_bridge_are_offered_where_this_deployment_has_th
         return found["connector"], found["database"], found["bridge"]
 
     assert [await catalogued(e.id) for e in seeds] == [
-        (None, "postgres", None),
-        (None, "postgres", None),
+        (None, "postgres", "sql"),
+        (None, "postgres", "sql"),
         (None, None, None),
         (None, None, "tally"),
         (None, None, None),

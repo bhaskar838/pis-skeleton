@@ -48,6 +48,13 @@ export function takesSsh(connector: Pick<Connector, "database">): boolean {
   return connector.database?.networks.includes("ssh") ?? false;
 }
 
+/** The engines DCS Bridge reads on a computer in their owner's office (`BRIDGE_ENGINES` in control-api's catalog). */
+const IN_OFFICE = new Set(["postgres"]);
+
+export function readsInOffice(connector: string): boolean {
+  return IN_OFFICE.has(connector);
+}
+
 /** What S-04's list says of an engine: how DCS gets to it. */
 export function engineLine(connector: Pick<Connector, "connector" | "database">): string {
   if (isWarehouse(connector.connector)) return "At its vendor's own address, reading only";
@@ -307,6 +314,19 @@ export function fingerprintText(sha256: string): string {
 
 // ---------------------------------------------------------------- why it stopped
 
+/** What is wrong with the tables themselves, or the choice of them: the same whoever reads the database. */
+export const TABLE_REASONS: Record<string, ReasonText> = {
+  table_too_large: {
+    title: "Too large to read whole",
+    help: "The table has no key and holds more rows than one sync reads. Name the columns that identify a row, on the Tables tab.",
+  },
+  key_not_unique: {
+    title: "The chosen key does not identify a row",
+    help: "Some rows share the columns named as its key, or leave them empty. Choose others on the Tables tab.",
+  },
+  no_tables: { title: "No tables chosen", help: "Choose the tables DCS should read, on the Tables tab." },
+};
+
 /** What a failed check, look or sync of a database means, by the connector's reason code (never the engine's words). */
 export const DATABASE_REASONS: Record<string, ReasonText> = {
   unauthorized: {
@@ -366,14 +386,7 @@ export const DATABASE_REASONS: Record<string, ReasonText> = {
     help: "DCS got in, but the server found no database at this host and port. Use the name and port the server itself connects to it by.",
   },
   timed_out: { title: "The database took too long", help: "A query ran past the time DCS allows. An index on the column changes are read by usually helps." },
-  table_too_large: {
-    title: "Too large to read whole",
-    help: "The table has no key and holds more rows than one sync reads. Name the columns that identify a row, on the Tables tab.",
-  },
-  key_not_unique: {
-    title: "The chosen key does not identify a row",
-    help: "Some rows share the columns named as its key, or leave them empty. Choose others on the Tables tab.",
-  },
+  ...TABLE_REASONS,
   connector_unknown: { title: "Connector not available", help: "This release does not ship the source's connector." },
   source_needs_reauth: { title: "The database stopped accepting the sign-in", help: "Save the user's new password in Settings." },
   source_paused: { title: "Source paused", help: "The source was paused before the sync began." },

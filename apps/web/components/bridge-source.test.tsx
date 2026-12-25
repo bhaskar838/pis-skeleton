@@ -77,7 +77,7 @@ describe("PairedComputers (S-07)", () => {
       agents: [
         agent(),
         agent({ id: "a2", hostname: "BRANCH", online: false, resources: [] }),
-        agent({ id: "a3", hostname: "STORE", resources: [{ id: "r3", adapter: "sql", label: "Billing", state: "ready", engine: "mssql" }] }),
+        agent({ id: "a3", hostname: "STORE", resources: [{ id: "r3", adapter: "odbc", label: "Billing", state: "ready", engine: null }] }),
       ],
     });
     const office = screen.getByRole("group", { name: "ACCOUNTS-PC" });
@@ -162,6 +162,24 @@ describe("PairedComputers (S-07)", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Start reading" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/sources/s1/runs/r7"));
     expect(props.connect).toHaveBeenCalledWith({ channel: "bridge", name: "Busy", agent_id: "a1", resource_id: "r3" });
+  });
+
+  it("makes a database a source, and leads to its tables: none is read unchosen", async () => {
+    const shop = { id: "r4", adapter: "sql" as const, label: "Shop", state: "ready" as const, engine: "postgres" as const };
+    const made = { ...SOURCE, bridge: { adapter: "sql", engine: "postgres", tables: [] } } as unknown as Source;
+    const props = computers({
+      agents: [agent({ resources: [shop, { ...shop, id: "r5", label: "Old shop", source_id: "s6" }] })],
+      connect: vi.fn().mockResolvedValue({ ok: true, source: made }),
+    });
+    expect(screen.getAllByText("PostgreSQL")).toHaveLength(2);
+    expect(screen.getByRole("link", { name: "DCS reads it already" }).getAttribute("href")).toBe("/sources/s6");
+    fireEvent.click(screen.getByRole("button", { name: "Read Shop" }));
+    const form = screen.getByRole("form", { name: "Read Shop" });
+    expect(within(form).getByText(/you choose the ones it reads/)).toBeTruthy();
+    expect(within(form).queryByText(/folder/)).toBeNull();
+    fireEvent.click(within(form).getByRole("button", { name: "Choose its tables" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/sources/s1?tab=streams"));
+    expect(props.connect).toHaveBeenCalledWith({ channel: "bridge", name: "Shop", agent_id: "a1", resource_id: "r4" });
   });
 
   it("links the folder that is read already, and offers a reader nothing", () => {
@@ -257,6 +275,15 @@ describe("a source on a paired computer (S-08)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Saved. The next sync follows it.")).toBeTruthy();
     expect(save).toHaveBeenCalledWith("s1", { agent_id: "a2", resource_id: "r2", from_day: null });
+  });
+
+  it("may read a database elsewhere, in words of its own", () => {
+    const shop = { ...bridge, adapter: "sql", engine: "postgres", tables: [], company: null, from_day: null };
+    render(<BridgeSettings sourceId="s1" bridge={{ ...shop, machine: null }} places={places.slice(1)} canWrite save={vi.fn()} />);
+    expect(screen.queryByLabelText("Vouchers from")).toBeNull();
+    expect(screen.getByRole("option", { name: "Choose a database" })).toBeTruthy();
+    expect(screen.getByText(/reads the chosen tables whole once/)).toBeTruthy();
+    expect(screen.queryByText(/Tally\b(?! on)|folder/)).toBeNull();
   });
 
   it("cannot be changed by a reader", () => {

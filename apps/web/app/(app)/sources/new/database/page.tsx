@@ -7,18 +7,21 @@ import { ApiState } from "@/components/api-state";
 import { call } from "@/lib/api";
 import { connectorLabel } from "@/lib/connectors";
 import { requireContext } from "@/lib/context";
-import { databaseConnectors, engineLine, isWarehouse } from "@/lib/databases";
+import { databaseConnectors, engineLine, isWarehouse, readsInOffice } from "@/lib/databases";
 import { can } from "@/lib/org";
+import { listText } from "@/lib/sources";
 
 export const metadata: Metadata = { title: "Connect a database" };
 
-// S-04's engine picker (P5-T8a, ADR-0156): the engines this release ships a connector for, and no others.
+// S-04's engine picker (P5-T8a, ADR-0156): the engines this release ships a connector for, and no others. One in an office,
+// closed to the internet, is DCS Bridge's to read (P5-T5b, ADR-0178).
 export default async function DatabasesPage() {
   const { membership } = await requireContext();
   if (!can(membership, "sources:write")) return <ForbiddenState />;
   const result = await call<Connector[]>("/v1/connectors", { org: membership.org_id });
   if (!result.ok) return <ApiState result={result} returnTo="/sources/new/database" />;
   const engines = databaseConnectors(result.data);
+  const office = listText(engines.filter((c) => readsInOffice(c.connector)).map((c) => connectorLabel(c.connector)));
   return (
     <>
       <nav aria-label="Breadcrumb" className="mb-2 text-sm">
@@ -53,6 +56,15 @@ export default async function DatabasesPage() {
           ))}
         </ul>
       )}
+      {office ? (
+        <p className="mt-6 text-sm text-muted-foreground">
+          Is it on a computer in your office, closed to the internet?{" "}
+          <Link href="/sources/bridge" className="text-primary underline-offset-4 hover:underline">
+            DCS Bridge
+          </Link>{" "}
+          reads {office} there, and opens nothing to the outside.
+        </p>
+      ) : null}
       <p className="mt-6 text-sm text-muted-foreground">
         Another database? More engines are coming. Until then,{" "}
         <Link href="/sources/upload" className="text-primary underline-offset-4 hover:underline">

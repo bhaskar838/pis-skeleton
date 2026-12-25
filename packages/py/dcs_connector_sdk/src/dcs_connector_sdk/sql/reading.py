@@ -31,7 +31,7 @@ from typing import Any, Protocol
 
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.sql.values import Scalar, decode, encode
-from dcs_connector_sdk.state import CursorKind, CursorTracker, StreamState
+from dcs_connector_sdk.state import CursorKind, CursorTracker, StreamState, order
 from dcs_connector_sdk.types import Event, LogEvent, Page, RecordBatch, StateCheckpoint, StreamSelection
 
 NDJSON = "application/x-ndjson"
@@ -136,9 +136,11 @@ def _iso(moment: datetime) -> str:
 
 
 def readable(value: Scalar | float, cursor: Cursor) -> bool:
-    """Whether a kept cursor value binds as its column again (an engine's ``infinity`` does not)."""
+    """Whether a kept cursor value binds as its column again, and says what comes after it (an engine's ``infinity``
+    does not, nor its ``NaN``)."""
     try:
         decode(value, cursor.type)
+        order(cursor.kind, value)
     except (ValueError, ArithmeticError):
         return False
     return True

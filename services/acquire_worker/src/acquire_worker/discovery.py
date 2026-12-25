@@ -65,34 +65,7 @@ class DiscoveryActivities:
         with self.sync.connector(opened, inp.tenant_id, inp.source_id, limits=limits) as connector:
             assert isinstance(connector, TableConnector)  # noqa: S101 - a database's
             found = await asyncio.to_thread(_look, connector, opened.cfg)
-        org_id, source_id = uuid.UUID(inp.org_id), uuid.UUID(inp.source_id)
-        values: dict[str, Any] = {"looked_at": looked}
-        if isinstance(found, str):
-            values |= {"reason": found}
-            result = DiscoverSourceResult(False, found)
-        else:
-            data, held = to_bytes(found)
-            aad = build_aad(inp.tenant_id, SOURCE_DISCOVERY_PURPOSE, inp.source_id)
-            tkey = VaultTenantKey(inp.tenant_id, opened.key.kms_key_arn, bytes(opened.key.wrapped_dek))
-            sealed = await self.sync.vault.seal(tkey, data, aad)
-            values |= {
-                "reason": None,
-                "found_at": looked,
-                "tables": len(held.tables),
-                "left_out": held.left_out,
-                "ciphertext": sealed.ciphertext,
-                "nonce": sealed.nonce,
-                "aad": sealed.aad,
-            }
-            result = DiscoverSourceResult(True, None, len(held.tables), held.left_out)
-        async with self.sync.db.org_tx(org_id, None) as s:
-            stmt = insert(SourceDiscovery).values(source_id=source_id, org_id=org_id, **values)
-            await s.execute(
-                stmt.on_conflict_do_update(
-                    index_elements=[SourceDiscovery.source_id], set_={k: stmt.excluded[k] for k in values}
-                )
-            )
-        return result
+        return await keep_found(self.sync, inp, opened.key, looked, found)
 
     @activity.defn(name=SERVER_CERTIFICATE_ACTIVITY)
     async def server_certificate(self, inp: ServerCertificateInput) -> ServerCertificateResult:
@@ -132,6 +105,41 @@ class DiscoveryActivities:
             base64.b64encode(sealed.nonce).decode(),
             connector.PINS_ANY,
         )
+
+
+async def keep_found(
+    sync: SyncActivities, inp: DiscoverSourceInput, key: Any, looked: datetime, found: Discovery | str
+) -> DiscoverSourceResult:
+    """What a look at ``looked`` found, sealed with the tenant's ``key``, or why it failed: then what was found before
+    stays."""
+    org_id, source_id = uuid.UUID(inp.org_id), uuid.UUID(inp.source_id)
+    values: dict[str, Any] = {"looked_at": looked}
+    if isinstance(found, str):
+        values |= {"reason": found}
+        result = DiscoverSourceResult(False, found)
+    else:
+        data, held = to_bytes(found)
+        aad = build_aad(inp.tenant_id, SOURCE_DISCOVERY_PURPOSE, inp.source_id)
+        tkey = VaultTenantKey(inp.tenant_id, key.kms_key_arn, bytes(key.wrapped_dek))
+        sealed = await sync.vault.seal(tkey, data, aad)
+        values |= {
+            "reason": None,
+            "found_at": looked,
+            "tables": len(held.tables),
+            "left_out": held.left_out,
+            "ciphertext": sealed.ciphertext,
+            "nonce": sealed.nonce,
+            "aad": sealed.aad,
+        }
+        result = DiscoverSourceResult(True, None, len(held.tables), held.left_out)
+    async with sync.db.org_tx(org_id, None) as s:
+        stmt = insert(SourceDiscovery).values(source_id=source_id, org_id=org_id, **values)
+        await s.execute(
+            stmt.on_conflict_do_update(
+                index_elements=[SourceDiscovery.source_id], set_={k: stmt.excluded[k] for k in values}
+            )
+        )
+    return result
 
 
 def _look(connector: TableConnector, cfg: ResolvedConfig) -> Discovery | str:

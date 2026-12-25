@@ -31,6 +31,9 @@ BRIDGE_COLLECT_ACTIVITY = "acquire.bridge_collect"
 BRIDGE_COMMIT_ACTIVITY = "acquire.bridge_commit"
 BRIDGE_DROP_ACTIVITY = "acquire.bridge_drop"
 BRIDGE_COMPANIES_ACTIVITY = "acquire.bridge_companies"  # the companies open in Tally on a machine (ADR-0164)
+BRIDGE_LOOK_ACTIVITY = "acquire.bridge_look"  # a database in an office: what it holds (ADR-0178)
+BRIDGE_TABLES_ACTIVITY = "acquire.bridge_tables"  # its chosen tables asked for, one after another
+BRIDGE_EXTRACT_ACTIVITY = "acquire.bridge_extract"  # and the answers made a batch
 
 # Extracts have a task queue of their own, so syncs that run for hours never hold up a person waiting for a check, a
 # list of tables or a sign-in (ADR-0154). The same process serves both.
@@ -62,6 +65,7 @@ class BeginResult:
         False  # the source signs in with OAuth: its TokenWorkflow refreshes a refused token (ADR-0123)
     )
     bridge: bool = False  # the source is a paired machine's: asked over the Bridge (ADR-0160 §7)
+    tables: bool = False  # and a database's: its tables become a batch, not files (ADR-0178)
 
 
 @dataclass(frozen=True)
@@ -123,11 +127,13 @@ class CommitResult:
 @dataclass(frozen=True)
 class BridgeAsked:
     """``job_id``: the run's job, given up ``minutes`` from now at the latest; ``None``: not asked, ``reason`` says why
-    (``agent_revoked``, ``resource_not_offered``)."""
+    (``agent_revoked``, ``resource_not_offered``). ``panel``: the operator's values it was planned by, for the rest of
+    the run."""
 
     job_id: str | None
     reason: str | None = None
     minutes: int = 0
+    panel: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -155,6 +161,28 @@ class BridgeCollected:
     """The answer's files in staging, or why there are none (``broken_answer``)."""
 
     files: list[DriveFile]
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
+class BridgeTablesInput:
+    """A database's tables over the Bridge (ADR-0178). ``job``: the run's first, which said what the database holds;
+    ``panel``: ``BridgeAsked``'s. ``failed``: the tables no job was asked for, with why."""
+
+    job: BridgeJobInput
+    panel: dict[str, int]
+    workflow_id: str
+    failed: list[StreamOutcome] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class BridgeTables:
+    """Every table's job has ended. ``failed``: the tables no job was asked for; ``pieces`` and ``received`` bytes came
+    for the others. ``reason``: nothing was asked, as what the database holds could not be read (``broken_answer``)."""
+
+    failed: list[StreamOutcome] = field(default_factory=list)
+    pieces: int = 0
+    received: int = 0
     reason: str | None = None
 
 

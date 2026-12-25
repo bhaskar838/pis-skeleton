@@ -16,7 +16,7 @@ import { connectOnComputer, connectPlannedOnComputer, createPairingCode, listCom
 export const metadata: Metadata = { title: "DCS Bridge" };
 
 // S-07 (P5-T8b, ADR-0164): the computers paired with DCS, pairing another, and the Tally companies open on one and its
-// folders (P5-T5d, ADR-0168) made sources. It says first who needs it: a business whose apps all run in a browser never
+// folders (P5-T5d, ADR-0168) and databases (P5-T5b, ADR-0178) made sources. It says first who needs it: a business whose apps all run in a browser never
 // does. The installers come with P5-T6; until then the page says how to get one. Opened from O-03 (`?plan=<item>`,
 // ADR-0167), what is connected also ticks that plan item.
 export default async function BridgePage({
@@ -39,7 +39,7 @@ export default async function BridgePage({
       </nav>
       <PageHeader
         title="DCS Bridge"
-        description="For data that lives on a computer in your office: Tally, or a folder your software saves reports in."
+        description="For data that lives on a computer in your office: Tally, a database, or a folder your software saves reports in."
       />
       <LiveRefresh orgId={membership.org_id} events={["bridge.agent", "source.status"]} realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL} />
       <div className="flex max-w-3xl flex-col gap-6">

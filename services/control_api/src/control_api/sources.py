@@ -32,7 +32,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_api import audit, source_schedules, ssh
-from control_api.bridge import is_online
+from control_api.bridge import has_tables, is_online
 from control_api.certificates import Certificate, from_pem
 from control_api.consent import require_consent
 from control_api.deps import OrgContext
@@ -343,7 +343,7 @@ def api_view(
 
 
 def choices_of(config: Mapping[str, Any] | None) -> list[TableChoiceOut]:
-    """The tables a database source's owner chose, in their order."""
+    """The tables a database's owner chose, in their order."""
     return [
         TableChoiceOut(
             stream=str(t["stream"]), cursor=t.get("cursor"), key=[str(k) for k in t.get("key") or []]
@@ -420,13 +420,15 @@ def bridge_view(
             paused=agent.paused,
             state=offered["state"] if offered is not None else None,
         )
-    company = settings.get("company")
+    company, tables = settings.get("company"), has_tables(source)
     return BridgeSourceOut(
         adapter=str(config["adapter"]),
         agent_id=uuid.UUID(config["agent_id"]),
         resource_id=uuid.UUID(config["resource_id"]),
         company=TallyCompanyRef.model_validate(company) if company else None,
         from_day=settings.get("from_day"),
+        engine=source.catalog_id if tables else None,
+        tables=choices_of(config) if tables else None,
         machine=machine,
     )
 

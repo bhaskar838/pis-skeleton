@@ -1,12 +1,13 @@
 /**
  * Paired computers and what DCS reads on them (S-07, S-01, S-08, S-09; P5-T8b, ADR-0164): an agent's state, the
- * software and the folders (P5-T5d, ADR-0168) its owner lets DCS read, the Tally companies open there, and why a sync
- * over the Bridge stopped. A computer's addresses, folders' places and passwords are never here: only that computer
- * knows them.
+ * software, the folders (P5-T5d, ADR-0168) and the databases (P5-T5b, ADR-0178) its owner lets DCS read, the Tally
+ * companies open there, and why a sync over the Bridge stopped. A computer's addresses, folders' places and passwords
+ * are never here: only that computer knows them.
  */
 import type { BridgeAgent, BridgeResource, BridgeSource, BridgeSourceIn, TallyCompany } from "@dcs/api-client";
 
 import { SOURCE_NAME_MAX } from "./connectors";
+import { TABLE_REASONS } from "./databases";
 import { type ReasonText, reasonText, type Tone } from "./ingest";
 
 export const FIRST_DAY = "1990-01-01"; // the API takes no day before it
@@ -24,6 +25,11 @@ export const ADAPTERS: Record<BridgeResource["adapter"], string> = {
 /** Whether it is a folder there, read file by file, and not a program that is asked. */
 export function isFolder(adapter: string | null | undefined): boolean {
   return adapter === "files" || adapter === "report_spool";
+}
+
+/** Whether it is a database there, whose tables its owner chooses here as in one DCS signs in to itself. */
+export function isDatabase(adapter: string | null | undefined): boolean {
+  return adapter === "sql";
 }
 
 export function adapterLabel(adapter: string): string {
@@ -71,11 +77,11 @@ export interface Place {
   label: string;
 }
 
-/** The places of one kind: every Tally, or every folder of files. */
-export function placesOf(adapter: string, agents: BridgeAgent[]): Place[] {
+/** The places of one kind: every Tally, every folder of files, or every database of one engine. */
+export function placesOf(adapter: string, agents: BridgeAgent[], engine?: string | null): Place[] {
   return agents.flatMap((a) =>
     a.resources
-      .filter((r) => r.adapter === adapter)
+      .filter((r) => r.adapter === adapter && (!engine || r.engine === engine))
       .map((r) => ({ agent_id: a.id, resource_id: r.id, label: `${r.label} on ${a.hostname}` })),
   );
 }
@@ -86,22 +92,27 @@ export function placeKey(place: Pick<Place, "agent_id" | "resource_id">): string
 
 // ---------------------------------------------------------------- a source on one
 
+/** What is read there, in a word. */
+function thing(adapter: string): string {
+  return isFolder(adapter) ? "folder" : isDatabase(adapter) ? "database" : "Tally";
+}
+
 /** How a source's computer stands, as DCS last heard of it. `help` says what to do when a sync cannot run now. */
 export function machineState(machine: BridgeSource["machine"], adapter = "tally"): { label: string; tone: Tone; help?: string } {
-  const folder = isFolder(adapter);
+  const tally = !isFolder(adapter) && !isDatabase(adapter);
   if (!machine) return { label: "No longer paired", tone: "danger", help: "Choose another computer in Settings." };
   if (machine.state === null) {
     return {
       label: "Not allowed there",
       tone: "danger",
-      help: `The computer's owner no longer lets DCS read this ${folder ? "folder" : "Tally"}. Allow it on the DCS Bridge page there, or choose another in Settings.`,
+      help: `The computer's owner no longer lets DCS read this ${thing(adapter)}. Allow it on the DCS Bridge page there, or choose another in Settings.`,
     };
   }
   const agent = agentState(machine);
   if (!machine.online) return { ...agent, help: "Turn the computer on and connect it to the internet." };
   if (machine.paused) return { ...agent, help: "Resume it on the DCS Bridge page there." };
-  if (folder && (machine.state === "unreachable" || machine.state === "unauthorized")) {
-    return { ...resourceState(machine.state, adapter), help: FOLDER_REASONS[machine.state]?.help };
+  if (!tally && (machine.state === "unreachable" || machine.state === "unauthorized")) {
+    return { ...resourceState(machine.state, adapter), help: bridgeReason(machine.state, adapter)?.help };
   }
   if (machine.state === "unreachable") return { label: "Tally does not answer", tone: "warning", help: "Open Tally on the computer." };
   return machine.state === "unknown" ? { label: "Online", tone: "success" } : resourceState(machine.state);
@@ -129,9 +140,9 @@ function nameProblem(name: string): string | undefined {
   return name.length > SOURCE_NAME_MAX ? `Use at most ${SOURCE_NAME_MAX} characters.` : undefined;
 }
 
-/** The body of `POST /v1/sources` for a folder, or what is wrong with its name. Which files are read is said on the
- * computer, where its owner chose the folder. */
-export function folderBody(
+/** The body of `POST /v1/sources` for a folder or a database, or what is wrong with its name. Which files are read is
+ * said on the computer, where its owner chose the folder; which tables, here, once DCS has looked into the database. */
+export function placeBody(
   place: Pick<Place, "agent_id" | "resource_id">,
   typed: string,
 ): { body: BridgeSourceIn } | { errors: { name: string } } {
@@ -248,6 +259,51 @@ export const FOLDER_REASONS: Record<string, ReasonText> = {
   },
 };
 
+const NO_TABLE = {
+  title: "The table was not found",
+  help: "It was renamed or removed, or the database's user may no longer see it. Look again on the Tables tab.",
+};
+const NOT_ITS_TABLE = {
+  title: "Not allowed to read it",
+  help: "The user saved on that computer may not read this table. Give that user the right to read it.",
+};
+const DATABASE_TROUBLE = { title: "The database had a problem", help: "It answered with an error of its own. The next sync tries again." };
+const CHOICE_UNFIT = {
+  title: "The choice no longer fits the table",
+  help: "Its key changed, or the column its changes are read by. Look again on the Tables tab, and choose anew.",
+};
+
+/** The same codes where a database is read: the sync's, the computer's for one table, and DCS's own for one. */
+export const OFFICE_DATABASE_REASONS: Record<string, ReasonText> = {
+  resource_not_offered: {
+    title: "Not allowed on the computer",
+    help: "Its owner no longer lets DCS read this database. Allow it on the DCS Bridge page there, or choose another in the source's settings.",
+  },
+  unreachable: {
+    title: "The database did not answer",
+    help: "Check that it runs, and that the address saved on the DCS Bridge page on that computer is right.",
+  },
+  unauthorized: {
+    title: "The database refused the sign-in",
+    help: "It did not accept the user and password saved on that computer. Correct them on the DCS Bridge page there.",
+  },
+  table_not_found: NO_TABLE, // the computer's word for it, and DCS's own
+  not_found: NO_TABLE,
+  forbidden: NOT_ITS_TABLE,
+  source_error: DATABASE_TROUBLE,
+  vendor_error: DATABASE_TROUBLE,
+  not_valid: CHOICE_UNFIT,
+  invalid_settings: CHOICE_UNFIT,
+  file_too_large: { title: "A row is too large", help: "One row of the table holds more than DCS takes at once. The DCS team can help you read the rest of it." },
+  too_much_data: { title: "Too much at once", help: "The database sent more than one sync may bring. Choose fewer tables, or a column to read their changes by." },
+  ...TABLE_REASONS,
+};
+
+/** What each kind of thing that is read has words of its own for. Tally's are the general ones. */
+function wordsOf(adapter: string | null | undefined): Record<string, ReasonText> {
+  return isFolder(adapter) ? FOLDER_REASONS : isDatabase(adapter) ? OFFICE_DATABASE_REASONS : {};
+}
+
 function worded(words: Record<string, ReasonText>, code: string): ReasonText | undefined {
   return Object.prototype.hasOwnProperty.call(words, code) ? words[code] : undefined;
 }
@@ -255,7 +311,8 @@ function worded(words: Record<string, ReasonText>, code: string): ReasonText | u
 /** `adapter`: what is read there, for the words that differ. */
 export function bridgeReason(code: string | null | undefined, adapter?: string | null): ReasonText | undefined {
   if (!code) return undefined;
-  const said = (isFolder(adapter) ? worded(FOLDER_REASONS, code) : undefined) ?? worded(BRIDGE_REASONS, code) ?? worded(FOLDER_REASONS, code);
+  const said =
+    worded(wordsOf(adapter), code) ?? worded(BRIDGE_REASONS, code) ?? worded(FOLDER_REASONS, code) ?? worded(OFFICE_DATABASE_REASONS, code);
   if (said) return said;
   return /^[A-Z]/.test(code) ? reasonText(code) : { title: "Stopped", help: `The sync stopped (${code}).` };
 }

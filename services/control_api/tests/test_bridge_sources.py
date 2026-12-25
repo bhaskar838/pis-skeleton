@@ -296,6 +296,8 @@ async def test_a_company_becomes_a_source(
         "resource_id": TALLY["id"],
         "company": BOOKS,
         "from_day": "2024-04-01",
+        "engine": None,
+        "tables": None,
         "machine": {
             "hostname": "ACCOUNTS-PC",
             "label": "Tally",
@@ -343,7 +345,11 @@ async def test_what_is_refused(control: Any, org: dict[str, Any], agent: uuid.UU
     for over, errors in (
         ({"agent_id": elsewhere}, ["/agent_id: not one of the paired computers"]),
         ({"resource_id": elsewhere}, ["/resource_id: not something that computer lets DCS read"]),
-        ({"resource_id": ERP["id"]}, ["/resource_id: not something that computer lets DCS read"]),
+        ({"resource_id": ERP["id"]}, ["/company: only a Tally has one"]),
+        (  # an engine whose connector this release does not ship
+            {"resource_id": ERP["id"], "company": None},
+            ["/resource_id: not a kind of database this release reads"],
+        ),
         ({"company": None}, ["/company: choose one of the companies open there"]),
         ({"resource_id": FOLDER["id"]}, ["/company: only a Tally has one"]),
         (
@@ -406,6 +412,8 @@ async def test_a_folder_becomes_a_source(
         "resource_id": FOLDER["id"],
         "company": None,
         "from_day": None,
+        "engine": None,
+        "tables": None,
         "machine": {
             "hostname": "ACCOUNTS-PC",
             "label": "Busy exports",
@@ -501,6 +509,8 @@ async def test_another_computer_reads_the_same_company(
         **where,
         "company": BOOKS,
         "from_day": None,
+        "engine": None,
+        "tables": None,
         "machine": {
             "hostname": "NEW-PC",
             "label": "Tally",

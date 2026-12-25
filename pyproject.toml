@@ -377,7 +377,7 @@ forbidden_modules = ["dcs_model_gateway", "anthropic", "openai", "boto3", "httpx
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib -ra --strict-markers"
-# bridge_programs, mysql_servers, mongo_wire, bigquery_api and snowflake_api, which tests share
+# bridge_programs, shop_database, mysql_servers, mongo_wire, bigquery_api and snowflake_api, which tests share
 pythonpath = ["tests/bridge", "tests/connector_templates", "connectors/mysql/tests", "connectors/mongodb/tests",
   "connectors/bigquery/tests", "connectors/snowflake/tests"]
 asyncio_mode = "auto"

@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import timedelta
+from typing import Final
 
 from acquire_worker.connectors import ShippedDatabase
 from control_api.config import ConfigRegistry
@@ -26,17 +27,36 @@ CHECK_TUNNEL_S = 6  # before those, to sign in to an SSH server in between
 DISCOVER_STATEMENT_S = 60
 
 
-async def panel_limits(config: ConfigRegistry) -> Limits:
-    """The Wheels settings a sync reads tables by (ADR-0011)."""
+# The Wheels settings a table is read by (ADR-0011), wherever it is; and those of a database DCS itself reaches
+TABLE_PANEL: Final = (
+    "wheels.db_page_rows",
+    "wheels.db_max_rows",
+    "wheels.db_statement_timeout_s",
+    "wheels.db_lock_timeout_s",
+    "wheels.db_lookback_minutes",
+    "wheels.db_reread_days",
+    "wheels.db_max_value_kib",
+)
+
+
+def table_limits(panel: Mapping[str, int]) -> Limits:
+    """``TABLE_PANEL``'s values as limits."""
     return Limits(
-        page_rows=await config.get_int("wheels.db_page_rows"),
-        max_rows=await config.get_int("wheels.db_max_rows"),
-        statement_timeout_s=await config.get_int("wheels.db_statement_timeout_s"),
-        lock_timeout_s=await config.get_int("wheels.db_lock_timeout_s"),
+        page_rows=panel["wheels.db_page_rows"],
+        max_rows=panel["wheels.db_max_rows"],
+        statement_timeout_s=panel["wheels.db_statement_timeout_s"],
+        lock_timeout_s=panel["wheels.db_lock_timeout_s"],
+        lookback=timedelta(minutes=panel["wheels.db_lookback_minutes"]),
+        reread=timedelta(days=panel["wheels.db_reread_days"]),
+        max_value_bytes=panel["wheels.db_max_value_kib"] * 1024,
+    )
+
+
+async def panel_limits(config: ConfigRegistry) -> Limits:
+    """The limits of a database DCS reaches itself, as the panel has them now."""
+    return replace(
+        table_limits({key: await config.get_int(key) for key in TABLE_PANEL}),
         tunnel_timeout_s=await config.get_int("wheels.ssh_connect_timeout_s"),
-        lookback=timedelta(minutes=await config.get_int("wheels.db_lookback_minutes")),
-        reread=timedelta(days=await config.get_int("wheels.db_reread_days")),
-        max_value_bytes=await config.get_int("wheels.db_max_value_kib") * 1024,
         max_scan_bytes=await config.get_int("wheels.warehouse_max_scan_gib") * 1024**3,
     )
 
