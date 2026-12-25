@@ -705,6 +705,66 @@ def test_a_table_with_no_key_is_read_whole(db: Path) -> None:
     ]
 
 
+def add(path: Path, *statements: str) -> None:
+    with sqlite3.connect(path) as conn:
+        for statement in statements:
+            conn.execute(statement)
+    conn.close()
+
+
+def test_an_index_unique_among_some_rows_only_is_no_key(db: Path) -> None:
+    add(
+        db,
+        "CREATE TABLE members (email TEXT NOT NULL, active INTEGER)",
+        "CREATE UNIQUE INDEX one_active ON members (email) WHERE active = 1",
+        "INSERT INTO members VALUES ('a@x', 1), ('a@x', 0), ('a@x', 0)",
+    )
+    connector = lite(page_rows=1)
+    assert by_name(connector.discover(config(db)))["members"].primary_key == ()
+    assert len(records(run(connector, db, StreamSelection("members")))) == 3
+
+
+def test_a_table_that_names_one_dcs_cannot_see_still_reads(db: Path) -> None:
+    add(
+        db,
+        "CREATE TABLE notes (id INTEGER PRIMARY KEY, order_id INTEGER REFERENCES gone (id), weight FLOAT)",
+        "INSERT INTO notes VALUES (1, 7, 0.12345678901234568)",
+    )
+    read = records(run(lite(), db, StreamSelection("notes")))
+    assert read == [{"id": 1, "order_id": 7, "weight": "0.12345678901234568"}]  # every digit it holds
+
+
+class Folded(Lite):
+    def ordered(self, column: Any) -> Any:
+        return column.collate("NOCASE") if column.name == "code" else column
+
+
+def test_pages_are_ordered_and_continued_as_the_engine_says(db: Path) -> None:
+    add(
+        db,
+        "CREATE TABLE codes (code TEXT PRIMARY KEY, at INTEGER)",
+        "INSERT INTO codes VALUES ('B', 5), ('a', 5), ('C', 5), ('d', 5)",
+    )
+    connector = Folded(nearby, clock=Clock(), limits=Limits(page_rows=1))
+    chosen = StreamSelection("codes", cursor="at")
+    first = run(connector, db, chosen)
+    assert [r["code"] for r in records(first)] == ["a", "B", "C", "d"]
+    again = run(connector, db, chosen, state={"codes": final(first)})
+    assert [r["code"] for r in paged(again)] == ["a", "B", "C", "d"]  # an increment's ties, in the same order
+
+
+class Zeros(Lite):
+    def adapt(self, value: Any) -> Any:
+        return None if value == "0000-00-00" else value
+
+
+def test_an_engines_way_of_writing_no_value_is_null_and_counted(db: Path) -> None:
+    add(db, "INSERT INTO audit_log VALUES (NULL, '0000-00-00'), (NULL, NULL)")
+    events = run(Zeros(nearby, clock=Clock()), db, StreamSelection("audit_log"))
+    assert [r["what"] for r in records(events)][-2:] == [None, None]
+    assert ("value_is_none", 1) in logs(events)
+
+
 def test_a_table_with_no_key_past_the_row_guard_fails_alone(db: Path) -> None:
     with pytest.raises(ConnectorError) as raised:
         run(lite(page_rows=2, max_rows=3), db, StreamSelection("audit_log"))

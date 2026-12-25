@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import Date, DateTime, Float, Integer, LargeBinary, Numeric, String
 from sqlalchemy.types import NullType, TypeEngine
 
-from dcs_connector_sdk.sql.discovery import _declared, _key, candidates, cursor_kind, python_type
+from dcs_connector_sdk.sql.discovery import _declared, _key, candidates, cursor_kind, identifies, python_type
 
 
 class Unprintable(TypeEngine[Any]):
@@ -71,6 +71,24 @@ def test_candidates_rank_the_engines_columns_then_not_null_then_indexed() -> Non
         "modified",
         "Updated At",
     )
+
+
+@pytest.mark.parametrize(
+    ("columns", "options", "tells"),
+    [
+        (["email"], {}, True),
+        (["email"], {"postgresql_where": None, "postgresql_include": []}, True),
+        (["email"], {"postgresql_where": "active"}, False),  # unique among some rows
+        (["email"], {"sqlite_where": "active"}, False),
+        (["email"], {"postgresql_invalid": True}, False),  # its build stopped at a repeated value
+        (["email", None], {}, False),  # over (email, lower(note)): two rows may share the email
+        ([], {}, False),
+    ],
+)
+def test_only_an_index_over_every_row_and_plain_columns_tells_rows_apart(
+    columns: list[str | None], options: dict[str, Any], tells: bool
+) -> None:
+    assert identifies(columns, options) is tells
 
 
 def test_a_tables_key_is_its_primary_key_else_its_smallest_not_null_unique() -> None:

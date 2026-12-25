@@ -84,7 +84,7 @@ CONNECT_WORDS: tuple[tuple[str, CheckReason], ...] = (
     ("unexpected eof", "unreachable"),  # an "SSL error" too, but of a connection that was dropped
     ("ssl error", "tls_failed"),
     ("server does not support ssl", "tls_failed"),
-    ("timeout expired", "timed_out"),
+    ("timeout expired", "unreachable"),  # nobody answered in time: a firewall, not a slow query
 )
 
 

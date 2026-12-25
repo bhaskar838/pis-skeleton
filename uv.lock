@@ -27,7 +27,9 @@ members = [
     "dcs-connector-leadsquared",
     "dcs-connector-linkedin-ads",
     "dcs-connector-mailchimp",
+    "dcs-connector-mariadb",
     "dcs-connector-meta-ads",
+    "dcs-connector-mysql",
     "dcs-connector-odoo",
     "dcs-connector-onedrive",
     "dcs-connector-paypal",
@@ -927,6 +929,21 @@ requires-dist = [
 ]
 
 [[package]]
+name = "dcs-connector-mariadb"
+version = "1.0.0"
+source = { editable = "connectors/mariadb" }
+dependencies = [
+    { name = "dcs-connector-mysql" },
+    { name = "dcs-connector-sdk" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-connector-mysql", editable = "connectors/mysql" },
+    { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+]
+
+[[package]]
 name = "dcs-connector-meta-ads"
 version = "1.0.0"
 source = { editable = "connectors/meta_ads" }
@@ -941,6 +958,25 @@ requires-dist = [
     { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
     { name = "dlt", specifier = ">=1.33" },
     { name = "requests", specifier = ">=2.32" },
+]
+
+[[package]]
+name = "dcs-connector-mysql"
+version = "1.0.0"
+source = { editable = "connectors/mysql" }
+dependencies = [
+    { name = "certifi" },
+    { name = "dcs-connector-sdk" },
+    { name = "pymysql", extra = ["rsa"] },
+    { name = "sqlalchemy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "certifi", specifier = ">=2024.8" },
+    { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+    { name = "pymysql", extras = ["rsa"], specifier = ">=1.2.4" },
+    { name = "sqlalchemy", specifier = ">=2.0.36" },
 ]
 
 [[package]]
@@ -1555,7 +1591,9 @@ dependencies = [
     { name = "dcs-connector-leadsquared" },
     { name = "dcs-connector-linkedin-ads" },
     { name = "dcs-connector-mailchimp" },
+    { name = "dcs-connector-mariadb" },
     { name = "dcs-connector-meta-ads" },
+    { name = "dcs-connector-mysql" },
     { name = "dcs-connector-odoo" },
     { name = "dcs-connector-onedrive" },
     { name = "dcs-connector-paypal" },
@@ -1639,7 +1677,9 @@ requires-dist = [
     { name = "dcs-connector-leadsquared", editable = "connectors/leadsquared" },
     { name = "dcs-connector-linkedin-ads", editable = "connectors/linkedin_ads" },
     { name = "dcs-connector-mailchimp", editable = "connectors/mailchimp" },
+    { name = "dcs-connector-mariadb", editable = "connectors/mariadb" },
     { name = "dcs-connector-meta-ads", editable = "connectors/meta_ads" },
+    { name = "dcs-connector-mysql", editable = "connectors/mysql" },
     { name = "dcs-connector-odoo", editable = "connectors/odoo" },
     { name = "dcs-connector-onedrive", editable = "connectors/onedrive" },
     { name = "dcs-connector-paypal", editable = "connectors/paypal" },
@@ -3679,6 +3719,20 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/52/45/ddb0fb04acf95fe9cf9c369814dbdd08651bd2c9ee455f142651e06f4488/pylatexenc-2.11.tar.gz", hash = "sha256:305a072a99ce736246049c9da05841b9d718c0f7ea8888f5f596cf15cb621053", size = 165743, upload-time = "2026-07-25T17:26:31.534Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e7/06/3d67bd912ef337aa4856b466121d03f304aa1bb4d804f9298b6227cd227e/pylatexenc-2.11-py2.py3-none-any.whl", hash = "sha256:e78e7391d6c104f1ed150e21cfaa58016cdb50aa54406a2eecb793649ffdfdd0", size = 137533, upload-time = "2026-07-25T17:26:30.141Z" },
+]
+
+[[package]]
+name = "pymysql"
+version = "1.2.4"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/c8/69/808dc3d9bcc7d2841cdc2909b978c64eb1c450b7cd7b42d5907f7de7567d/pymysql-1.2.4.tar.gz", hash = "sha256:491558165b8e11f3644c5f9cfb30cc9c9111ffd54e53d3aa91b9a0a20be2294f", size = 51598, upload-time = "2026-11-09T09:37:09.356Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a3/60/acffa1e7261fdc68fadf6f196b66058e03dcb3df239f2c0acbfd11165845/pymysql-1.2.4-py3-none-any.whl", hash = "sha256:e169bed906168fffd0088925f45b3df024c2775c6fd128da0df773d47c458840", size = 46892, upload-time = "2026-11-09T09:37:07.987Z" },
+]
+
+[package.optional-dependencies]
+rsa = [
+    { name = "cryptography" },
 ]
 
 [[package]]

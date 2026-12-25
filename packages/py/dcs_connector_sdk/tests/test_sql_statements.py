@@ -88,7 +88,8 @@ def test_high_water_select_all_and_probe() -> None:
     assert sql(statements.high_water(TABLE, UPDATED)) == (
         "SELECT max(sales.orders.updated_at) AS max_1 \nFROM sales.orders"
     )
-    assert sql(statements.select_all(TABLE)).startswith("SELECT sales.orders.region")
+    whole = sql(statements.select_all(TABLE, 11))
+    assert whole.startswith("SELECT sales.orders.region") and whole.endswith("LIMIT :param_1")
     assert sql(statements.probe()) == "SELECT :param_1 AS anon_1"
 
 
@@ -119,7 +120,7 @@ def test_every_statement_is_one_select_with_its_values_bound(
         ),
         statements.high_water(TABLE, UPDATED),
         statements.not_a_key(TABLE, [REGION, ID]),
-        statements.select_all(TABLE),
+        statements.select_all(TABLE, rows),
         statements.probe(),
     ]
     for query in built:

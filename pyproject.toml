@@ -57,6 +57,8 @@ dependencies = [
   "dcs-connector-onedrive",
   "dcs-connector-dropbox",
   "dcs-connector-postgres",
+  "dcs-connector-mysql",
+  "dcs-connector-mariadb",
 ]
 
 [tool.uv]
@@ -118,6 +120,8 @@ members = [
   "connectors/onedrive",
   "connectors/dropbox",
   "connectors/postgres",
+  "connectors/mysql",
+  "connectors/mariadb",
 ]
 
 [tool.uv.sources]
@@ -175,6 +179,8 @@ dcs-connector-google-drive = { workspace = true }
 dcs-connector-onedrive = { workspace = true }
 dcs-connector-dropbox = { workspace = true }
 dcs-connector-postgres = { workspace = true }
+dcs-connector-mysql = { workspace = true }
+dcs-connector-mariadb = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -227,7 +233,7 @@ max-line-length = 120
 "**/migrations/**" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway", "dcs_contracts", "dcs_tool_sdk", "dcs_connector_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "sandbox_launcher", "tool_runner", "acquire_worker", "dcs_connector_razorpay", "dcs_connector_hubspot", "dcs_connector_zoho_crm", "dcs_connector_pipedrive", "dcs_connector_salesforce", "dcs_connector_freshsales", "dcs_connector_leadsquared", "dcs_connector_quickbooks_online", "dcs_connector_xero", "dcs_connector_zoho_books", "dcs_connector_odoo", "dcs_connector_stripe", "dcs_connector_paypal", "dcs_connector_shopify", "dcs_connector_woocommerce", "dcs_connector_amazon_seller", "dcs_connector_google_ads", "dcs_connector_meta_ads", "dcs_connector_linkedin_ads", "dcs_connector_google_analytics_4", "dcs_connector_google_search_console", "dcs_connector_mailchimp", "dcs_connector_klaviyo", "dcs_connector_freshdesk", "dcs_connector_zendesk", "dcs_connector_google_drive", "dcs_connector_onedrive", "dcs_connector_dropbox", "dcs_connector_postgres"]
+known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway", "dcs_contracts", "dcs_tool_sdk", "dcs_connector_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "sandbox_launcher", "tool_runner", "acquire_worker", "dcs_connector_razorpay", "dcs_connector_hubspot", "dcs_connector_zoho_crm", "dcs_connector_pipedrive", "dcs_connector_salesforce", "dcs_connector_freshsales", "dcs_connector_leadsquared", "dcs_connector_quickbooks_online", "dcs_connector_xero", "dcs_connector_zoho_books", "dcs_connector_odoo", "dcs_connector_stripe", "dcs_connector_paypal", "dcs_connector_shopify", "dcs_connector_woocommerce", "dcs_connector_amazon_seller", "dcs_connector_google_ads", "dcs_connector_meta_ads", "dcs_connector_linkedin_ads", "dcs_connector_google_analytics_4", "dcs_connector_google_search_console", "dcs_connector_mailchimp", "dcs_connector_klaviyo", "dcs_connector_freshdesk", "dcs_connector_zendesk", "dcs_connector_google_drive", "dcs_connector_onedrive", "dcs_connector_dropbox", "dcs_connector_postgres", "dcs_connector_mysql", "dcs_connector_mariadb"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
@@ -241,6 +247,7 @@ module = ["testcontainers.*", "moto.*", "alembic.*", "sentry_sdk.*", "openteleme
   "docling.*", "docling_core.*", "pdfplumber.*", "pypdfium2.*", "pi_heif.*",  # docling: only in the parse-docs image (ADR-0028)
   "onnxruntime.*",  # the mapping worker's embedding model (ADR-0060)
   "authlib.*",  # the OAuth broker's client (ADR-0122); Authlib ships no types
+  "pymysql.*",  # MySQL's and MariaDB's driver (ADR-0171); it ships no types
   "pyodbc"]  # ships pyodbc.pyi without py.typed (a single module cannot carry one), so mypy will not read it
 ignore_missing_imports = true
 
@@ -259,7 +266,7 @@ warn_required_dynamic_aliases = false
 root_packages = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway",
   "dcs_contracts", "dcs_tool_sdk", "dcs_connector_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox",
   "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "sandbox_launcher",
-  "tool_runner", "acquire_worker", "dcs_connector_razorpay", "dcs_connector_hubspot", "dcs_connector_zoho_crm", "dcs_connector_pipedrive", "dcs_connector_salesforce", "dcs_connector_freshsales", "dcs_connector_leadsquared", "dcs_connector_quickbooks_online", "dcs_connector_xero", "dcs_connector_zoho_books", "dcs_connector_odoo", "dcs_connector_stripe", "dcs_connector_paypal", "dcs_connector_shopify", "dcs_connector_woocommerce", "dcs_connector_amazon_seller", "dcs_connector_google_ads", "dcs_connector_meta_ads", "dcs_connector_linkedin_ads", "dcs_connector_google_analytics_4", "dcs_connector_google_search_console", "dcs_connector_mailchimp", "dcs_connector_klaviyo", "dcs_connector_freshdesk", "dcs_connector_zendesk", "dcs_connector_google_drive", "dcs_connector_onedrive", "dcs_connector_dropbox", "dcs_connector_postgres"]
+  "tool_runner", "acquire_worker", "dcs_connector_razorpay", "dcs_connector_hubspot", "dcs_connector_zoho_crm", "dcs_connector_pipedrive", "dcs_connector_salesforce", "dcs_connector_freshsales", "dcs_connector_leadsquared", "dcs_connector_quickbooks_online", "dcs_connector_xero", "dcs_connector_zoho_books", "dcs_connector_odoo", "dcs_connector_stripe", "dcs_connector_paypal", "dcs_connector_shopify", "dcs_connector_woocommerce", "dcs_connector_amazon_seller", "dcs_connector_google_ads", "dcs_connector_meta_ads", "dcs_connector_linkedin_ads", "dcs_connector_google_analytics_4", "dcs_connector_google_search_console", "dcs_connector_mailchimp", "dcs_connector_klaviyo", "dcs_connector_freshdesk", "dcs_connector_zendesk", "dcs_connector_google_drive", "dcs_connector_onedrive", "dcs_connector_dropbox", "dcs_connector_postgres", "dcs_connector_mysql", "dcs_connector_mariadb"]
 include_external_packages = true
 
 # Phase 2 plan D4 (ADR-0044): an LLM proposes Mapping Specs; it never takes part in compiling or running them, nor in
@@ -269,7 +276,7 @@ include_external_packages = true
 name = "No LLM on the transform or data path (D4)"
 type = "forbidden"
 source_modules = ["dcs_dsl", "dcs_transform", "transform_worker", "data_api", "tool_runner", "dcs_connector_sdk",
-  "acquire_worker", "dcs_connector_razorpay", "dcs_connector_hubspot", "dcs_connector_zoho_crm", "dcs_connector_pipedrive", "dcs_connector_salesforce", "dcs_connector_freshsales", "dcs_connector_leadsquared", "dcs_connector_quickbooks_online", "dcs_connector_xero", "dcs_connector_zoho_books", "dcs_connector_odoo", "dcs_connector_stripe", "dcs_connector_paypal", "dcs_connector_shopify", "dcs_connector_woocommerce", "dcs_connector_amazon_seller", "dcs_connector_google_ads", "dcs_connector_meta_ads", "dcs_connector_linkedin_ads", "dcs_connector_google_analytics_4", "dcs_connector_google_search_console", "dcs_connector_mailchimp", "dcs_connector_klaviyo", "dcs_connector_freshdesk", "dcs_connector_zendesk", "dcs_connector_google_drive", "dcs_connector_onedrive", "dcs_connector_dropbox", "dcs_connector_postgres"]
+  "acquire_worker", "dcs_connector_razorpay", "dcs_connector_hubspot", "dcs_connector_zoho_crm", "dcs_connector_pipedrive", "dcs_connector_salesforce", "dcs_connector_freshsales", "dcs_connector_leadsquared", "dcs_connector_quickbooks_online", "dcs_connector_xero", "dcs_connector_zoho_books", "dcs_connector_odoo", "dcs_connector_stripe", "dcs_connector_paypal", "dcs_connector_shopify", "dcs_connector_woocommerce", "dcs_connector_amazon_seller", "dcs_connector_google_ads", "dcs_connector_meta_ads", "dcs_connector_linkedin_ads", "dcs_connector_google_analytics_4", "dcs_connector_google_search_console", "dcs_connector_mailchimp", "dcs_connector_klaviyo", "dcs_connector_freshdesk", "dcs_connector_zendesk", "dcs_connector_google_drive", "dcs_connector_onedrive", "dcs_connector_dropbox", "dcs_connector_postgres", "dcs_connector_mysql", "dcs_connector_mariadb"]
 forbidden_modules = ["dcs_model_gateway", "anthropic", "openai"]
 
 # Plan D3 (ADR-0048): the Model Gateway is a library of the mapping worker (P2-T6a) and of nothing else. control-api in
@@ -313,7 +320,7 @@ ignore_imports = ["dcs_connector_sdk.sql.* -> sqlalchemy"]
 [[tool.importlinter.contracts]]
 name = "The database connectors depend on the SDK and their driver only (P5 D2)"
 type = "forbidden"
-source_modules = ["dcs_connector_postgres"]
+source_modules = ["dcs_connector_postgres", "dcs_connector_mysql", "dcs_connector_mariadb"]
 forbidden_modules = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway",
   "dcs_tool_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs",
   "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "sandbox_launcher", "tool_runner",
@@ -361,7 +368,7 @@ forbidden_modules = ["dcs_model_gateway", "anthropic", "openai", "boto3", "httpx
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib -ra --strict-markers"
-pythonpath = ["tests/bridge"]  # bridge_programs, which the Bridge's tests share
+pythonpath = ["tests/bridge", "connectors/mysql/tests"]  # bridge_programs and mysql_servers, which tests share
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"

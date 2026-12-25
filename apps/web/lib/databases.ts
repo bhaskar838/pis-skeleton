@@ -24,13 +24,24 @@ export function appConnectors<T extends Pick<Connector, "database">>(connectors:
 
 // ---------------------------------------------------------------- the read-only user
 
+type Quoting = { quote: (name: string) => string; literal: (text: string) => string; namespace: string };
+
+/** MySQL's way, and MariaDB's: a backslash in a text escapes too. One database is one source: there is no schema. */
+const MYSQL: Quoting = {
+  quote: (name) => `\`${name.replaceAll("`", "``")}\``,
+  literal: (text) => `'${text.replaceAll("\\", "\\\\").replaceAll("'", "''")}'`,
+  namespace: "",
+};
+
 /** What the snippet needs of an engine: how it quotes a name, and the namespace most databases keep their tables in. */
-const SNIPPETS: Record<string, { quote: (name: string) => string; literal: (text: string) => string; namespace: string }> = {
+const SNIPPETS: Record<string, Quoting> = {
   postgres: {
     quote: (name) => `"${name.replaceAll('"', '""')}"`,
     literal: (text) => `'${text.replaceAll("'", "''")}'`,
     namespace: "public",
   },
+  mysql: MYSQL,
+  mariadb: MYSQL,
 };
 
 export function defaultNamespace(engine: string): string {
@@ -106,7 +117,7 @@ export const DATABASE_REASONS: Record<string, ReasonText> = {
   },
   forbidden: {
     title: "Not allowed",
-    help: "The user signed in but may not read this. Run the snippet's GRANT lines for each schema DCS should read.",
+    help: "The server does not let this user in from DCS's address, or lets them read nothing here. Run the snippet's GRANT lines again, for each schema DCS should read.",
   },
   not_found: { title: "Not found", help: "The server has no database, or no table, by this name. Check the settings." },
   rate_limited: { title: "The database is busy", help: "It has no free connections for now. Try again later." },

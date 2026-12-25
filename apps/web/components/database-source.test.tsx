@@ -310,6 +310,17 @@ describe("ConnectDatabase", () => {
     expect(screen.getByTestId("snippet")).toHaveTextContent('ON SCHEMA "sales"');
   });
 
+  it("asks for no schema where a database has none", () => {
+    const text = "CREATE USER {{user}}@'%' IDENTIFIED BY '{{password}}';\nGRANT SELECT ON {{database}}.* TO {{user}}@'%';";
+    const fixed = POSTGRES.database as NonNullable<Connector["database"]>;
+    const database = { ...fixed, engine: "mysql" as const, namespace: "database" as const, snippet: { language: "sql" as const, text } };
+    const none = vi.fn();
+    render(<ConnectDatabase connector={{ ...POSTGRES, connector: "mysql", database }} connect={none} check={none} save={none} look={none} found={none} columns={none} sync={none} />);
+    type("Database", "shop");
+    expect(screen.getByTestId("snippet")).toHaveTextContent("GRANT SELECT ON `shop`.* TO `dcs_reader`@'%';");
+    expect(screen.queryByLabelText(/to read$/)).not.toBeInTheDocument();
+  });
+
   it("names the addresses to let in, or says there are none", async () => {
     setup();
     const writeText = vi.fn(async () => undefined);

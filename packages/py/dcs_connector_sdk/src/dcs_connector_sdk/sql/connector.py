@@ -42,11 +42,19 @@ from sqlalchemy import Column, Connection, MetaData, Table, UniqueConstraint, cr
 from sqlalchemy.exc import DBAPIError, NoSuchTableError, OperationalError, SAWarning, SQLAlchemyError
 from sqlalchemy.pool import NullPool
 from sqlalchemy.sql.elements import ColumnElement
-from sqlalchemy.types import NullType
+from sqlalchemy.types import Float, NullType
 
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.sql import statements
-from dcs_connector_sdk.sql.discovery import Discovery, Hints, cursor_kind, discover, python_type
+from dcs_connector_sdk.sql.discovery import (
+    Catalogue,
+    Discovery,
+    Hints,
+    cursor_kind,
+    discover,
+    identifies,
+    python_type,
+)
 from dcs_connector_sdk.sql.naming import clashing, stream_name
 from dcs_connector_sdk.sql.values import TooLargeError, decode, encode
 from dcs_connector_sdk.state import CursorTracker, StreamState
@@ -206,6 +214,21 @@ class DatabaseConnector:
     def hints(self, conn: Connection, namespace: str | None) -> Hints:
         return Hints()
 
+    def catalogue(self, conn: Connection) -> Catalogue:
+        """What says which tables there are and what they hold: SQLAlchemy's inspector, unless the engine's package
+        reads the catalog itself."""
+        return inspect(conn)
+
+    def reflect(self, conn: Connection, namespace: str | None, name: str) -> Table:
+        """The table or view to read; ``NoSuchTableError`` when it is not there. The tables its foreign keys name are
+        not looked at: DCS may not be allowed to."""
+        return Table(name, MetaData(), schema=namespace, autoload_with=conn, resolve_fks=False)
+
+    def ordered(self, column: Column[Any]) -> ColumnElement[Any]:
+        """What keyset pages order and compare a key's column by: itself, unless the engine would order it one way and
+        compare it another (MySQL's ``ENUM``), which skips rows."""
+        return column
+
     def upper_bound(self, table: Table, cursor: Column[Any]) -> ColumnElement[bool] | None:
         """An engine's bound on what an increment may read yet (SQL Server's ``MIN_ACTIVE_ROWVERSION()``)."""
         return None
@@ -217,7 +240,8 @@ class DatabaseConnector:
         return "vendor_error"
 
     def adapt(self, value: Any) -> Any:
-        """A driver's own type as one ``values.encode`` reads (a range, a geometry): override per engine."""
+        """A driver's own type as one ``values.encode`` reads (a range, a geometry): override per engine. None for the
+        engine's way of writing no value (MySQL's zero date): null, and counted (``value_is_none``)."""
         return value
 
     def untouched(self, column: Column[Any]) -> bool:
@@ -322,6 +346,7 @@ class DatabaseConnector:
                 default_namespaces=database.get("default_namespaces", []),
                 estimates=estimates,
                 hints=hints,
+                catalogue=self.catalogue(conn),
             )
 
     def discover(self, cfg: ResolvedConfig) -> list[StreamDescriptor]:
@@ -355,7 +380,7 @@ class DatabaseConnector:
 
     def _locate(self, conn: Connection, cfg: ResolvedConfig) -> dict[str, tuple[str | None, str]]:
         """Stream name → (namespace, table), as discovery names them, without reflecting every table."""
-        inspector = inspect(conn)
+        inspector = self.catalogue(conn)
         defaults = self.spec()["database"].get("default_namespaces", [])
         found: dict[str, tuple[str | None, str]] = {}
         names: list[str] = []
@@ -372,10 +397,12 @@ class DatabaseConnector:
         return found
 
     def _reflect(self, conn: Connection, namespace: str | None, name: str) -> Table:
-        table = Table(name, MetaData(), schema=namespace, autoload_with=conn)
+        table = self.reflect(conn, namespace, name)
         for column in table.columns:
             if self.untouched(column):
                 column.type = NullType()
+            elif isinstance(column.type, Float):
+                column.type = Float()  # a dialect's own may round it into a decimal
         return table
 
     def _key(self, table: Table, selection: StreamSelection) -> list[Column[Any]]:
@@ -389,7 +416,10 @@ class DatabaseConnector:
         uniques = [
             list(index.columns)
             for index in table.indexes
-            if index.unique and all(isinstance(c, Column) and not c.nullable for c in index.columns)
+            if index.unique
+            and len(index.expressions) == len(index.columns)  # an expression brings no column
+            and identifies([c.name for c in index.columns], index.dialect_kwargs)
+            and all(not c.nullable for c in index.columns)
         ]
         uniques += [
             list(c.columns)
@@ -412,7 +442,10 @@ class DatabaseConnector:
             record: dict[str, Any] = {}
             for name, value in row._mapping.items():
                 try:
-                    record[str(name)] = encode(self.adapt(value), cap)
+                    read = self.adapt(value)
+                    record[str(name)] = encode(read, cap)
+                    if read is None and value is not None:
+                        counts["value_is_none"] = counts.get("value_is_none", 0) + 1
                 except TooLargeError:
                     record[str(name)] = None
                     counts["value_too_large"] = counts.get("value_too_large", 0) + 1
@@ -508,9 +541,10 @@ class DatabaseConnector:
                 counts["cursor_unreadable"] = 1
         read = sequence = 0
         size = _PageSize(limits.page_rows)
+        order_by = [self.ordered(c) for c in key]
         while True:
             asked = size.rows
-            rows = conn.execute(statements.page(table, key, asked, position=position)).all()
+            rows = conn.execute(statements.page(table, order_by, asked, position=position)).all()
             if rows:
                 sequence += 1
                 batch = self._page(name, sequence, self._records(rows, counts))
@@ -551,8 +585,9 @@ class DatabaseConnector:
         limits, kind = self.limits, cursor_kind(cursor.type)
         assert kind is not None  # noqa: S101 - _cursor checked
         assert state.cursor is not None  # noqa: S101 - _read_table checked
-        order_by = [cursor, *key]
-        types = [python_type(c.type) for c in order_by]
+        columns = [cursor, *key]
+        order_by = [cursor, *(self.ordered(c) for c in key)]
+        types = [python_type(c.type) for c in columns]
         start, keep = state, None
         position: tuple[Any, ...] | None = None
         if state.mode == "increment" and state.position is not None:
@@ -581,7 +616,7 @@ class DatabaseConnector:
                 batch = self._page(name, sequence, records, kept)
                 size.read(len(rows), len(batch.page.body) if batch.page else 0)
                 yield batch
-                position = tuple(rows[-1]._mapping[c] for c in order_by)
+                position = tuple(rows[-1]._mapping[c] for c in columns)
             read += len(rows)
             if len(rows) < asked:
                 break
@@ -606,11 +641,12 @@ class DatabaseConnector:
         yield StateCheckpoint(name, StreamState(now.cursor, now.boundary, whole_at=state.whole_at))
 
     def _whole(self, conn: Connection, table: Table, name: str) -> Iterator[Event]:
-        """A table or view with no key: one streamed statement, under the row guard."""
+        """A table or view with no key: one streamed statement, under the row guard. It asks for no more than one row
+        past the guard: a driver that must read an answer to its end does not read a billion rows of it."""
         limits, started = self.limits, _iso(self.clock())
         rows_held = min(limits.page_rows, STREAM_ROWS)
         result = conn.execution_options(stream_results=True, yield_per=rows_held).execute(
-            statements.select_all(table)
+            statements.select_all(table, limits.max_rows + 1)
         )
         counts: dict[str, int] = {}
         read = 0

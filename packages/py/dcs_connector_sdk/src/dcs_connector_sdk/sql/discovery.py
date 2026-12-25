@@ -7,6 +7,8 @@ cursor is only proposed (``cursor_candidates``): the owner confirms one. Candida
 moves on every change (MySQL's ``ON UPDATE CURRENT_TIMESTAMP``, SQL Server's ``rowversion``: ``Hints``), then date-time
 columns named like a last change, not-null and indexed ones first.
 
+An engine's package may read its own catalog instead of the inspector (``Catalogue``; MySQL's does, ADR-0171).
+
 Nothing here reads a row: estimates come from the engine's statistics, never a ``COUNT(*)``.
 """
 
@@ -17,10 +19,16 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Protocol
 
 from sqlalchemy import Connection, inspect
-from sqlalchemy.engine.interfaces import ReflectedColumn
+from sqlalchemy.engine.interfaces import (
+    ReflectedColumn,
+    ReflectedForeignKeyConstraint,
+    ReflectedIndex,
+    ReflectedPrimaryKeyConstraint,
+    ReflectedUniqueConstraint,
+)
 from sqlalchemy.engine.reflection import ObjectKind
 
 from dcs_connector_sdk.sql.naming import clashing, stream_name
@@ -40,6 +48,27 @@ CURSOR_NAMES = frozenset(
     }
 )  # fmt: skip
 _LETTERS = re.compile(r"[^a-z0-9]")
+Place = tuple[str | None, str]  # a table: its namespace and its name
+
+
+class Catalogue(Protocol):
+    """What discovery and reading ask of a database: SQLAlchemy's ``Inspector``, or a package's own answer to it."""
+
+    def get_table_names(self, schema: str | None = None) -> list[str]: ...
+    def get_view_names(self, schema: str | None = None) -> list[str]: ...
+    def get_multi_columns(
+        self, schema: str | None = None, *, kind: ObjectKind = ObjectKind.TABLE
+    ) -> dict[Place, list[ReflectedColumn]]: ...
+    def get_multi_pk_constraint(
+        self, schema: str | None = None, *, kind: ObjectKind = ObjectKind.TABLE
+    ) -> dict[Place, ReflectedPrimaryKeyConstraint]: ...
+    def get_multi_unique_constraints(
+        self, schema: str | None = None
+    ) -> dict[Place, list[ReflectedUniqueConstraint]]: ...
+    def get_multi_indexes(self, schema: str | None = None) -> dict[Place, list[ReflectedIndex]]: ...
+    def get_multi_foreign_keys(
+        self, schema: str | None = None
+    ) -> dict[Place, list[ReflectedForeignKeyConstraint]]: ...
 
 
 @dataclass(frozen=True)
@@ -60,6 +89,13 @@ class Discovery:
     ]  # a table's key is its ``primary_key``: the primary key, else a not-null
     # unique index, else empty
     left_out: int = 0  # tables whose names clash, or past ``MAX_TABLES``
+
+
+def identifies(columns: Sequence[str | None], options: Mapping[str, Any]) -> bool:
+    """Whether a unique index of ``columns`` (None: an expression) tells every row of its table from the others: not
+    one over an expression, whose columns alone repeat, nor a partial one, nor one whose build failed."""
+    partial = (v for k, v in options.items() if k.endswith(("_where", "_invalid")))
+    return bool(columns) and None not in columns and all(v is None for v in partial)
 
 
 def python_type(column_type: Any) -> type[Any] | None:
@@ -125,9 +161,10 @@ def discover(
     default_namespaces: Iterable[str] = (),
     estimates: Mapping[tuple[str | None, str], int] | None = None,
     hints: Mapping[str | None, Hints] | None = None,
+    catalogue: Catalogue | None = None,
 ) -> Discovery:
     """The tables and views of ``namespaces`` (``[None]``: the connection's own database)."""
-    inspector = inspect(conn)
+    inspector: Catalogue = inspect(conn) if catalogue is None else catalogue
     defaults = tuple(default_namespaces)
     found: list[StreamDescriptor] = []
     for namespace in namespaces:
@@ -145,7 +182,9 @@ def discover(
             unique_sets = [u["column_names"] for u in uniques.get((namespace, table), [])]
             table_indexes = indexes.get((namespace, table), [])
             unique_sets += [
-                [c for c in i["column_names"] if c is not None] for i in table_indexes if i.get("unique")
+                [str(c) for c in i["column_names"]]
+                for i in table_indexes
+                if i.get("unique") and identifies(i["column_names"], i.get("dialect_options", {}))
             ]
             indexed = {
                 i["column_names"][0] for i in table_indexes if i["column_names"] and i["column_names"][0]

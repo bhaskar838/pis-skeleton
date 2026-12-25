@@ -375,13 +375,15 @@ function UserSnippet({ database, values }: { database: NonNullable<Connector["da
 
   return (
     <div className="flex flex-col gap-2">
-      <Field
-        label={`${database.namespace.charAt(0).toUpperCase()}${database.namespace.slice(1)} to read`}
-        htmlFor="snippet-namespace"
-        hint="Used in the lines below only."
-      >
-        <Input id="snippet-namespace" value={namespace} maxLength={300} spellCheck={false} onChange={(e) => setNamespace(e.target.value)} />
-      </Field>
+      {database.snippet.text.includes("{{namespace}}") ? (
+        <Field
+          label={`${database.namespace.charAt(0).toUpperCase()}${database.namespace.slice(1)} to read`}
+          htmlFor="snippet-namespace"
+          hint="Used in the lines below only."
+        >
+          <Input id="snippet-namespace" value={namespace} maxLength={300} spellCheck={false} onChange={(e) => setNamespace(e.target.value)} />
+        </Field>
+      ) : null}
       <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs" data-testid="snippet" tabIndex={0} aria-label="Lines that make the user">
         {snippetText(database.engine, database.snippet.text, hidden ? { ...typed, password: "••••••••" } : typed)}
       </pre>

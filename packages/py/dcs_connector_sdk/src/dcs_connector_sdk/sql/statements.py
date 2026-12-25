@@ -7,7 +7,7 @@ reflection found, never from text.
   bound (SQL Server's ``MIN_ACTIVE_ROWVERSION()``).
 * ``high_water``: the cursor's highest value, when a snapshot starts.
 * ``not_a_key``: a row when the columns an owner named as a table's key are empty or repeated in some rows;
-* ``select_all``: a table with no key, read in one streamed statement;
+* ``select_all``: a table with no key, read in one streamed statement that ends by itself past the row guard;
 * ``probe``: ``SELECT 1``, for a connection check.
 
 Values are bound parameters with the column's type, so a date-time binds as a date-time and a decimal as a decimal.
@@ -35,7 +35,7 @@ def after(order: Sequence[ColumnElement[Any]], values: Sequence[Any]) -> ColumnE
 
 def page(
     table: Table,
-    order: Sequence[ColumnClause[Any]],
+    order: Sequence[ColumnElement[Any]],
     limit: int,
     *,
     position: Sequence[Any] | None = None,
@@ -55,8 +55,8 @@ def page(
     return query
 
 
-def select_all(table: Table) -> Select[Any]:
-    return select(*table.columns)
+def select_all(table: Table, limit: int) -> Select[Any]:
+    return select(*table.columns).limit(limit)
 
 
 def high_water(table: Table, cursor: ColumnClause[Any]) -> Select[Any]:

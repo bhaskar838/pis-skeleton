@@ -114,7 +114,9 @@ Commit format: conventional commits.
   `whole_at`, and the `key` and `cursor_field` its values are of), pages sized by bytes too; `values.encode` writes
   every value as text, a whole number, a boolean or null; `catalog` is a discovery as (compressed) bytes. `Tls`
   (ADR-0166): the public CAs, the owner's `ca_file`, its name checked or not, or a pin; `server_certificate` looks at a
-  server's after the engine's `before_tls`, and `PINS_ANY` says whether its driver can pin one a CA signed. Its tests
+  server's after the engine's `before_tls`, and `PINS_ANY` says whether its driver can pin one a CA signed. An engine may
+  read its own catalog (`catalogue`, `reflect`) and say what a key is ordered by (`ordered`); `discovery.identifies`: which
+  unique index may serve as a key (never a partial one or one over an expression) (ADR-0171). Its tests
   run on SQLite (`sql/testing.py`'s `Lite`). `sql/contract_test.py` (ADR-0153) is the database contract suite, which each engine's
   integration tests call once with a `Fixture` on the real engine. import-linter: the contracts, dlt, requests,
   jsonschema, pyarrow, Authlib and PyYAML only, and SQLAlchemy in `sql/` alone
@@ -169,7 +171,10 @@ Commit format: conventional commits.
   `postgres` (ADR-0153): psycopg to the checked address, `verify-full` against the owner's CA or certifi (`verify-ca`
   for a pin or a CA of that server alone, ADR-0166), every
   session `READ ONLY` with `SET LOCAL` timeouts, reasons from SQLSTATEs, awkward types as the server's text; its
-  database tests are `-m integration`
+  database tests are `-m integration`. `mysql` (ADR-0171) is MariaDB's class too (`mariadb`: its own spec, and what only
+  it has asked of the server): PyMySQL over a socket of ours, `catalog.py` reads `information_schema` (never `SHOW CREATE
+  TABLE`), dates of zeros are null and counted, other impossible ones the server's text; `tests/mysql_servers.py` starts
+  the real servers and holds the cases both engines run
 - `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
   (catalog entry v1; internal data, not a contract) and against each other (the ID is the file's name; no name for
   two systems), shipped in the image (`DCS_CATALOG_DIR`) and loaded by bootstrap at every deploy. The seeds are the

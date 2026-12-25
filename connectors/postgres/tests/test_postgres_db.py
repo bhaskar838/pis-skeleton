@@ -76,6 +76,10 @@ INSERT INTO public.events VALUES (1, '2026-01-05', 'a'), (2, '2026-01-06', 'b'),
   (4, '2026-02-08', 'd');
 CREATE TABLE public.log (at timestamptz, what text);
 INSERT INTO public.log VALUES (now(), 'x'), (now(), 'y');
+CREATE TABLE public.members (email text NOT NULL, note text NOT NULL, active boolean);
+CREATE UNIQUE INDEX one_active ON public.members (email) WHERE active;
+CREATE UNIQUE INDEX per_note ON public.members (email, lower(note));
+INSERT INTO public.members VALUES ('a@x', '1', true), ('a@x', '2', false), ('a@x', '3', false);
 CREATE VIEW public.big_orders AS SELECT id, amount FROM public.orders WHERE amount > 200;
 ANALYZE;
 """
@@ -215,6 +219,12 @@ def test_a_partitioned_table_and_a_quoted_name_read_whole(shop: Shop) -> None:
     lines = read(pg, shop.reader, stream_name("Sales", "Order Lines", ["public"]))
     assert sorted(r["Line Note"] for r in lines) == ["a", "b", "c"]
     assert len(read(pg, shop.reader, "log")) == 2  # no key: one streamed statement
+
+
+def test_an_index_that_does_not_tell_every_row_apart_is_no_key(shop: Shop) -> None:
+    pg = connector(shop, page_rows=1)
+    assert {t.name: t for t in pg.discover(shop.reader)}["members"].primary_key == ()
+    assert sorted(r["note"] for r in read(pg, shop.reader, "members")) == ["1", "2", "3"]
 
 
 def test_awkward_values_keep_what_the_server_holds(shop: Shop) -> None:

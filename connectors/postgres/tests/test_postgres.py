@@ -331,7 +331,7 @@ def test_reasons_come_from_the_sqlstate(state: str, reason: str) -> None:
         ('FATAL:  no pg_hba.conf entry for host "203.0.113.1"', "forbidden"),
         ("SSL error: certificate verify failed", "tls_failed"),
         ("server does not support SSL, but SSL was required", "tls_failed"),
-        ("timeout expired", "timed_out"),
+        ("timeout expired", "unreachable"),
         ('FATAL:  database "shop" does not exist', "not_found"),
         ("Connection refused", "unreachable"),
     ],

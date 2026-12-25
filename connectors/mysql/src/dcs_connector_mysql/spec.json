@@ -1,0 +1,51 @@
+{
+  "connector_spec_version": "2.0",
+  "connector": "mysql",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "basic",
+      "fields": [
+        {
+          "name": "user",
+          "title": "User",
+          "secret": false,
+          "pattern": "^[A-Za-z0-9_$.-]{1,32}$",
+          "max_length": 32
+        },
+        { "name": "password", "title": "Password", "secret": true, "max_length": 1024 }
+      ],
+      "help": "The read-only user the snippet makes. DCS never asks for an owner's or an administrator's password."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Host",
+        "description": "The database server's name, as DCS reaches it: a public name, or the database's own name behind an SSH bastion.",
+        "format": "hostname",
+        "maxLength": 253
+      },
+      "port": { "type": "integer", "title": "Port", "minimum": 1, "maximum": 65535, "default": 3306 },
+      "database": { "type": "string", "title": "Database", "maxLength": 64 }
+    },
+    "required": ["host", "port", "database"],
+    "additionalProperties": false
+  },
+  "hosts": ["host"],
+  "streams": [],
+  "rate_limit": { "strategy": "fixed", "default_rps": 10 },
+  "database": {
+    "engine": "mysql",
+    "namespace": "database",
+    "transport": "tls",
+    "networks": ["direct", "ssh", "bridge"],
+    "snippet": {
+      "language": "sql",
+      "text": "CREATE USER {{user}}@'%' IDENTIFIED BY '{{password}}';\nGRANT SELECT ON {{database}}.* TO {{user}}@'%';",
+      "help": "Run it as an administrator of the server. To let the user in from DCS alone, put DCS's address in place of the % sign, once for each address. Repeat both for another database: each is a source of its own."
+    }
+  }
+}

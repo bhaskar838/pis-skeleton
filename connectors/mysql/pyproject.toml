@@ -1,0 +1,24 @@
+[project]
+name = "dcs-connector-mysql"
+version = "1.0.0"
+description = "DCS connector for MySQL: tables and views read in read-only sessions (P5-T1c, ADR-0171)"
+requires-python = ">=3.12,<3.13"
+# A database connector stands on the Connector SDK's database layer and its engine's driver (import-linter, ADR-0152):
+# PyMySQL (MIT, pure Python; its `rsa` extra signs in to MySQL 8's default accounts where there is no TLS, inside an SSH
+# tunnel; from 1.2.4, which tells a server without TLS nothing when TLS was asked for) and SQLAlchemy Core.
+dependencies = [
+  "certifi>=2024.8",
+  "dcs-connector-sdk",
+  "pymysql[rsa]>=1.2.4",
+  "sqlalchemy>=2.0.36",
+]
+
+[project.entry-points."dcs.database_connectors"]
+mysql = "dcs_connector_mysql:MySQL"
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dcs_connector_mysql"]

@@ -85,6 +85,17 @@ describe("the read-only user's snippet", () => {
     expect(text).toContain('ON DATABASE "shop $& {{password}}" TO'); // filled in once, never read again
   });
 
+  it.each(["mysql", "mariadb"])("quotes as %s does, where a backslash escapes too", (engine) => {
+    const text = "CREATE USER {{user}}@'%' IDENTIFIED BY '{{password}}';\nGRANT SELECT ON {{database}}.* TO {{user}}@'%';";
+    expect(snippetText(engine, text, { user: "dcs_reader", password: "", database: "shop" })).toBe(
+      "CREATE USER `dcs_reader`@'%' IDENTIFIED BY '<password>';\nGRANT SELECT ON `shop`.* TO `dcs_reader`@'%';",
+    );
+    const hostile = snippetText(engine, text, { user: "a`@'%'; DROP DATABASE shop; --", password: "x\\'; DROP DATABASE shop; --", database: "s" });
+    expect(hostile).toContain("CREATE USER `a``@'%'; DROP DATABASE shop; --`@'%'");
+    expect(hostile).toContain("IDENTIFIED BY 'x\\\\''; DROP DATABASE shop; --';"); // \\ is one backslash, '' one quote
+    expect(defaultNamespace(engine)).toBe(""); // one database, one source
+  });
+
   it("leaves an engine it cannot quote for as the spec has it", () => {
     expect(snippetText("sybase", SNIPPET, { user: "dcs" })).toBe(SNIPPET);
     expect(snippetText("postgres", "{{constructor}}", {})).toBe("<constructor>");
