@@ -29,9 +29,12 @@ const (
 	mssqlDials = 8
 	// mssqlLongest is SET TEXTSIZE's highest.
 	mssqlLongest = 1<<31 - 1
-	// noSuchDatabase is said along with a refused sign-in, though the password was right.
-	noSuchDatabase = 4060
 )
+
+// mssqlNoDatabase are the numbers of a database that cannot be opened, though the password was right. The server refuses
+// the sign-in with it (4060), or signs in to another database instead: the user's usual one (4063) or its own (4061). The
+// driver takes any error for a refusal, so nothing of another database is read. 4062 and 4064 are of the user's usual one.
+var mssqlNoDatabase = []int32{4060, 4061, 4062, 4063, 4064}
 
 // sqlServer is Microsoft SQL Server, 2005 and every release since, over its own protocol (go-mssqldb), as DCS's own
 // connector reads it (ADR-0186, ADR-0188). It has no transaction that only reads: the session sends SELECTs alone, and what
@@ -231,8 +234,10 @@ func mssqlSaid(ctx context.Context, err error) error {
 
 // mssqlReason is that of the first error that has one: SQL Server says several at a time.
 func mssqlReason(all []mssql.Error) (int32, bridgev1.JobReason) {
-	if slices.ContainsFunc(all, func(one mssql.Error) bool { return one.Number == noSuchDatabase }) {
-		return noSuchDatabase, bridgev1.JobReason_JOB_REASON_UNREACHABLE
+	for _, one := range all {
+		if slices.Contains(mssqlNoDatabase, one.Number) {
+			return one.Number, bridgev1.JobReason_JOB_REASON_UNREACHABLE
+		}
 	}
 	for _, one := range all {
 		if reason, known := mssqlReasons[one.Number]; known {

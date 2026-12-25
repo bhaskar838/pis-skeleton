@@ -23,6 +23,9 @@ What the agent puts around it:
 - **The sign-in has its time.** The driver waits for a server's first answers for ever. After 2 × the dialling time the
   agent hangs up.
 - **None of its words leave.** An error becomes SQL Server's number or one of ours; the driver's may hold a value.
+- **No other database than the one named.** Where there is none of that name, SQL Server signs the user in to their usual
+  one and says so (error 4063). The driver takes that for a refusal, so nothing of the other is read, and the owner is
+  told that the database cannot be reached. (Seen on the first real server.)
 
 ### 2. Reaching the database
 The owner types the server as Microsoft's own programs show it: `PC`, `PC\SQLEXPRESS`, `PC,1433`, `.` or `(local)`.

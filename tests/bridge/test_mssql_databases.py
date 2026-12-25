@@ -239,15 +239,15 @@ def test_it_goes_on_where_it_stopped(office: Office, tmp_path: Path) -> None:
         "stamps": 7,
         "orders": 25,
     }
-    each = {"ledgers": 11, "stages": 37, "zoned": 2, "orders": 3, "changed": 3}
+    each = {"ledgers": 11, "stages": 37, "zoned": 2, "orders": 3, "newer": 3}
     since = {"cursor": "updated_at", "since": pb.Value(text="2026-03-01T10:00:00")}
-    rows: dict[str, list[dict[str, Any]]] = {name: [] for name in (*size, "changed")}
+    rows: dict[str, list[dict[str, Any]]] = {name: [] for name in (*size, "newer")}
     at: dict[str, list[pb.Value]] = {name: [] for name in rows}
     for go in range(40):
         jobs = {}
         for name in at:
-            of = "orders" if name == "changed" else name
-            more = since if name == "changed" else {}
+            of = "orders" if name == "newer" else name
+            more = since if name == "newer" else {}
             most = each.get(name, 1)
             jobs[name] = dbo(of, *KEYS[of], position=at[name], page_rows=most, max_rows=most, **more)
         if not jobs:
@@ -262,7 +262,7 @@ def test_it_goes_on_where_it_stopped(office: Office, tmp_path: Path) -> None:
     for name, columns in KEYS.items():
         read = [tuple(r[c] for c in columns) for r in rows[name]]
         assert len(read) == len(set(read)) == size[name], name
-    assert [r["id"] for r in rows["changed"]] == list(range(10, 26))
+    assert [r["id"] for r in rows["newer"]] == list(range(10, 26))
 
 
 def test_what_is_highest_and_what_changed_since(office: Office, tmp_path: Path) -> None:
@@ -589,6 +589,14 @@ def test_a_sign_in_that_is_refused(
         answer = why(stood(port), tmp_path / "in", state)
     assert (answer.said, str(numbers[0]) in answer.why, "words" in answer.why) == (reason, True, False)
     assert {(x["user"], x["password"]) for x in asked.logins} == {("dcs", HARD)}
+
+
+def test_another_database_than_the_one_named_is_not_read(shown: Any, tmp_path: Path) -> None:
+    """A real server signs a user in to their usual database where there is none of the name asked for, and says so."""
+    welcome = refusal(Refused(4063, 11))[:-13] + WELCOME + done()
+    with serving(shop_reply, context=shown, welcome=welcome) as (port, asked):
+        answer = why(stood(port), tmp_path / "in")
+    assert (answer.said, "4063" in answer.why, asked.statements) == ("unreachable", True, [])
 
 
 def test_no_password_goes_over_an_open_line(tmp_path: Path) -> None:

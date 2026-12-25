@@ -285,6 +285,7 @@ func TestMSSQLSaysWhy(t *testing.T) {
 	}{
 		{one(18456), bridgev1.JobReason_JOB_REASON_UNAUTHORIZED, "18456"},
 		{one(18456, 4060), bridgev1.JobReason_JOB_REASON_UNREACHABLE, "4060"}, // the password was right
+		{one(4063), bridgev1.JobReason_JOB_REASON_UNREACHABLE, "4063"},        // signed in to another database
 		{one(3621, 229), bridgev1.JobReason_JOB_REASON_UNAUTHORIZED, "229"},   // "the statement has been terminated"
 		{one(1222), bridgev1.JobReason_JOB_REASON_TIMED_OUT, "1222"},
 		{one(1205), bridgev1.JobReason_JOB_REASON_TIMED_OUT, "1205"},
