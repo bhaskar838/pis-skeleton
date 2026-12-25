@@ -1,7 +1,8 @@
 # The nightly live job (P4-T11, ADR-0149; SPEC §14.2): each connector against its vendor's real API, for the accounts
 # that exist. CI never calls a vendor; this job does, once a night and by hand. A connector's account is the repository
 # secret DCS_LIVE_<CONNECTOR> (upper case), a JSON object {"auth_type", "settings", "credentials"}; without it the
-# connector is skipped. The run checks the sign-in and reads each default stream's first page, and prints counts only.
+# connector is skipped. The run checks the sign-in and reads each default stream's first page (a warehouse: some of its
+# tables, twice), and prints counts only. A database has no vendor: its tests run its real engine instead.
 name: connectors-live
 
 on:
@@ -21,6 +22,7 @@ jobs:
       matrix:
         connector:
           - amazon_seller
+          - bigquery
           - dropbox
           - freshdesk
           - freshsales
@@ -42,6 +44,7 @@ jobs:
           - razorpay
           - salesforce
           - shopify
+          - snowflake
           - stripe
           - woocommerce
           - xero

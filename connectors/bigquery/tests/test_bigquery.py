@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 from collections.abc import Iterator
 from dataclasses import replace
@@ -17,6 +18,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 
 from dcs_connector_bigquery import BigQuery
 from dcs_connector_bigquery import client as client_module
+from dcs_connector_sdk import live
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.sql import contract_test
 from dcs_connector_sdk.sql.contract_test import Fixture
@@ -143,6 +145,27 @@ def test_it_keeps_the_contract(google: Google) -> None:
         owner=SIGNED_IN, wrote=google.other_than_reading,
     )  # fmt: skip
     assert contract_test.run(BigQuery, fixture, now=NOW) == []
+
+
+def test_the_nightly_live_run_reads_some_of_its_tables(
+    google: Google, key_pair: tuple[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    google.put("shop", "notes", [of("text", "STRING")], [{"text": "a"}, {"text": None}])
+    monkeypatch.setattr(live.requests, "Session", google.session)
+    account, out = service(key_pair), io.StringIO()
+    env = {
+        live.ENV: json.dumps(
+            {
+                "auth_type": account.auth_type,
+                "settings": dict(account.settings),
+                "credentials": dict(account.credentials),
+            }
+        )
+    }
+    assert live.main(["bigquery"], env, out) == 0, out.getvalue()
+    assert out.getvalue() == (
+        "check: ok\ndiscover: 2 tables\ntable 1: 7 records, then 0\ntable 2: 2 records, then 0\n"
+    )
 
 
 # -------------------------------------------------------------------------------------------------------- signing in

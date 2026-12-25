@@ -42,6 +42,11 @@ stream's first page (a drive: each pick's version), printed as counts only, neve
 kept. Without the secret a connector is skipped. `tests/connector_contract` keeps the matrix equal to the connectors.
 An account the owner opens is turned on by adding its secret; its cassettes are then re-recorded (`cassette.Recorder`).
 
+**Added in P5-T10:** the two warehouses, BigQuery and Snowflake, are databases with a vendor to call (ADR-0173), so they
+are in the matrix too. Discovery, then two syncs of three tables at the most, those with a key and a cursor first: the
+second sync asks what every later one asks. At most 500 rows a table and 1 GB scanned, since the account is billed for
+both, and a table is told by its number, never its name. Every other database runs its real engine in its own tests.
+
 ## Consequences
 * A connector's promises are checked alike; a vendor's quirk stays in its own tests.
 * The live job costs nothing until an account exists; with one, it catches a vendor's change within a day.
