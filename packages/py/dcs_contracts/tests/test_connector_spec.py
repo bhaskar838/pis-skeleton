@@ -384,6 +384,21 @@ def test_transport_and_networks(transport: str, networks: list[str], error: str 
     assert cs.spec_errors(doc) == ([] if error is None else [error])
 
 
+def test_a_database_only_the_bridge_reaches_needs_no_sign_in() -> None:
+    """Its owner signs in on the machine (ADR-0180); one DCS may reach itself needs a way in, and the words for it."""
+    doc = _set(_set(database(), "database/transport", "file"), "database/networks", ["bridge"])
+    assert not cs.on_the_machine(cs.validate_spec(doc))  # DCS is told how to sign in: S-04 may ask for it
+    doc = doc | {"auth": [], "database": {k: v for k, v in doc["database"].items() if k != "snippet"}}
+    doc["database"]["engine"] = "odbc"
+    assert cs.on_the_machine(cs.validate_spec(doc))
+    for transport, networks in (("tls", ["bridge", "ssh"]), ("https", ["direct"])):
+        reached = _set(_set(doc, "database/transport", transport), "database/networks", networks)
+        assert cs.spec_errors(reached) == ["/auth: minItems", "/database/snippet: required"]
+    assert not cs.on_the_machine(cs.validate_spec(database()))
+    assert not cs.on_the_machine(cs.validate_spec(example()))
+    assert cs.spec_errors(example() | {"connector_spec_version": "2.0", "auth": []}) == ["/auth: minItems"]
+
+
 def test_an_api_spec_in_v2_still_needs_a_default_stream() -> None:
     doc = example() | {"connector_spec_version": "2.0", "streams": []}
     del doc["webhooks"]

@@ -54,6 +54,7 @@ FOLDER = {
     "state": "ready",
     "engine": None,
 }
+LEDGERS = {"id": str(uuid.uuid4()), "adapter": "odbc", "label": "Ledgers", "state": "ready", "engine": None}
 REPORTS = {**FOLDER, "id": str(uuid.uuid4()), "adapter": "report_spool", "label": "Printed"}
 BOOKS = {"guid": "3f1a9c52-0000-4000-8000-0000000000a1", "name": "Meenakshi Silks 2024-26"}
 SHOP = {"guid": "3f1a9c52-0000-4000-8000-0000000000b2", "name": "Meenakshi Retail"}
@@ -67,7 +68,7 @@ async def org(control: Any) -> dict[str, Any]:
 
 @pytest.fixture
 async def agent(cluster: Any, org: dict[str, Any]) -> uuid.UUID:
-    return await seed_agent(cluster, org["id"], resources=[TALLY, ERP, FOLDER, REPORTS])
+    return await seed_agent(cluster, org["id"], resources=[TALLY, ERP, LEDGERS, FOLDER, REPORTS])
 
 
 @pytest.fixture(autouse=True)
@@ -338,6 +339,18 @@ async def test_the_years_begin_as_the_business_says(
     settings = (await config_of(control, src["id"]))["settings"]
     assert settings == {"company": BOOKS, "year_starts": 1}
     assert src["bridge"]["from_day"] is None
+
+
+async def test_an_access_file_needs_a_release_that_reads_one(
+    control: Any, org: dict[str, Any], agent: uuid.UUID, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def shipped(session: Any, connector: str) -> bool:
+        return connector != "odbc"  # the acquire worker recorded none
+
+    monkeypatch.setattr(ss, "shipped", shipped)
+    r = await post(control, org, body(agent, resource_id=LEDGERS["id"], company=None))
+    assert r.status_code == 422, r.text
+    assert r.json()["errors"] == ["/resource_id: not a kind of database this release reads"]
 
 
 async def test_what_is_refused(control: Any, org: dict[str, Any], agent: uuid.UUID) -> None:

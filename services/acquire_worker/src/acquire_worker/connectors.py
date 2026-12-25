@@ -25,7 +25,7 @@ from dcs_connector_sdk.rest import RestConnector
 from dcs_connector_sdk.sql.base import TableConnector, Target
 from dcs_connector_sdk.sql.warehouse import Warehouse
 from dcs_connector_sdk.types import ResolvedConfig
-from dcs_contracts.connector_spec import ConnectorSpec, is_database
+from dcs_contracts.connector_spec import ConnectorSpec, is_database, on_the_machine
 
 ENTRY_POINTS = "dcs.connectors"
 DATABASE_ENTRY_POINTS = "dcs.database_connectors"
@@ -127,9 +127,11 @@ class ConnectorRegistry:
         return None if connector_id is None else self._databases.get(connector_id)
 
     def of(self, channel: str, connector_id: str | None) -> Shipped | ShippedDatabase | None:
-        """The connector a source of ``channel`` names: an API's never drives a database source, nor the reverse."""
+        """The connector a source of ``channel`` names: an API's never drives a database source, nor the reverse; and
+        what only the Bridge reaches is no source of DCS's own to read (ADR-0180)."""
         if channel == "database":
-            return self.database(connector_id)
+            found = self.database(connector_id)
+            return None if found is None or on_the_machine(found.spec) else found
         return self.get(connector_id) if channel == "api" else None
 
     def shipped(self) -> list[Shipped | ShippedDatabase]:

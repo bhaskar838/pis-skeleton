@@ -50,11 +50,13 @@ from control_api.models import BridgeJob, Source, SourceDiscovery, SyncRun, Sync
 from control_api.registry import RegistryActivities
 from control_api.testing import seed_agent
 from dcs_connector_sdk.sql.catalog import from_bytes
+from dcs_connector_sdk.sql.odbc import Odbc
 from dcs_connector_sdk.sql.testing import ORDERS, T0, Lite, build, change
 from dcs_contracts.bridge.v1 import bridge_pb2 as pb
 from dcs_contracts.workflows import (
     HOLD_MINUTES,
     SOURCE_DISCOVERY_PURPOSE,
+    TABLE_ADAPTERS,
     DiscoverSourceInput,
     DiscoverSourceResult,
     RegisterBatchInput,
@@ -212,11 +214,12 @@ async def rig(control: Any, cluster: Any, s3_client: Any, tmp_path: Path) -> Asy
         Vault(build_key_service(settings)),
         s3_client,
         ConfigRegistry(db, settings, lambda: None, values_only=True),
-        ConnectorRegistry({}, {"lite": Lite}),
+        ConnectorRegistry({}, {"lite": Lite, "odbc": Odbc}),
         workdir=work,
         heartbeat_s=0.05,
     )
-    bridge = BridgeActivities(sync, {"sql": TablesReader()}, first_look_s=0.02, look_every_s=0.05)
+    readers = {adapter: TablesReader(adapter) for adapter in TABLE_ADAPTERS}
+    bridge = BridgeActivities(sync, readers, first_look_s=0.02, look_every_s=0.05)
     _, org = await control.signup("Office Tables", "IN")
     resource, source = str(uuid.uuid4()), uuid.uuid4()
     offered = [{"id": resource, "adapter": "sql", "label": "Shop", "state": "ready", "engine": "postgres"}]
@@ -343,6 +346,26 @@ async def test_chosen_tables_sync_whole_and_then_by_their_changes(rig: Rig) -> N
     again = await rig.synced()
     assert outcomes(again)["orders"] == ("read", 7)
     assert rig.manifest(again)["window"]["mode"] == "full"
+
+
+async def test_what_a_driver_there_reads_is_synced_the_same_way(rig: Rig) -> None:
+    """An Access file or an ODBC data source (ADR-0180): the machine reads it by another adapter, and the connector
+    ``odbc`` says how its tables become streams."""
+    offered = [
+        {"id": rig.resource, "adapter": "odbc", "label": "billing.mdb", "state": "ready", "engine": None}
+    ]
+    said = "UPDATE bridge_agent SET resources = $2::jsonb WHERE id = $1"
+    await rig.admin.execute(said, rig.agent, json.dumps(offered))
+    await rig.configure(adapter="odbc")
+    async with rig.control.state.db.platform_tx() as s:
+        await s.execute(update(Source).where(Source.id == rig.source).values(catalog_id="odbc"))
+    async with rig.at_work():
+        assert await env_of().run(rig.acts.look, rig.look) == DiscoverSourceResult(True, None, 6, 0)
+    first = await rig.synced()
+    assert outcomes(first) == {"orders": ("read", 7), "audit_log": ("read", 5), "customers": ("read", 1)}
+    doc = rig.manifest(first)
+    assert (doc["channel"], doc["connector"]) == ("DATABASE", {"id": "odbc", "version": "1.0.0"})
+    assert outcomes(await rig.synced())["orders"][1] < 7  # what changed since
 
 
 async def test_a_run_says_what_it_is_before_a_machine_is_asked(rig: Rig) -> None:

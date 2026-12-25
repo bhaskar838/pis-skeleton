@@ -58,6 +58,7 @@ const NAMES: Record<string, string> = {
   mariadb: "MariaDB",
   mongodb: "MongoDB",
   mysql: "MySQL",
+  odbc: "Access or ODBC data source", // what a driver on the owner's computer reads (ADR-0180)
   postgres: "PostgreSQL",
 };
 

@@ -1,8 +1,8 @@
 /**
  * Paired computers and what DCS reads on them (S-07, S-01, S-08, S-09; P5-T8b, ADR-0164): an agent's state, the
- * software, the folders (P5-T5d, ADR-0168) and the databases (P5-T5b, ADR-0178) its owner lets DCS read, the Tally
- * companies open there, and why a sync over the Bridge stopped. A computer's addresses, folders' places and passwords
- * are never here: only that computer knows them.
+ * software, the folders (P5-T5d, ADR-0168) and the databases (P5-T5b, ADR-0178; an Access file or an ODBC data source
+ * too, P5-T5c, ADR-0180) its owner lets DCS read, the Tally companies open there, and why a sync over the Bridge
+ * stopped. A computer's addresses, folders' places and passwords are never here: only that computer knows them.
  */
 import type { BridgeAgent, BridgeResource, BridgeSource, BridgeSourceIn, TallyCompany } from "@dcs/api-client";
 
@@ -17,7 +17,7 @@ export const FIRST_DAY = "1990-01-01"; // the API takes no day before it
 export const ADAPTERS: Record<BridgeResource["adapter"], string> = {
   tally: "Tally",
   sql: "Database",
-  odbc: "ODBC data source",
+  odbc: "Access or ODBC data source",
   files: "Folder",
   report_spool: "Printed reports",
 };
@@ -27,9 +27,10 @@ export function isFolder(adapter: string | null | undefined): boolean {
   return adapter === "files" || adapter === "report_spool";
 }
 
-/** Whether it is a database there, whose tables its owner chooses here as in one DCS signs in to itself. */
+/** Whether it is a database there, whose tables its owner chooses here as in one DCS signs in to itself. An Access file
+ * is one, and so is whatever an ODBC driver there reads. */
 export function isDatabase(adapter: string | null | undefined): boolean {
-  return adapter === "sql";
+  return adapter === "sql" || adapter === "odbc";
 }
 
 export function adapterLabel(adapter: string): string {
@@ -77,11 +78,12 @@ export interface Place {
   label: string;
 }
 
-/** The places of one kind: every Tally, every folder of files, or every database of one engine. */
+/** The places of one kind: every Tally, every folder of files, every database of one engine, or whatever a driver reads,
+ * which names no engine. */
 export function placesOf(adapter: string, agents: BridgeAgent[], engine?: string | null): Place[] {
   return agents.flatMap((a) =>
     a.resources
-      .filter((r) => r.adapter === adapter && (!engine || r.engine === engine))
+      .filter((r) => r.adapter === adapter && (!engine || !r.engine || r.engine === engine))
       .map((r) => ({ agent_id: a.id, resource_id: r.id, label: `${r.label} on ${a.hostname}` })),
   );
 }
@@ -111,7 +113,7 @@ export function machineState(machine: BridgeSource["machine"], adapter = "tally"
   const agent = agentState(machine);
   if (!machine.online) return { ...agent, help: "Turn the computer on and connect it to the internet." };
   if (machine.paused) return { ...agent, help: "Resume it on the DCS Bridge page there." };
-  if (!tally && (machine.state === "unreachable" || machine.state === "unauthorized")) {
+  if (!tally && ["unreachable", "unauthorized", "driver_missing"].includes(machine.state)) {
     return { ...resourceState(machine.state, adapter), help: bridgeReason(machine.state, adapter)?.help };
   }
   if (machine.state === "unreachable") return { label: "Tally does not answer", tone: "warning", help: "Open Tally on the computer." };
@@ -299,8 +301,26 @@ export const OFFICE_DATABASE_REASONS: Record<string, ReasonText> = {
   ...TABLE_REASONS,
 };
 
+/** And where a driver there reads: an Access file, or an ODBC data source. */
+export const ODBC_REASONS: Record<string, ReasonText> = {
+  ...OFFICE_DATABASE_REASONS,
+  unreachable: {
+    title: "It could not be opened",
+    help: "The Access file was moved or renamed, or another program keeps it to itself. Or the data source's server does not answer. Check it on the DCS Bridge page on that computer.",
+  },
+  unauthorized: {
+    title: "The sign-in was refused",
+    help: "The user or password saved on that computer was not accepted. Correct it on the DCS Bridge page there.",
+  },
+  driver_missing: {
+    title: "A driver is missing",
+    help: "That computer has no driver for it. For an Access file, install Microsoft's Access Database Engine there; for a data source, the driver its software came with.",
+  },
+};
+
 /** What each kind of thing that is read has words of its own for. Tally's are the general ones. */
 function wordsOf(adapter: string | null | undefined): Record<string, ReasonText> {
+  if (adapter === "odbc") return ODBC_REASONS;
   return isFolder(adapter) ? FOLDER_REASONS : isDatabase(adapter) ? OFFICE_DATABASE_REASONS : {};
 }
 

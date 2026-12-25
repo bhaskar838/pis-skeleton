@@ -48,7 +48,7 @@ from control_api.settings import ControlSettings, get_settings
 from control_api.temporal import connect
 from dcs_common.logging import configure_logging
 from dcs_common.telemetry import setup_telemetry
-from dcs_contracts.workflows import ACQUIRE_TASK_QUEUE
+from dcs_contracts.workflows import ACQUIRE_TASK_QUEUE, TABLE_ADAPTERS
 from dcs_vault import Vault
 
 log = logging.getLogger(__name__)
@@ -57,7 +57,7 @@ SYNCS_AT_ONCE = 4
 SHORT_AT_ONCE = 20
 WAITS_AT_ONCE = 500  # runs waiting for a paired machine: each sleeps, and looks at one row every 15 seconds
 
-_READERS: tuple[BridgeReader, ...] = (TallyReader(), *FOLDER_READERS, TablesReader())
+_READERS: tuple[BridgeReader, ...] = (TallyReader(), *FOLDER_READERS, *map(TablesReader, TABLE_ADAPTERS))
 READERS: dict[str, BridgeReader] = {reader.adapter: reader for reader in _READERS}
 
 

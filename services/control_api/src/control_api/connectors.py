@@ -109,6 +109,7 @@ from dcs_contracts.connector_spec import (
     is_warehouse,
     key_auth,
     oauth_auth,
+    on_the_machine,
     settings_errors,
     typed_host,
 )
@@ -377,7 +378,10 @@ def _active(ctx: OrgContext) -> None:
 
 
 def _wrong_channel(spec: ConnectorSpec, channel: str) -> list[str]:
-    """A database's connector drives a database source only, and an API's an API source (ADR-0154 §2)."""
+    """A database's connector drives a database source only, and an API's an API source (ADR-0154 §2); what only a
+    paired computer reaches is no source of DCS's own to read (ADR-0180)."""
+    if on_the_machine(spec):
+        return ["/connector: read on a paired computer, by DCS Bridge"]
     if is_database(spec) == (channel == "database"):
         return []
     if is_database(spec):
@@ -1302,7 +1306,8 @@ def connector_out(
 
 
 async def list_connectors(state: AppState, ctx: OrgContext) -> list[ConnectorOut]:
-    """Each connector this release ships, at its newest active version, by ID."""
+    """Each connector this release ships, at its newest active version, by ID; not one that DCS Bridge alone reads by,
+    which an owner sets up on their computer (ADR-0180)."""
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
         rows = (
             await session.scalars(select(ConnectorVersion).where(ConnectorVersion.status == "active"))
@@ -1316,7 +1321,8 @@ async def list_connectors(state: AppState, ctx: OrgContext) -> list[ConnectorOut
             newest[row.connector_id] = row
     awaiting = await awaiting_approval(state)
     addresses = await egress_addresses(state, region)
-    return [connector_out(newest[k], awaiting, addresses) for k in sorted(newest)]
+    offered = sorted(k for k, v in newest.items() if not on_the_machine(cast(ConnectorSpec, v.spec)))
+    return [connector_out(newest[k], awaiting, addresses) for k in offered]
 
 
 async def _region(session: AsyncSession, ctx: OrgContext) -> str:
@@ -1333,7 +1339,7 @@ async def get_connector(state: AppState, ctx: OrgContext, connector_id: str) -> 
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
         version = await released(session, connector_id)
         region = await _region(session, ctx)
-    if version is None:
+    if version is None or on_the_machine(cast(ConnectorSpec, version.spec)):
         raise not_found()
     return connector_out(version, await awaiting_approval(state), await egress_addresses(state, region))
 

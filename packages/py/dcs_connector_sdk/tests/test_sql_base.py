@@ -8,6 +8,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from importlib.metadata import entry_points
 from typing import Any
 
 import pytest
@@ -17,6 +18,7 @@ from dcs_connector_sdk.sql import contract_test
 from dcs_connector_sdk.sql.base import TableConnector, Target
 from dcs_connector_sdk.sql.contract_test import Fixture
 from dcs_connector_sdk.sql.discovery import Discovery
+from dcs_connector_sdk.sql.odbc import Odbc
 from dcs_connector_sdk.sql.reading import Chunk, Cursor, PageSize, Position
 from dcs_connector_sdk.sql.testing import SPEC, SYNC, T0
 from dcs_connector_sdk.sql.values import Scalar, encode
@@ -28,6 +30,7 @@ from dcs_connector_sdk.types import (
     StreamDescriptor,
     StreamSelection,
 )
+from dcs_contracts.connector_spec import on_the_machine
 
 KEY = "a-long-enough-key"
 CFG = ResolvedConfig({"path": "shelf"}, "api_key", {"key": KEY})
@@ -215,6 +218,19 @@ def test_failures_are_reasons_and_faults_of_ours_are_not() -> None:
 
     with pytest.raises(KeyError):
         Faulty(nearby).check(CFG)
+
+
+def test_the_connector_of_what_a_driver_on_the_machine_reads() -> None:
+    """It describes, and connects nowhere (ADR-0180): an owner's machine signs in and reads."""
+    odbc = Odbc(nearby)
+    spec = odbc.spec()
+    assert (odbc.id, odbc.version) == (spec["connector"], spec["version"]) == ("odbc", "1.0.0")
+    assert on_the_machine(spec) and spec["database"]["networks"] == ["bridge"]
+    nothing = ResolvedConfig({}, "", {})
+    with pytest.raises(NotImplementedError):
+        odbc.probe(nothing)
+    (shipped,) = [ep for ep in entry_points(group="dcs.database_connectors") if ep.name == "odbc"]
+    assert shipped.load() is Odbc
 
 
 def test_an_engine_that_gives_nothing_reads_nothing() -> None:

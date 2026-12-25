@@ -61,7 +61,7 @@ from dcs_authz import Policy, default_policy
 from dcs_common import context
 from dcs_common.ids import uuid7
 from dcs_common.problem import ProblemError, not_found
-from dcs_contracts.workflows import BRIDGE_CHANNEL, FOLDER_ADAPTERS, SQL_ADAPTER
+from dcs_contracts.workflows import BRIDGE_CHANNEL, FOLDER_ADAPTERS, TABLE_ADAPTERS
 
 log = logging.getLogger(__name__)
 
@@ -224,16 +224,16 @@ async def machine(
 
 def has_tables(source: Source) -> bool:
     """Whether the source reads tables its owner chooses: a database DCS signs in to itself, or one that a paired
-    machine reads (ADR-0178)."""
+    machine reads (ADR-0178), itself or through a driver there (ADR-0180)."""
     return source.channel == "database" or (
-        source.channel == BRIDGE_CHANNEL and (source.config or {}).get("adapter") == SQL_ADAPTER
+        source.channel == BRIDGE_CHANNEL and (source.config or {}).get("adapter") in TABLE_ADAPTERS
     )
 
 
 def subject_of(config: Mapping[str, Any]) -> str | None:
     """What one source alone reads: a company, by its GUID, whatever machine it is on, or a folder or a database as one
     machine offers it."""
-    if config.get("adapter") in (*FOLDER_ADAPTERS, SQL_ADAPTER):
+    if config.get("adapter") in (*FOLDER_ADAPTERS, *TABLE_ADAPTERS):
         return str(config["resource_id"])
     guid = ((config.get("settings") or {}).get("company") or {}).get("guid")
     return guid if isinstance(guid, str) else None

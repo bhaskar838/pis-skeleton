@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sync"
 	"time"
 
@@ -47,12 +46,9 @@ const (
 	firstCap  = 20
 )
 
-// adapters are the kinds of software this agent reads. own are its folders. ODBC is Windows' here.
+// adapters are the kinds of software this agent reads. own are its folders.
 func adapters(files *vault.Vault, own []string, helpers *update.Helpers, log *slog.Logger) []work.Adapter {
-	all := []work.Adapter{tally.New(log), database.New()}
-	if runtime.GOOS == "windows" {
-		all = append(all, database.NewDataSources(helpers.Start))
-	}
+	all := append([]work.Adapter{tally.New(log), database.New()}, dataSources(helpers)...)
 	return append(all, folder.Files(files, own, log), folder.Reports(files, own, log))
 }
 

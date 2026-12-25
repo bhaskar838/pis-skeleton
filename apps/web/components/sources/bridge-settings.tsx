@@ -2,8 +2,8 @@
 
 /**
  * S-08's settings for a source on a paired computer (P5-T8b, ADR-0164): which computer's Tally the company is read in,
- * and from which day, or which folder (P5-T5d, ADR-0168) or database (P5-T5b, ADR-0178) is read. A company itself never
- * changes: another company is another source. The API decides, and its words are shown: nothing moves while a sync runs.
+ * and from which day, or which folder (P5-T5d, ADR-0168), database (P5-T5b, ADR-0178) or ODBC data source (P5-T5c,
+ * ADR-0180) is read. A company itself never changes: another company is another source. The API decides, and its words are shown: nothing moves while a sync runs.
  */
 import type { BridgeSettingsIn, BridgeSource } from "@dcs/api-client";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Input, Notice, Select } from "@dcs/ui";
@@ -34,7 +34,19 @@ const WORDS = {
     about:
       "Choose another place when the database moved, or when its computer was replaced. DCS then reads the chosen tables whole once. A different database is another source: add it on the DCS Bridge page.",
   },
+  odbc: {
+    label: "Access file or data source",
+    choose: "Choose one",
+    hint: "An Access file or an ODBC data source that its owner allows DCS to read.",
+    about:
+      "Choose another place when the file or the data source moved, or when its computer was replaced. DCS then reads the chosen tables whole once. Different data is another source: add it on the DCS Bridge page.",
+  },
 };
+
+function kindOf(adapter: string): keyof typeof WORDS {
+  if (adapter === "odbc") return "odbc";
+  return isFolder(adapter) ? "folder" : isDatabase(adapter) ? "database" : "tally";
+}
 
 export function BridgeSettings({
   sourceId,
@@ -58,7 +70,7 @@ export function BridgeSettings({
   const chosen = places.find((p) => placeKey(p) === place);
   const changed = place !== saved.place || from !== saved.from;
   const disabled = !canWrite || pending;
-  const kind = isFolder(bridge.adapter) ? "folder" : isDatabase(bridge.adapter) ? "database" : "tally";
+  const kind = kindOf(bridge.adapter);
   const words = WORDS[kind];
 
   function submit(e: FormEvent) {

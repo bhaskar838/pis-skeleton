@@ -17,7 +17,7 @@ contract; code validates against these files, not against its own copy of the ru
 | InsightResult v1 (§7.6, §17.6) | `insight_result.v1.json` | P3-T1, ADR-0082 | `dcs_contracts.insight_result` |
 | Tool Fixture v1 (§7.8): a fixture tenant for `dcs-tool` and the contract test (`empty`, `tenant_a`) | `tool_fixture.v1.json` | P3-T3b1, P3-T3b2, ADR-0109 | `dcs_contracts.tool_fixture` |
 | Connector Spec v1 (§5.4): a connector's auth, settings, streams, rate limit and webhooks | `connector_spec.v1.json` | P4-T4a, ADR-0116 | `dcs_contracts.connector_spec` |
-| Connector Spec v2: v1 with databases (`database`, `generated_key_pair`, `hostname` settings) | `connector_spec.v2.json` | P5-T1a1, ADR-0152 | `dcs_contracts.connector_spec` (by `connector_spec_version`) |
+| Connector Spec v2: v1 with databases (`database`, `generated_key_pair`, `hostname` settings; the engine `odbc` that only the Bridge reaches, ADR-0180) | `connector_spec.v2.json` | P5-T1a1, ADR-0152 | `dcs_contracts.connector_spec` (by `connector_spec_version`) |
 | Bridge Protocol v1 (§5.9): the Bridge Agent, the relay and the acquire worker | `bridge/v1/bridge.proto` | P5-T3a, ADR-0157 | `dcs_contracts.bridge.v1` (generated, with the extra `bridge`); Go: `packages/go/bridge_protocol` |
 
 ## Rules

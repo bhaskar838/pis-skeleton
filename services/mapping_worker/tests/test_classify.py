@@ -12,6 +12,7 @@ from mapping_worker import names
 from mapping_worker.calibration import RULES, SIMILARITY, Calibration, Table
 from mapping_worker.classify import (
     DATE_ONLY,
+    DAY_OF,
     DISAGREE,
     SINGLE_COLUMN,
     Match,
@@ -85,7 +86,8 @@ def test_columns_and_keys(make: Any) -> None:
         (Column("d", "date", format="%d/%m/%Y", ambiguous=True), ("%d/%m/%Y", 0.7)),
         (Column("d", "datetime", format="%d/%m/%Y %H:%M:%S"), ("%d/%m/%Y", 0.9)),
         (Column("d", "datetime", format="%m/%d/%Y %I:%M %p"), ("%m/%d/%Y", 0.9)),
-        (Column("d", "datetime", format="ISO 8601"), (None, 0.0)),
+        (Column("d", "datetime", format="ISO 8601"), ("ISO 8601", DAY_OF)),
+        (Column("d", "datetime", format="epoch_seconds"), (None, 0.0)),
         (Column("d", "text"), (None, 0.0)),
     ],
 )

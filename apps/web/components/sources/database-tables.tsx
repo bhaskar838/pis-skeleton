@@ -33,8 +33,8 @@ import { chosenTables } from "@/lib/sources";
 export interface DatabaseTablesProps {
   sourceId: string;
   connector?: string;
-  /** A paired computer reads it, not DCS itself: what is in the way is that computer's. */
-  office?: boolean;
+  /** What a paired computer reads it by, when DCS does not itself: what is in the way is that computer's. */
+  office?: string;
   /** What DCS last found; null: it has not looked yet. */
   initial: SourceTables | null;
   chosen: TableChoice[];
@@ -51,12 +51,20 @@ export interface DatabaseTablesProps {
   polls?: number;
 }
 
+/** Why there may be no table to choose, by who looked: DCS, or a computer by one of its adapters. */
+function noTables(office: string | undefined): string {
+  if (!office) return "DCS found no table its user may read. Run the snippet's GRANT lines for the schema that holds your tables, then look again.";
+  return office === "odbc"
+    ? "The computer found no table in it that DCS may read. Check on the DCS Bridge page there that this is the right file or data source, then look again."
+    : "The computer found no table the database's user may read. Give the user saved there the right to read the schema that holds your tables, then look again.";
+}
+
 const NONE: SourceTables = { tables: [], left_out: 0, found_at: null, looked_at: null, reason: null };
 
 export function DatabaseTables({
   sourceId,
   connector,
-  office = false,
+  office,
   initial,
   chosen,
   canWrite,
@@ -151,7 +159,7 @@ export function DatabaseTables({
   const missing = held.found_at ? missingTables(picks, held.tables) : [];
   const matching = findTables(held.tables, query).filter((t) => !onlyChosen || Boolean(picks[t.stream]));
   const shown = matching.slice(0, SHOWN_MAX);
-  const reason = office ? bridgeReason(held.reason, "sql") : databaseReason(held.reason, connector);
+  const reason = office ? bridgeReason(held.reason, office) : databaseReason(held.reason, connector);
 
   return (
     <section className="flex flex-col gap-3" aria-label="Tables to read">
@@ -246,11 +254,7 @@ export function DatabaseTables({
           {count >= TABLES_MAX ? <Notice>One source reads at most {TABLES_MAX} tables.</Notice> : null}
         </>
       ) : held.found_at && !busy ? (
-        <Notice tone="warning">
-          {office
-            ? "The computer found no table the database's user may read. Give the user saved there the right to read the schema that holds your tables, then look again."
-            : "DCS found no table its user may read. Run the snippet's GRANT lines for the schema that holds your tables, then look again."}
-        </Notice>
+        <Notice tone="warning">{noTables(office)}</Notice>
       ) : null}
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {done ? <Notice tone="success">Saved. The next sync reads these tables.</Notice> : null}

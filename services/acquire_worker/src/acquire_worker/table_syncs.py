@@ -1,8 +1,9 @@
 """A database in an office, looked at and synced by the Bridge Agent beside it (P5-T5b2, ADR-0178).
 
-A source of channel ``bridge`` whose adapter is ``sql``. Its ``catalog_id`` names the engine, whose connector's spec
-says how tables become streams; ``config`` holds the machine, the resource and, as a database's does, the owner's
-``tables`` (and ``settings_at``, when it was last moved to another machine)::
+A source of channel ``bridge`` whose adapter is ``sql``, or ``odbc`` for what a driver there reads (ADR-0180). Its
+``catalog_id`` names the engine, whose connector's spec says how tables become streams (``odbc``'s is ``odbc``);
+``config`` holds the machine, the resource and, as a database's does, the owner's ``tables`` (and ``settings_at``, when
+it was last moved to another machine)::
 
     {"adapter": "sql", "agent_id": "...", "resource_id": "...", "settings": {},
      "tables": [{"stream": "orders", "cursor": "updated_at", "key": []}]}
@@ -104,6 +105,7 @@ from dcs_contracts.connector_spec import ConnectorSpec
 from dcs_contracts.workflows import (
     BRIDGE_CHANNEL,
     SQL_ADAPTER,
+    TABLE_ADAPTERS,
     DiscoverSourceInput,
     DiscoverSourceResult,
     SyncSourceInput,
@@ -420,7 +422,7 @@ class TableSyncActivities:
 
     def _database(self, source: Any) -> ShippedDatabase:
         """The connector whose spec describes the source's engine; refused where it is not a database's in an office."""
-        if source.channel != BRIDGE_CHANNEL or (source.config or {}).get("adapter") != SQL_ADAPTER:
+        if source.channel != BRIDGE_CHANNEL or (source.config or {}).get("adapter") not in TABLE_ADAPTERS:
             raise refused("the source is not a database read over the Bridge")
         if source.status == "deleted":
             raise refused("the source is deleted")

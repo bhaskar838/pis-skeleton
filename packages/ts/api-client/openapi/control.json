@@ -903,7 +903,7 @@
         "description": "What DCS reads on a paired machine (P5-T8b, ADR-0164): never an address, a folder's place or a password, which\nonly that machine knows.",
         "properties": {
           "adapter": {
-            "description": "tally, files (a folder), report_spool (a folder of printed reports) or sql (a database)",
+            "description": "tally, files (a folder), report_spool (a folder of printed reports), sql (a database) or odbc (an Access file or an ODBC data source)",
             "title": "Adapter",
             "type": "string"
           },
@@ -932,7 +932,7 @@
                 "type": "null"
               }
             ],
-            "description": "A database's (ADR-0178): the connector whose tables it has, such as postgres",
+            "description": "A database's (ADR-0178): the connector whose tables it has, such as postgres; odbc for what a driver on the machine reads (ADR-0180)",
             "title": "Engine"
           },
           "from_day": {

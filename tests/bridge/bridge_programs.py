@@ -27,21 +27,24 @@ from control_api.testing import BRIDGE_PAIRING_KEY, seed_bridge_job
 from dcs_contracts.bridge.v1 import bridge_pb2 as pb
 
 REPO = Path(__file__).parents[2]
+ODBC_STAND_IN = (
+    "odbcstandin"  # the agent, whose Access files are SQLite's: Access' own driver is Windows' alone
+)
 
 
 @cache
-def built(module: str, command: str, version: str = "", keys: str = "") -> Path:
+def built(module: str, command: str, version: str = "", keys: str = "", tags: str = "") -> Path:
     """The program, built from this tree (Go's own cache makes the second time quick). ``version`` and ``keys``: a
-    release of the agent (ADR-0169)."""
+    release of the agent (ADR-0169); ``tags``: Go's, for a build with a part of it stood in for (``ODBC_STAND_IN``)."""
     go = shutil.which("go")
     if go is None:
         assert "CI" not in os.environ, "CI's job installs Go"
         pytest.skip("Go is not installed")
-    out = REPO / ".tools" / "bridge" / "-".join(filter(None, (Path(command).name, version)))
+    out = REPO / ".tools" / "bridge" / "-".join(filter(None, (Path(command).name, version, tags)))
     set_by_the_build = {"main.version": version, "dcs-pis.app/bridge/agent/internal/update.Keys": keys}
     flags = " ".join(f"-X {name}={value}" for name, value in set_by_the_build.items() if value)
     made = subprocess.run(  # noqa: S603 - our own program
-        [go, "build", "-ldflags", flags, "-o", str(out), command],
+        [go, "build", "-tags", tags, "-ldflags", flags, "-o", str(out), command],
         cwd=REPO / module,
         env={**os.environ, "GOTOOLCHAIN": "local"},
         capture_output=True,

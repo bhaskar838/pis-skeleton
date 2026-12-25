@@ -1,0 +1,28 @@
+# Microsoft Access (database). Checked against the vendor's documentation on 2026-12-25 (P5-T5c).
+id: microsoft_access
+display_name: Microsoft Access
+vendor_url: https://www.microsoft.com/microsoft-365/access
+aliases: [MS Access, Access database, Access]
+categories: [database]
+deployment: desktop
+regions_common: [global]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: NONE
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  bridge:
+    adapter: odbc
+  file:
+    formats: [other]
+cbm_template: null
+verified_source: https://learn.microsoft.com/en-us/sql/odbc/microsoft/desktop-database-drivers-architecture
+verified_at: "2026-12-25"
+notes: "A database in one file (.mdb, .accdb), which many smaller programs keep their data in. Read where it lies, by
+  DCS Bridge, with the ODBC driver of Windows (32-bit, .mdb) or of Office."

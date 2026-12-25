@@ -171,6 +171,8 @@ MARIADB = known(
         (known(), "FILE", ("BRIDGE", "CONCIERGE"), ["FILE", "BRIDGE"]),
         (None, "FILE", ("BRIDGE", "CONCIERGE"), ["FILE", "BRIDGE"]),
         (known(adapter="files", engine="sqlite"), "BRIDGE", ("FILE",), ["BRIDGE", "FILE"]),
+        # an engine DCS has no connector of, through the driver its owner's computer has (ADR-0180)
+        (known(adapter="odbc", engine="firebird"), "BRIDGE", ("DATABASE", "FILE"), ["BRIDGE", "FILE"]),
         (None, "BRIDGE", ("FILE",), ["FILE"]),  # the operator took the entry off the catalog
     ],
 )
@@ -189,7 +191,7 @@ def test_the_releases_seeds_reach_the_bridge_by_their_own_adapter_or_their_engin
     found = {e.id: adapter_of(e.doc) for e in read(catalog_dir())}
     assert found["tally_prime"] == "tally" and found["quickbooks_desktop"] == "quickbooks_desktop"
     assert found["postgres"] == "sql" and found["matomo"] == "sql"  # Matomo keeps its data in MySQL
-    assert found["sqlite"] == "files" and found["firebird"] == "odbc"
+    assert found["sqlite"] == "files" and found["firebird"] == found["microsoft_access"] == "odbc"
     assert found["mongodb"] is None and found["razorpay"] is None
     assert set(ADAPTER_OF) <= {
         (e.doc["channels"].get("database") or {}).get("engine") for e in read(catalog_dir())

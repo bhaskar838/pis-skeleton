@@ -20,7 +20,9 @@ names the entity or one of its synonyms (P2-T4d).
 * **Confidence**: lower when another entity scores almost as high, or when the target rests on a single column.
 
 A timestamp field (a check-in's time) reads a date-and-time column in a format ``parse_datetime`` reads (P2-T6b1), or
-a date column, at ``DATE_ONLY``: its time of day is not known, so the rule reads it as midnight.
+a date column, at ``DATE_ONLY``: its time of day is not known, so the rule reads it as midnight. A date field (an
+invoice's) reads a date-and-time column too, as the day it falls on: Access, SQL Server's older types and many programs
+keep every date with a time (ADR-0180).
 
 **Similarity** (P2-T4b, ADR-0060): how close the dataset is to each entity in meaning (``similarity.EntityIndex``).
 It chooses among the entities the rules find close, those scoring at least ``CLOSE`` times the best: each by its
@@ -61,6 +63,7 @@ OWNERS = frozenset(
     {"party", "person"}
 )  # what other dimensions belong to: addresses, identifiers, memberships
 DATE_ONLY = 0.8  # a date column for a timestamp field: the time of day is not known
+DAY_OF = 0.9  # a date-and-time column for a date field: the time is let go
 WEIGHT = 0.75  # similarity against the rules' score, both scaled to 0..1 (ADR-0060)
 DISAGREE = 0.6  # the most the confidence can be when the rules and the similarity point at different entities
 
@@ -111,17 +114,20 @@ class Classification:
 
 
 def date_format(column: Column) -> tuple[str | None, float]:
-    """The ``parse_date`` format for the column and how sure it is: a date column's format; a date-and-time
-    column's date part (``parse_date`` drops the time); none for ISO 8601 or text."""
+    """The format a date field reads the column by, and how sure it is: a date column's own; a date-and-time column's
+    date part (``parse_date`` drops the time), or ``ISO 8601``, whose times may have an offset: ``rules.value`` takes
+    the day in the business's time zone. None for epochs, times alone and text."""
     fmt = column.format
     if fmt is None or column.inferred_type not in ("date", "datetime"):
         return None, 0.0
     sure = 0.7 if column.ambiguous else 1.0
     if column.inferred_type == "date":
         return fmt, sure
+    if fmt == formats.ISO_DATETIME_NAME:
+        return fmt, min(sure, DAY_OF)
     for time in (" %H", " %I"):
         if time in fmt:
-            return fmt.split(time, 1)[0], min(sure, 0.9)
+            return fmt.split(time, 1)[0], min(sure, DAY_OF)
     return None, 0.0
 
 

@@ -78,7 +78,7 @@ describe("paired computers", () => {
     expect(resourceState("unreachable", "files").label).toBe("Cannot be reached");
     expect(resourceState("ready", "files").label).toBe("Ready");
     expect(["files", "report_spool", "tally", "sql", undefined].map(isFolder)).toEqual([true, true, false, false, false]);
-    expect(["sql", "odbc", "tally", "files", null].map(isDatabase)).toEqual([true, false, false, false, false]);
+    expect(["sql", "odbc", "tally", "files", null].map(isDatabase)).toEqual([true, true, false, false, false]);
   });
 
   it("writes a pairing code as it is read aloud", () => {
@@ -103,6 +103,12 @@ describe("paired computers", () => {
     const agents = [agent({ resources: [shop, resource({ id: "r5", adapter: "sql", label: "Stock", engine: "mssql" })] })];
     expect(placesOf("sql", agents, "postgres").map((p) => p.label)).toEqual(["Shop on ACCOUNTS-PC"]);
     expect(placesOf("sql", agents)).toHaveLength(2);
+  });
+
+  it("offers an Access file every place a driver reads, which names no engine", () => {
+    const file = resource({ id: "r6", adapter: "odbc", label: "billing.mdb" });
+    const shop = resource({ id: "r4", adapter: "sql", label: "Shop", engine: "postgres" });
+    expect(placesOf("odbc", [agent({ resources: [shop, file] })], "odbc").map((p) => p.label)).toEqual(["billing.mdb on ACCOUNTS-PC"]);
   });
 });
 
@@ -136,6 +142,11 @@ describe("a source's computer", () => {
       help: OFFICE_DATABASE_REASONS.unauthorized?.help,
     });
     expect(machineState(machine(), "sql")).toEqual({ label: "Ready", tone: "success" });
+    expect(machineState(machine({ state: "driver_missing" }), "odbc")).toEqual({
+      label: "Needs a driver",
+      tone: "danger",
+      help: expect.stringContaining("Access Database Engine"),
+    });
   });
 
   it("asks nothing of anybody when it can be read", () => {
@@ -229,9 +240,13 @@ describe("why a sync over the Bridge stopped", () => {
   it("nor where a database is", () => {
     const codes = [...Object.keys(BRIDGE_REASONS), ...Object.keys(OFFICE_DATABASE_REASONS)].filter((code) => code !== "company_not_loaded");
     for (const code of codes) {
-      const text = JSON.stringify(bridgeReason(code, "sql"));
-      expect(text, code).not.toMatch(/Tally|first day|folder|snippet|DCS's address/);
+      for (const adapter of ["sql", "odbc"]) {
+        const text = JSON.stringify(bridgeReason(code, adapter));
+        expect(text, code).not.toMatch(/Tally|first day|folder|snippet|DCS's address/);
+      }
     }
+    expect(bridgeReason("unreachable", "odbc")?.help).toContain("Access file");
+    expect(bridgeReason("table_not_found", "odbc")).toBe(bridgeReason("table_not_found", "sql"));
     expect(bridgeReason("unreachable", "sql")?.title).toBe("The database did not answer");
     expect(bridgeReason("table_too_large", "sql")).toBe(DATABASE_REASONS.table_too_large);
     expect(bridgeReason("agent_offline", "sql")?.title).toBe("The computer is offline"); // the same for whatever is read

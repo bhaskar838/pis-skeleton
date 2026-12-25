@@ -13,9 +13,11 @@ Each matched column becomes the plainest expression of its field's type:
 | money | ``to_minor(parse_amount(col, "<locale>"), <currency>)``, and the entity's ``currency`` field is set: the |
 | | dataset's currency column, else the books' currency; no rule without either |
 | date | ``parse_date(col, "<the profiled format>")``; an unpivot's month header gets its day first: |
-| | ``parse_date(concat("1 ", trim(col("Date"))), "%d %b-%y")`` (``padded``, P2-T6b2) |
+| | ``parse_date(concat("1 ", trim(col("Date"))), "%d %b-%y")`` (``padded``, P2-T6b2); a date-and-time column in |
+| | ISO 8601 as the day in the country's zone: ``local_date(parse_datetime(col, "ISO 8601", "<zone>"), "<zone>")`` |
 | timestamp | ``parse_datetime(col, "<the profiled format>", "<the country's zone>")``; a date column is read as |
-| | midnight. A country with several zones gets no zone (UTC), and the field at most ``NO_ZONE`` (P2-T6b1) |
+| | midnight. A country with several zones gets no zone (UTC), and the field at most ``NO_ZONE`` (P2-T6b1); so does |
+| | a date taken from such a column |
 
 A child's reference to the target is ``ref(<target>)``. A child with a required field no column fills is not created
 (P2-T6b1): its columns stay in ``attributes``, a note says so, and the target still loads.
@@ -51,7 +53,7 @@ from dataclasses import replace
 
 from dcs_cbm.model import MAPPABLE_COMMON, CbmField, EntityDef, FieldType
 from dcs_dsl import Expr, Literal, Name, unparse
-from dcs_dsl.formats import AMOUNT_LOCALES
+from dcs_dsl.formats import AMOUNT_LOCALES, ISO_DATETIME_NAME
 from mapping_worker import names
 from mapping_worker.classify import MIN_SCORE, Classification, Match, date_format, datetime_format
 from mapping_worker.facts import AMOUNT_FORMATS, Column, Dataset, Locale
@@ -64,6 +66,7 @@ CURRENCY = "currency"
 # parse_amount's locales differ only in the decimal mark (ADR-0043): one of each.
 POINT_LOCALE, COMMA_LOCALE = "en_US", "de_DE"
 NO_ZONE = 0.6  # a timestamp read as UTC because the organisation's country has several time zones
+UTC = "UTC"
 # A cell that is only a total's label, in the DSL's regex subset (ADR-0064), and as Python reads the profile's values.
 TOTAL_LABEL = r"(?i)^\s*(grand\s*total|sub\s*-?\s*total|total)\s*:?\s*$"
 TOTAL_TEXT = re.compile(TOTAL_LABEL.removeprefix("(?i)"), re.IGNORECASE)
@@ -107,6 +110,20 @@ def padded(column: Column) -> Expr:
     return call("concat", *(p for p in (before, call("trim", col(column.name)), after) if p != ""))
 
 
+def moment(column: Column, fmt: str, locale: Locale) -> Expr:
+    """The column's date and time; one without an offset is in the organisation's zone, where that is known."""
+    zone = locale.time_zone
+    read = padded(column)
+    return call("parse_datetime", read, fmt, zone) if zone else call("parse_datetime", read, fmt)
+
+
+def zoned(spec: CbmField, column: Column) -> bool:
+    """Whether what the field holds depends on the time zone its column is read in."""
+    if spec.type is FieldType.TIMESTAMP:
+        return True
+    return spec.type is FieldType.DATE and column.format == ISO_DATETIME_NAME
+
+
 def value(spec: CbmField, column: Column, locale: Locale, currency: Expr | None) -> Expr | None:
     """The rules' expression for a field of ``spec`` read from ``column``; None where no rule fits (a money field
     without a currency, a date column without a format, a phone without the country's region)."""
@@ -133,14 +150,14 @@ def value(spec: CbmField, column: Column, locale: Locale, currency: Expr | None)
             return call("to_minor", call("parse_amount", c, amount_locale(column, locale)), currency)
         case FieldType.DATE:
             fmt, _ = date_format(column)
+            if fmt == ISO_DATETIME_NAME:
+                return call("local_date", moment(column, fmt, locale), locale.time_zone or UTC)
             return call("parse_date", padded(column), fmt) if fmt else None
         case FieldType.TIMESTAMP:
             fmt, _ = datetime_format(column)
             if fmt is None:  # pragma: no cover - classify.fit gives these no match
                 return None
-            zone = locale.time_zone
-            value = padded(column)
-            return call("parse_datetime", value, fmt, zone) if zone else call("parse_datetime", value, fmt)
+            return moment(column, fmt, locale)
         case _:  # pragma: no cover - classify.fit gives these no match
             return None
 
@@ -168,7 +185,7 @@ def entity_fields(
             notes.append(f"{entity.table}.{match.field}: no rule for column {match.column!r} in this locale")
             continue
         confidence = match.score
-        if specs[match.field].type is FieldType.TIMESTAMP and locale.time_zone is None:
+        if locale.time_zone is None and zoned(specs[match.field], dataset.column(match.column)):
             confidence = min(confidence, NO_ZONE)
             notes.append(
                 f"{entity.table}.{match.field}: times without an offset are read as UTC, as the organisation's "

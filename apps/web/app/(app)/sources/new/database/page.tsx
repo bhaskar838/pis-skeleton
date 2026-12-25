@@ -14,7 +14,8 @@ import { listText } from "@/lib/sources";
 export const metadata: Metadata = { title: "Connect a database" };
 
 // S-04's engine picker (P5-T8a, ADR-0156): the engines this release ships a connector for, and no others. One in an office,
-// closed to the internet, is DCS Bridge's to read (P5-T5b, ADR-0178).
+// closed to the internet, is DCS Bridge's to read (P5-T5b, ADR-0178), and so is an Access file or whatever else a driver there
+// reads (P5-T5c, ADR-0180).
 export default async function DatabasesPage() {
   const { membership } = await requireContext();
   if (!can(membership, "sources:write")) return <ForbiddenState />;
@@ -66,7 +67,11 @@ export default async function DatabasesPage() {
         </p>
       ) : null}
       <p className="mt-6 text-sm text-muted-foreground">
-        Another database? More engines are coming. Until then,{" "}
+        Microsoft Access, or another database?{" "}
+        <Link href="/sources/bridge" className="text-primary underline-offset-4 hover:underline">
+          DCS Bridge
+        </Link>{" "}
+        reads an Access file on your computer, and any database that computer has an ODBC driver for. Or{" "}
         <Link href="/sources/upload" className="text-primary underline-offset-4 hover:underline">
           upload exports of its tables
         </Link>

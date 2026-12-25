@@ -16,7 +16,10 @@ from acquire_worker.connectors import (
     over_https,
     spec_sha256,
 )
+from acquire_worker.table_syncs import TablesReader
 from acquire_worker.testing import SHOP_SPEC, Shop
+from acquire_worker.worker import READERS
+from dcs_connector_sdk.sql.odbc import Odbc
 from dcs_connector_sdk.sql.testing import SPEC as LITE_SPEC
 from dcs_connector_sdk.sql.testing import Lite
 from dcs_contracts.connector_spec import WAREHOUSES, is_warehouse
@@ -56,6 +59,7 @@ def test_the_image_ships_the_workspaces_connectors() -> None:
         "meta_ads",
         "mongodb",
         "mysql",
+        "odbc",
         "odoo",
         "onedrive",
         "paypal",
@@ -91,6 +95,16 @@ def test_a_source_reaches_only_a_connector_of_its_own_channel() -> None:
     assert (database.id, database.version) == ("lite", "1.0.0") and len(registry) == 2
     assert registry.of("api", "lite") is None and registry.of("database", "shop") is None
     assert registry.of("upload", "shop") is None and registry.of("database", None) is None
+
+
+def test_what_only_the_bridge_reads_is_no_source_of_dcs_own() -> None:
+    """Its spec describes the tables an agent finds; a source that names it for DCS to read is refused (ADR-0180)."""
+    registry = ConnectorRegistry({}, {"odbc": Odbc})
+    described = registry.database("odbc")
+    assert described is not None and described.spec["database"]["default_namespaces"] == ["dbo", "public"]
+    assert registry.of("database", "odbc") is registry.of("api", "odbc") is None
+    tables = {adapter for adapter, reader in READERS.items() if isinstance(reader, TablesReader)}
+    assert tables == {"sql", "odbc"} and all(r.adapter == adapter for adapter, r in READERS.items())
 
 
 class NotLite(Lite):

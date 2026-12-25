@@ -13,7 +13,7 @@ from dcs_dsl import compile_expr, install, unparse
 from dcs_dsl.formats import TIME_ZONES
 from dcs_dsl.sql import DUCKDB
 from dcs_dsl.types import DslType
-from mapping_worker.classify import DATE_ONLY, Recall, classify
+from mapping_worker.classify import DATE_ONLY, DAY_OF, Recall, classify
 from mapping_worker.facts import COUNTRY_ZONES, Column, Dataset, Locale
 from mapping_worker.proposal import UNPIVOTED, Proposal, call, col, columns_read
 from mapping_worker.rules import (
@@ -284,6 +284,35 @@ def test_a_country_with_several_time_zones(make: Any, entities: dict[str, Entity
     assert (
         "payment.paid_at: times without an offset are read as UTC, as the organisation's country has more than "
         "one time zone" in proposal.notes
+    )
+
+
+@pytest.mark.parametrize(
+    ("country", "expr", "confidence"),
+    [
+        (
+            "IN",
+            'local_date(parse_datetime(col("Invoice Date"), "ISO 8601", "Asia/Kolkata"), "Asia/Kolkata")',
+            DAY_OF,
+        ),
+        ("US", 'local_date(parse_datetime(col("Invoice Date"), "ISO 8601"), "UTC")', NO_ZONE),
+    ],
+)
+def test_a_date_kept_with_a_time_is_its_day(
+    country: str, expr: str, confidence: float, make: Any, entities: dict[str, EntityDef]
+) -> None:
+    """P5-T5c: Access has no other kind of date."""
+    data = make(
+        Column("Invoice Number", "text", 0, 400),
+        Column("Invoice Date", "datetime", format="ISO 8601"),
+        Column("Status", "text"),
+        name="invoices",
+    )
+    proposal = rule_draft(data, entities, Locale(country, "INR"))
+    found = proposal.fields["invoice"]["issued_on"]
+    assert (proposal.target, found.expr, found.confidence) == ("invoice", expr, confidence)
+    assert any(n.startswith("invoice.issued_on: times without an offset") for n in proposal.notes) == (
+        country == "US"
     )
 
 

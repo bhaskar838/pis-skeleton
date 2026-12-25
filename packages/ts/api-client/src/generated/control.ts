@@ -2496,7 +2496,7 @@ export interface components {
         BridgeSourceOut: {
             /**
              * Adapter
-             * @description tally, files (a folder), report_spool (a folder of printed reports) or sql (a database)
+             * @description tally, files (a folder), report_spool (a folder of printed reports), sql (a database) or odbc (an Access file or an ODBC data source)
              */
             adapter: string;
             /**
@@ -2508,7 +2508,7 @@ export interface components {
             company: components["schemas"]["TallyCompanyRef"] | null;
             /**
              * Engine
-             * @description A database's (ADR-0178): the connector whose tables it has, such as postgres
+             * @description A database's (ADR-0178): the connector whose tables it has, such as postgres; odbc for what a driver on the machine reads (ADR-0180)
              */
             engine?: string | null;
             /**

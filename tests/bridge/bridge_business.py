@@ -149,7 +149,10 @@ async def working(
     tables = TableSyncActivities(sync, bridge)
 
     async def look(inp: Any) -> Any:  # what control-api waits for (`DiscoverSourceWorkflow`)
-        return await ActivityEnvironment().run(tables.look, inp)
+        run = ActivityEnvironment()
+        # a job asked now is named after its workflow's run, which here is the same one for every test
+        run.info = replace(run.info, workflow_run_id=str(uuid.uuid4()))
+        return await run.run(tables.look, inp)
 
     state, ours = control.state, control.settings
     state.workflows.handlers[DISCOVER_SOURCE_WORKFLOW] = look

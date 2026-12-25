@@ -554,7 +554,7 @@ async function Streams({ source, orgId, canWrite }: { source: Source; orgId: str
           sourceId={source.id}
           initial={held.data}
           connector={source.database?.connector}
-          office={Boolean(source.bridge)}
+          office={source.bridge?.adapter}
           chosen={chosen}
           canWrite={canWrite}
           lookFirst={Boolean(source.bridge?.machine) && canWrite && held.data.looked_at === null}
@@ -644,7 +644,7 @@ async function Schedule({ source, orgId, canWrite }: { source: Source; orgId: st
 }
 
 // A paired computer's source: where its company is read, and from which day (P5-T8b), or which folder (P5-T5d) or
-// database (P5-T5b).
+// database (P5-T5b; an Access file or an ODBC data source: P5-T5c).
 async function PlaceSettings({ source, orgId, canWrite }: { source: Source; orgId: string; canWrite: boolean }) {
   if (!source.bridge) return null;
   const agents = await call<BridgeAgent[]>("/v1/bridge/agents", { org: orgId });

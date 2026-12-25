@@ -1171,7 +1171,8 @@ class BridgeSourceOut(BaseModel):
     only that machine knows."""
 
     adapter: str = Field(
-        description="tally, files (a folder), report_spool (a folder of printed reports) or sql (a database)"
+        description="tally, files (a folder), report_spool (a folder of printed reports), sql (a database) or odbc "
+        "(an Access file or an ODBC data source)"
     )
     agent_id: uuid.UUID
     resource_id: uuid.UUID
@@ -1181,7 +1182,8 @@ class BridgeSourceOut(BaseModel):
     )
     engine: str | None = Field(
         default=None,
-        description="A database's (ADR-0178): the connector whose tables it has, such as postgres",
+        description="A database's (ADR-0178): the connector whose tables it has, such as postgres; odbc for what a "
+        "driver on the machine reads (ADR-0180)",
     )
     tables: list[TableChoiceOut] | None = Field(
         default=None, description="A database's: the tables chosen; none: the source does not sync"

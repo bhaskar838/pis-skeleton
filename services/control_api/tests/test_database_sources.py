@@ -48,6 +48,7 @@ from control_api.workflows.inputs import (
 )
 from dcs_connector_sdk.sql.catalog import to_bytes
 from dcs_connector_sdk.sql.discovery import Discovery
+from dcs_connector_sdk.sql.odbc import SPEC as ODBC
 from dcs_connector_sdk.types import ColumnInfo, StreamDescriptor
 from dcs_contracts.connector_spec import CREDENTIAL_HOSTS
 from dcs_contracts.workflows import (
@@ -1489,6 +1490,56 @@ async def test_a_database_in_an_office_is_read_once_and_may_be_another_of_its_ki
     second = await in_the_office(control, org, office, name="Billing now")
     r = await patch(control, org, second, {"bridge": there})
     assert r.status_code == 409 and r.json()["source_id"] == src["id"]
+
+
+async def test_an_access_file_or_a_data_source_is_such_a_database(
+    control: Any, cluster: Any, org: dict[str, Any], worker: Worker
+) -> None:
+    """What a driver on the computer reads (ADR-0180): its connector is ``odbc``, whatever the driver is for."""
+    await seed_connector(cluster, ODBC)
+    await seed_connector(cluster, NEARBY)
+    file = {**SHOP, "id": str(uuid.uuid4()), "adapter": "odbc", "label": "billing.mdb", "engine": None}
+    dsn = {**file, "id": str(uuid.uuid4()), "label": "Old ERP"}
+    office = await seed_agent(cluster, org["id"], resources=[SHOP, file, dsn])
+    src = await in_the_office(control, org, office, resource_id=file["id"])
+    made = src["bridge"]
+    assert (made["adapter"], made["engine"], made["tables"]) == ("odbc", "odbc", [])
+    assert made["company"] is made["from_day"] is None
+    row = await stored(control, src)
+    assert (row.catalog_id, row.config["tables"]) == ("odbc", [])
+
+    out = await looked(control, org, src)
+    assert (out["connector"], len(out["tables"]["tables"])) == ("odbc", 3)
+    chosen = [{"stream": "salary_slips", "cursor": "updated_at", "key": []}]
+    r = await patch(control, org, src, {"tables": chosen})
+    assert r.status_code == 200 and r.json()["bridge"]["tables"] == chosen, r.text
+    twice = {"channel": "bridge", "name": "Twice", "agent_id": str(office), "resource_id": file["id"]}
+    r = await control.client.post("/v1/sources", json=twice, headers=org["headers"])
+    assert r.status_code == 409 and r.json()["type"].endswith("/database-already-read")
+    where = {"agent_id": str(office), "resource_id": SHOP["id"]}  # one the agent reads itself
+    r = await patch(control, org, src, {"bridge": where})
+    assert r.status_code == 422
+    assert r.json()["errors"] == [
+        "/bridge/resource_id: not an Access file or a data source that computer lets DCS read"
+    ]
+    r = await patch(control, org, src, {"bridge": {**where, "resource_id": dsn["id"]}})
+    assert r.status_code == 200 and r.json()["bridge"]["machine"]["label"] == "Old ERP", r.text
+    assert "settings_at" in (await stored(control, src)).config  # read whole from now on
+
+    r = await control.client.post(f"/v1/sources/{src['id']}/sync", headers=org["headers"])
+    assert r.status_code == 202, r.text
+    assert worker.fields == []
+
+    # It is nothing DCS signs in to itself: S-03 and S-04 do not offer it, and no database source is made of it.
+    every = (await control.client.get("/v1/connectors", headers=org["headers"])).json()
+    assert "odbc" not in {c["connector"] for c in every} and "postgres" in {c["connector"] for c in every}
+    assert (await control.client.get("/v1/connectors/odbc", headers=org["headers"])).status_code == 404
+    for channel in ("database", "api"):
+        sent = {"channel": channel, "name": "Direct", "connector": "odbc", "auth_type": "basic"}
+        more: dict[str, Any] = {"settings": {}, "credentials": {"password": "x"}}
+        r = await control.client.post("/v1/sources", json=sent | more, headers=org["headers"])
+        assert r.status_code == 422, r.text
+        assert r.json()["errors"] == ["/connector: read on a paired computer, by DCS Bridge"]
 
 
 async def test_a_database_in_an_office_syncs_at_night_once_its_tables_are_chosen(

@@ -12,6 +12,8 @@ a spec against its schema and then what a schema cannot say:
 - a database's streams are the tables discovery finds, so it lists none and takes no webhooks; a database read only
   on the machine (``transport`` ``file``) is reached only through the Bridge, and ``https`` and ``file`` take no SSH
   tunnel;
+- a way to sign in, and the snippet that makes DCS's read-only user, are left out only by a database that nothing but
+  the Bridge reaches (``on_the_machine``): its owner signs in there (ADR-0180);
 - an auth type appears once, and field names are unique within it;
 - no name is both an auth field and a setting: a secret never travels as a setting, and a setting is never written
   only (P4-Q7);
@@ -40,7 +42,10 @@ SCHEMA_FILE = VERSIONS[LATEST]
 SCHEMA_ID = "urn:dcs-pis:contract:connector_spec:v2"
 SPEC_VERSION = LATEST
 KEY_AUTH = ("api_key", "api_key_pair", "basic", "bearer_token")
-ENGINES = ("postgres", "mysql", "mariadb", "mssql", "oracle", "mongodb", "sqlite", "bigquery", "snowflake")
+ENGINES = (
+    *("postgres", "mysql", "mariadb", "mssql", "oracle", "mongodb", "sqlite", "bigquery", "snowflake"),
+    "odbc",  # whatever a driver on the machine reads (ADR-0180)
+)
 WAREHOUSES = ("bigquery", "snowflake")  # engines asked over their vendor's HTTPS address (``is_warehouse``)
 CREDENTIAL_HOSTS = (
     "@hosts"  # sealed beside a credential's fields (``credential_hosts``); no field has such a name
@@ -127,7 +132,7 @@ class Database(TypedDict):
     namespace: Literal["schema", "database", "dataset"]
     transport: Literal["tls", "https", "file"]
     networks: list[Literal["direct", "ssh", "bridge"]]
-    snippet: Snippet
+    snippet: NotRequired[Snippet]
     default_namespaces: NotRequired[list[str]]
 
 
@@ -189,6 +194,8 @@ def spec_errors(doc: Any) -> list[str]:
     for i, stream in enumerate(doc["streams"]):
         if stream.get("history") == "from_connection" and stream["cursor_field"] is None:
             errors.append(f"/streams/{i}/cursor_field: a stream served from connection reads changes")
+    if not doc["auth"] and (database is None or database["networks"] != ["bridge"]):
+        errors.append("/auth: minItems")
     types = [a["type"] for a in doc["auth"]]
     errors += [f"/auth/{i}/type: unique" for i, t in enumerate(types) if t in types[:i]]
     settings = doc["config_schema"]["properties"]
@@ -230,12 +237,20 @@ def _database_errors(doc: dict[str, Any], database: dict[str, Any]) -> list[str]
         errors.append("/database/networks: an SSH tunnel carries the engine's own protocol only")
     if database["transport"] == "tls" and "direct" in networks and not doc.get("hosts"):
         errors.append("/hosts: a database reached directly names its host setting")
+    if "snippet" not in database and networks != ["bridge"]:
+        errors.append("/database/snippet: required")
     return errors
 
 
 def takes_ssh(spec: ConnectorSpec) -> bool:
     """Whether the engine can be reached through an SSH server of its owner's (ADR-0175)."""
     return is_database(spec) and "ssh" in spec["database"]["networks"]
+
+
+def on_the_machine(spec: ConnectorSpec) -> bool:
+    """Whether its owner's machine signs in, and nothing else can (no ``auth``): DCS has no address, user or password of
+    it, and a source of channel ``database`` cannot be made of it (ADR-0180)."""
+    return is_database(spec) and not spec["auth"]
 
 
 def is_warehouse(spec: ConnectorSpec) -> bool:

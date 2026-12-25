@@ -128,8 +128,8 @@ from dcs_contracts.workflows import (
     DRIVE_LISTING_PURPOSE,
     DROP_INBOX_ACTIVITY,
     READ_CHANNELS,
-    SQL_ADAPTER,
     SYNCED_CHANNELS,
+    TABLE_ADAPTERS,
     WEBHOOK_SECRET_FIELD,
     BrowseDriveInput,
     BrowseDriveResult,
@@ -352,7 +352,7 @@ class SyncActivities:
         config = source.config or {}
         if bridge:
             adapter = str(config.get("adapter"))
-            if adapter == SQL_ADAPTER:  # its engine's connector describes it, whoever reads it (ADR-0178)
+            if adapter in TABLE_ADAPTERS:  # its engine's connector describes it, whoever reads it (ADR-0178)
                 engine = self.connectors.database(source.catalog_id)
                 if engine is None:
                     return None

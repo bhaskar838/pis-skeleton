@@ -233,7 +233,7 @@ async def test_databases_and_the_bridge_are_offered_where_this_deployment_has_th
             "Numbat Old Server",
             api={},
             deployment="self_hosted",
-            channels={"database": {"engine": "informix"}},
+            channels={"database": {"engine": "mssql"}},
         ),
         entry(
             f"nt_{tag}",
@@ -243,6 +243,13 @@ async def test_databases_and_the_bridge_are_offered_where_this_deployment_has_th
             channels={"bridge": {"adapter": "tally"}},
         ),
         entry(f"nl_{tag}", "Numbat Later", api={}, channels={"database": {"engine": later}}),
+        entry(  # DCS has no driver of its own for this one, but its owner's computer may (ADR-0180)
+            f"nd_{tag}",
+            "Numbat Older Server",
+            api={},
+            deployment="self_hosted",
+            channels={"database": {"engine": "informix"}},
+        ),
     ]
     async with owner(cluster) as conn:
         await load(conn, seeds, retire_absent=False)
@@ -257,6 +264,7 @@ async def test_databases_and_the_bridge_are_offered_where_this_deployment_has_th
         ("BRIDGE", False, "FILE", ["FILE"], ["DATABASE", "FILE"], None, "HIGH"),
         ("BRIDGE", True, "BRIDGE", ["BRIDGE", "FILE"], ["FILE"], None, "HIGH"),
         ("DATABASE", False, "FILE", ["FILE"], ["FILE"], None, "MED"),
+        ("BRIDGE", True, "BRIDGE", ["BRIDGE", "FILE"], ["DATABASE", "FILE"], None, "HIGH"),
     ]
 
     # S-02 says the same of each system: what this deployment can read it with.
@@ -270,6 +278,7 @@ async def test_databases_and_the_bridge_are_offered_where_this_deployment_has_th
         (None, None, None),
         (None, None, "tally"),
         (None, None, None),
+        (None, None, "odbc"),
     ]
 
     # A connector that ships after the plan was made is offered by the same plan, and an entry taken away is not.

@@ -1,5 +1,6 @@
 """Sources on a paired machine: a company in Tally on its owner's computer (P5-T8b, ADR-0164), a folder there
-(P5-T5d, ADR-0168) or a database in the office (P5-T5b2, ADR-0178), chosen on S-07.
+(P5-T5d, ADR-0168), a database in the office (P5-T5b2, ADR-0178), or an Access file or ODBC data source there
+(P5-T5c2, ADR-0180), chosen on S-07.
 
 - ``companies`` asks a machine which companies are open in its Tally (``ListTallyCompaniesWorkflow``). One question runs
   at a time per Tally: a second request waits for the same answer. A company's name stays in the job's row, which is
@@ -9,6 +10,7 @@
   as its owner offers it there: which one, and which kinds of file, only that machine knows. Once each, too, as is a
   database, whose engine is the source's ``catalog_id``: the connector of that name says how its tables become streams.
   It syncs nothing until its owner has chosen among the tables the machine finds in it (``control_api.databases``).
+  What a driver there reads is such a database too: its connector is ``odbc``, whatever the driver is for.
 - ``moved`` is what may change of it: the machine that reads it (a new computer, paired again) and the first day of its
   vouchers. The company never does. A folder's source may be read from another folder, whose files are then all asked
   for: those DCS has, it knows by their bytes. A database's may be read from another of the same engine, whose tables
@@ -20,6 +22,7 @@
      "settings": {"company": {"guid": "...", "name": "..."}, "from_day": "2024-04-01", "year_starts": 4}}
     {"adapter": "files", "agent_id": "...", "resource_id": "...", "settings": {}}
     {"adapter": "sql", "agent_id": "...", "resource_id": "...", "settings": {}, "tables": []}
+    {"adapter": "odbc", "agent_id": "...", "resource_id": "...", "settings": {}, "tables": []}
 """
 
 from __future__ import annotations
@@ -57,7 +60,9 @@ from dcs_contracts.workflows import (
     BRIDGE_CHANNEL,
     FOLDER_ADAPTERS,
     LIST_COMPANIES_WORKFLOW,
+    ODBC_ADAPTER,
     SQL_ADAPTER,
+    TABLE_ADAPTERS,
     ListCompaniesInput,
     ListCompaniesResult,
 )
@@ -68,14 +73,19 @@ TALLY: Final = "tally"
 CATALOG_ID: Final = {
     TALLY: "tally_prime"
 }  # the catalog entry a source of the adapter is of; a folder's is of none, a database's its engine's
-ADAPTERS: Final = (TALLY, *FOLDER_ADAPTERS, SQL_ADAPTER)  # what a source can be made of
-KINDS: Final = {TALLY: "a Tally", SQL_ADAPTER: "a database"}  # in words; a folder's are not here
+ADAPTERS: Final = (TALLY, *FOLDER_ADAPTERS, *TABLE_ADAPTERS)  # what a source can be made of
+KINDS: Final = {  # in words; a folder's are not here
+    TALLY: "a Tally",
+    SQL_ADAPTER: "a database",
+    ODBC_ADAPTER: "an Access file or a data source",
+}
+DATABASE_TAKEN: Final = ("database-already-read", "DCS reads this database already.")
 TAKEN: Final = {  # what a second source of one thing is told
     TALLY: (
         "company-already-read",
         "DCS reads this company already. Change that source to read it on another computer.",
     ),
-    SQL_ADAPTER: ("database-already-read", "DCS reads this database already."),
+    **dict.fromkeys(TABLE_ADAPTERS, DATABASE_TAKEN),
 }
 FOLDER_TAKEN: Final = ("folder-already-read", "DCS reads this folder already.")
 COMPANIES_WAIT: Final = timedelta(seconds=45)
@@ -105,6 +115,14 @@ async def place(
         wanted = KINDS.get(adapters[0], "such a folder") if len(adapters) == 1 else "something"
         raise invalid([f"{under}/resource_id: not {wanted} that computer lets DCS read"])
     return resource
+
+
+def connector_of(offered: Mapping[str, Any]) -> str | None:
+    """The connector whose spec says how the tables of what a machine offers become streams; None: it has none."""
+    if offered["adapter"] == SQL_ADAPTER:
+        engine: str | None = offered["engine"]
+        return engine
+    return ODBC_ADAPTER if offered["adapter"] == ODBC_ADAPTER else None
 
 
 async def companies(
@@ -239,9 +257,9 @@ async def create(state: AppState, ctx: OrgContext, body: BridgeSourceIn) -> Sour
                 "resource_id": str(body.resource_id),
                 "settings": _wanted(adapter, body, await session.get(Org, ctx.org_id)),
             }
-            engine = offered["engine"] if adapter == SQL_ADAPTER else None
-            if engine is not None:
-                if not await source_schedules.shipped(session, engine):
+            engine = connector_of(offered)
+            if adapter in TABLE_ADAPTERS:
+                if engine is None or not await source_schedules.shipped(session, engine):
                     raise invalid(["/resource_id: not a kind of database this release reads"])
                 config["tables"] = []
             already = (await read_already(session, ctx)).get(subject_of(config) or "")
@@ -301,7 +319,7 @@ async def check_change(
     offered = await place(session, ctx, wanted.agent_id, wanted.resource_id, (adapter,), "/bridge")
     if adapter == TALLY:
         return
-    if adapter == SQL_ADAPTER and offered["engine"] != source.catalog_id:
+    if adapter in TABLE_ADAPTERS and connector_of(offered) != source.catalog_id:
         raise invalid(["/bridge/resource_id: another kind of database"])
     if wanted.from_day is not None:
         raise invalid(["/bridge/from_day: only a Tally has one"])

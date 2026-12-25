@@ -77,7 +77,7 @@ describe("PairedComputers (S-07)", () => {
       agents: [
         agent(),
         agent({ id: "a2", hostname: "BRANCH", online: false, resources: [] }),
-        agent({ id: "a3", hostname: "STORE", resources: [{ id: "r3", adapter: "odbc", label: "Billing", state: "ready", engine: null }] }),
+        agent({ id: "a3", hostname: "STORE", resources: [{ id: "r3", adapter: "newer" as "odbc", label: "Billing", state: "ready", engine: null }] }),
       ],
     });
     const office = screen.getByRole("group", { name: "ACCOUNTS-PC" });
@@ -182,6 +182,17 @@ describe("PairedComputers (S-07)", () => {
     expect(props.connect).toHaveBeenCalledWith({ channel: "bridge", name: "Shop", agent_id: "a1", resource_id: "r4" });
   });
 
+  it("makes an Access file a source as it does a database", async () => {
+    const file = { id: "r5", adapter: "odbc" as const, label: "billing.mdb", state: "ready" as const, engine: null };
+    const made = { ...SOURCE, bridge: { adapter: "odbc", engine: "odbc", tables: [] } } as unknown as Source;
+    const props = computers({ agents: [agent({ resources: [file] })], connect: vi.fn().mockResolvedValue({ ok: true, source: made }) });
+    expect(screen.getByText("Access or ODBC data source")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Read billing.mdb" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose its tables" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/sources/s1?tab=streams"));
+    expect(props.connect).toHaveBeenCalledWith({ channel: "bridge", name: "billing.mdb", agent_id: "a1", resource_id: "r5" });
+  });
+
   it("links the folder that is read already, and offers a reader nothing", () => {
     const folder = { id: "r3", adapter: "report_spool" as const, label: "Day end", state: "unreachable" as const, engine: null };
     computers({ canWrite: false, agents: [agent({ resources: [{ ...folder, source_id: "s4" }, { ...folder, id: "r4", label: "Month end" }] })] });
@@ -283,6 +294,13 @@ describe("a source on a paired computer (S-08)", () => {
     expect(screen.queryByLabelText("Vouchers from")).toBeNull();
     expect(screen.getByRole("option", { name: "Choose a database" })).toBeTruthy();
     expect(screen.getByText(/reads the chosen tables whole once/)).toBeTruthy();
+    expect(screen.queryByText(/Tally\b(?! on)|folder/)).toBeNull();
+  });
+
+  it("may read an Access file elsewhere", () => {
+    const file = { ...bridge, adapter: "odbc", engine: "odbc", tables: [], company: null, from_day: null };
+    render(<BridgeSettings sourceId="s1" bridge={{ ...file, machine: null }} places={places.slice(1)} canWrite save={vi.fn()} />);
+    expect(screen.getByLabelText("Access file or data source")).toBeTruthy();
     expect(screen.queryByText(/Tally\b(?! on)|folder/)).toBeNull();
   });
 

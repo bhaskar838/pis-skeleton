@@ -11,9 +11,8 @@
     "connector": { "$ref": "#/$defs/connector_id" },
     "version": { "$ref": "#/$defs/semver" },
     "auth": {
-      "description": "The ways an owner can sign in, the preferred first. At most one of each type.",
+      "description": "The ways an owner can sign in, the preferred first. At most one of each type. Empty only for a database that nothing but the Bridge reaches: its owner signs in on the machine (ADR-0180).",
       "type": "array",
-      "minItems": 1,
       "maxItems": 4,
       "items": { "$ref": "#/$defs/auth" }
     },
@@ -295,10 +294,11 @@
       "description": "How a database connector reaches its engine (SPEC §5.6, ADR-0152).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["engine", "namespace", "transport", "networks", "snippet"],
+      "required": ["engine", "namespace", "transport", "networks"],
       "properties": {
         "engine": {
-          "enum": ["postgres", "mysql", "mariadb", "mssql", "oracle", "mongodb", "sqlite", "bigquery", "snowflake"]
+          "description": "odbc: whatever a driver on the machine reads (ADR-0180).",
+          "enum": ["postgres", "mysql", "mariadb", "mssql", "oracle", "mongodb", "sqlite", "bigquery", "snowflake", "odbc"]
         },
         "namespace": {
           "description": "What holds a source's tables: schemas of one database (Postgres, SQL Server, Oracle, Snowflake), the database itself (MySQL, MariaDB, MongoDB, SQLite) or datasets of a project (BigQuery).",
@@ -323,7 +323,7 @@
           "items": { "enum": ["direct", "ssh", "bridge"] }
         },
         "snippet": {
-          "description": "What the owner runs to make DCS's read-only user. Placeholders: {{user}}, {{password}}, {{database}}, {{namespace}}, {{public_key}}.",
+          "description": "What the owner runs to make DCS's read-only user; left out only where nothing but the Bridge reaches the database. Placeholders: {{user}}, {{password}}, {{database}}, {{namespace}}, {{public_key}}.",
           "type": "object",
           "additionalProperties": false,
           "required": ["language", "text"],

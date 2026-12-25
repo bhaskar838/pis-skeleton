@@ -119,7 +119,9 @@ Commit format: conventional commits.
   read its own catalog (`catalogue`, `reflect`) and say what a key is ordered by (`ordered`); `discovery.identifies`: which
   unique index may serve as a key (never a partial one or one over an expression) (ADR-0171). `sql.base.TableConnector`
   is what every engine shares (`DatabaseConnector` is it over SQLAlchemy), `reading` its words, `tls` its context: an
-  engine without SQL is a `TableConnector` (ADR-0172). `nested.keyed` gives each item of a row's lists `_key` and
+  engine without SQL is a `TableConnector` (ADR-0172). `sql/odbc.py`'s `Odbc` (ADR-0180) connects nowhere: the spec of what
+  an ODBC driver on a client's computer reads, without `auth` (`connector_spec.on_the_machine`: never a source DCS signs in
+  to). `nested.keyed` gives each item of a row's lists `_key` and
   `_parent_key`, the same in every read; `database_manifest` names `_key` as such a table's key. `warehouse.Warehouse`
   (ADR-0173) is a `TableConnector` over the vendor's HTTPS API: it is given a guarded `requests` session as an API's
   connector is, `render` writes a statement of `statements` in its dialect, `signed` signs a JWT (`fingerprint`: its
@@ -389,7 +391,9 @@ Commit format: conventional commits.
     Tally's GUID), or a folder on a machine (`FOLDER_ADAPTERS`, ADR-0168: no settings, one source each, hourly by
     `wheels.folder_sync_minutes`; a firing that finds its machine away makes no run), or a database in the office (`sql`,
     ADR-0178: `catalog_id` is its engine, whose connector must be shipped; `tables` as a database source's; one source
-    each; a change of machine sets `settings_at`). `companies` asks the machine now (`ListTallyCompaniesWorkflow` through
+    each; a change of machine sets `settings_at`), or an Access file or ODBC data source there (`odbc`, ADR-0180: its
+    `catalog_id` is always `odbc`, whatever the driver is for). What asks whether a source has tables asks for
+    `TABLE_ADAPTERS` (`dcs_contracts.workflows`), never for `sql`. `companies` asks the machine now (`ListTallyCompaniesWorkflow` through
     `WorkflowStarter.join`); the names stay in `bridge_job.result`, never in a workflow's answer, a log or the audit. `bridge.machine` finds a resource,
     `bridge.unreadable` says why a source cannot be read. `source_schedules`: an interval of whole days on a machine fires
     at night in the organisation's time zone (`at_night`), its job held out of office hours for `wheels.bridge_hold_hours`;
@@ -544,7 +548,8 @@ Commit format: conventional commits.
   changed, is mapped afresh for review). The key a batch's manifest names (`Dataset.key`, ADR-0155) is the source key,
   before any guess and the model's. Else a
   mapping template first (`templated`, ADR-0067: a known export gets the template's version, with no classifier and
-  no model). Otherwise rules first (`classify`, `rules`: timestamps through `parse_datetime`, subtotal row filters,
+  no model). Otherwise rules first (`classify`, `rules`: timestamps through `parse_datetime`, a date kept with a time as its
+  day in the business's time zone (ADR-0180), subtotal row filters,
   children the rows cannot fill left out, the records a row names as parents; `wide`: a sheet with a column per
   month is read as its unpivot, Mapping Spec v2; ADR-0066), with a local embedding model's similarity as the second
   signal (`embeddings`, `similarity`, ADR-0060: pinned and checksummed, in the image's `mapping` target; `make
@@ -634,7 +639,7 @@ Commit format: conventional commits.
   datasets, not streams. S-07 `sources/bridge`
   (P5-T8b, ADR-0164): `lib/bridge.ts` words a computer's state (`machineState`), its reasons (`bridgeReason`: a new reason
   of the agent, the relay or the worker needs words, a test checks) and a company's form, a folder in words of its own
-  (`isFolder`, `FOLDER_REASONS`, ADR-0168) and a database too (`isDatabase`, `OFFICE_DATABASE_REASONS`, ADR-0178), whose
+  (`isFolder`, `FOLDER_REASONS`, ADR-0168) and a database too (`isDatabase`, `OFFICE_DATABASE_REASONS`, ADR-0178; an Access file or data source: `ODBC_REASONS`), whose
   tables are chosen on S-08's Tables tab (`chosenTables`, `readTables` in `lib/sources.ts` serve both kinds of database);
   `components/sources/` `bridge-computers.tsx` pairs, lists, asks for the companies, reads a folder or a database and
   removes, `bridge-settings.tsx` is S-08's. A synced source
@@ -691,13 +696,14 @@ Commit format: conventional commits.
   `update.Helpers` starts the process: the agent's own program (`dcs-bridge odbc`), or for 32-bit drivers
   `cmd/dcs-bridge-odbc`, which `scripts/go.sh agent` builds and embeds (tag `odbc32`). `odbctest` is a driver over SQLite
   for every system's tests; on Windows they read `testdata/*.mdb` with its real ones (`DCS_ODBC_HELPER32`: the 32-bit
-  program, as CI's `agent-windows` makes it).
+  program, as CI's `agent-windows` makes it). `cmd/dcs-bridge/sources.go` offers the adapter on Windows; the tag
+  `odbcstandin` builds an agent for `tests/bridge` whose Access files are SQLite's (ADR-0180), never one to install.
   `internal/folder` (ADR-0168): a folder's new and changed files, for both kinds of folder: each once it holds still, the
   oldest first; `ledger.go` remembers what was sent and by which job, and counts only a job DCS says it kept; no file name in
   a log; `share_windows.go` signs in to a share.
   `tests/bridge/test_tally_core.py` takes two companies from the simulator through agent, relay and every worker to core,
-  `test_folder_core.py` a folder and printed reports, `test_database_core.py` a PostgreSQL; `bridge_business.py` is every
-  worker's work, for all of them
+  `test_folder_core.py` a folder and printed reports, `test_database_core.py` a PostgreSQL, `test_access_core.py` an
+  Access file (`ODBC_STAND_IN`); `bridge_business.py` is every worker's work, for all of them
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `tests/e2e` — Playwright: a journey per phase (`specs/phaseN.spec.ts`, CI's `e2e-smoke`) and demos (`demo/`, by
   hand). The `staff` setup project does the staff's first login, once per stack; specs work as staff through

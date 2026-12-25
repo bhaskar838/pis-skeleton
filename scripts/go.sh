@@ -52,7 +52,7 @@ lint() {
   local dir
   # with the tests that need a database too (tests/bridge runs them)
   for dir in $(modules); do
-    (cd "$dir" && golangci-lint run --build-tags integration --config "$OLDPWD/.golangci.yml" ./...)
+    (cd "$dir" && golangci-lint run --build-tags integration,odbcstandin --config "$OLDPWD/.golangci.yml" ./...)
   done
   on_windows golangci-lint run --config ../.golangci.yml ./...
 }

@@ -786,6 +786,8 @@ FOLDER_ADAPTERS = (
     "report_spool",
 )  # its adapters that read a folder, as the agent names them (ADR-0168)
 SQL_ADAPTER = "sql"  # its adapter that reads a database's tables (ADR-0177)
+ODBC_ADAPTER = "odbc"  # the one that reads what a driver there does: an Access file, a data source (ADR-0179)
+TABLE_ADAPTERS = (SQL_ADAPTER, ODBC_ADAPTER)  # whose sources are tables their owner chooses
 READ_CHANNELS = ("api", "database")  # the sources the acquire worker reads itself, with a credential it holds
 SYNCED_CHANNELS = (*READ_CHANNELS, BRIDGE_CHANNEL)  # every source with syncs and a schedule
 

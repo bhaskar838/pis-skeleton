@@ -22,6 +22,10 @@ dependencies = [
   "sqlalchemy>=2.0.36",
 ]
 
+# A database connector with no engine to bring a package for: only the Bridge reads it (ADR-0180)
+[project.entry-points."dcs.database_connectors"]
+odbc = "dcs_connector_sdk.sql.odbc:Odbc"
+
 [build-system]
 requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"

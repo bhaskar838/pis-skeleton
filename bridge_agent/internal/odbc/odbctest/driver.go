@@ -19,7 +19,7 @@ import (
 	"dcs-pis.app/bridge/agent/internal/odbc"
 )
 
-// Driver is the driver, and its one data source.
+// Driver is the driver, and its one data source; or, of Files, the one each connection names.
 type Driver struct {
 	About odbc.About
 	// Keyed: it tells of primary keys, and of columns that are never empty. Access' driver does neither.
@@ -37,6 +37,11 @@ type Driver struct {
 	db *sql.DB
 }
 
+var about = odbc.About{System: "SQLITE", Driver: "a test's", Quote: "`"}
+
+// Files is a driver that opens the SQLite file a connection string names (DBQ), as Access' opens an Access file.
+func Files() *Driver { return &Driver{About: about} }
+
 // New is a driver whose data source holds what the statements make.
 func New(t testing.TB, statements ...string) *Driver {
 	t.Helper()
@@ -50,7 +55,7 @@ func New(t testing.TB, statements ...string) *Driver {
 			t.Error(err)
 		}
 	})
-	d := &Driver{db: db, About: odbc.About{System: "SQLITE", Driver: "a test's", Quote: "`"}}
+	d := &Driver{db: db, About: about}
 	d.Do(t, statements...)
 	return d
 }
@@ -101,7 +106,7 @@ func (d *Driver) Start(int) (odbc.Process, error) {
 			d.mu.Lock()
 			d.Opened = append(d.Opened, asked.Connection)
 			d.mu.Unlock()
-			return open{d}, d.before(odbc.Connecting)
+			return d.open(asked.Connection)
 		})
 		_, _ = questions.CloseWithError(err), answers.CloseWithError(err)
 		d.mu.Lock()
@@ -118,11 +123,31 @@ func (d *Driver) before(question string) error {
 	return d.Before(question)
 }
 
-type open struct{ *Driver }
+func (d *Driver) open(connection string) (odbc.Source, error) {
+	if err := d.before(odbc.Connecting); err != nil || d.db != nil {
+		return open{d, d.db}, err
+	}
+	_, named, _ := strings.Cut(connection, "DBQ=")
+	file, _, _ := strings.Cut(named, ";")
+	db, err := sql.Open("sqlite", "file:"+file+"?mode=ro")
+	if err != nil {
+		return nil, trouble(odbc.Connecting, err)
+	}
+	return open{d, db}, nil
+}
+
+type open struct {
+	*Driver
+	db *sql.DB
+}
 
 func (o open) About() odbc.About { return o.Driver.About }
 
-func (o open) Close() {}
+func (o open) Close() {
+	if o.Driver.db == nil {
+		_ = o.db.Close() //nolint:errcheck // read only
+	}
+}
 
 // types are ODBC's numbers for the types a test's tables may have.
 var types = map[string]int{
