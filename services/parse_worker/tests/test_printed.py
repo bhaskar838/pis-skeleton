@@ -164,6 +164,15 @@ def test_other_text_is_none(text: str) -> None:
     assert not looks_printed(text, ".txt", 0)
 
 
+@pytest.mark.parametrize("quote", ['"', "'"])
+@pytest.mark.parametrize("separator", [",", ";", "\t"])
+def test_a_line_break_in_a_value_makes_no_report_of_a_table(quote: str, separator: str) -> None:
+    """Found by ``test_csv_dialects``: most of its lines are pieces of records."""
+    rows = [["A", "B", "C", "D", "E"], *[["0", "", "", "", ""]] * 4, *[["0", "", "", "\n", ""]] * 4]
+    text = "\r\n".join(separator.join(f"{quote}{cell}{quote}" for cell in row) for row in rows)
+    assert not looks_printed(text, ".csv", 0)
+
+
 def test_columns_one_space_apart_between_rules_are_a_report() -> None:
     lines = [f"{n:>6}.25 {n:02d}/04/2025 HOTEL {n * 37}" for n in range(1, 9)]
     text = NL.join(["-" * 34, "     Rate Date       Party Name", "-" * 34, *lines, "-" * 34])

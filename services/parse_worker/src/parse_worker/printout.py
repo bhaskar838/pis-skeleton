@@ -173,6 +173,8 @@ def spans(line: str) -> list[Span]:
 PRINTED_NAMES = frozenset({".prn", ".lst", ".lis", ".rpt", ".spl"})
 _LOOKED_AT = 400  # lines
 _SEPARATORS = {",": re.compile(r"(?<!\d),|,(?!\d)"), ";": re.compile(";"), "\t": re.compile("\t")}
+# A value in quotes. A line break or a separator in it is the value's own.
+_QUOTED = re.compile(r"""(?<![^,;\t\r\n])(["'])(?:(?!\1).|\1\1)*?\1(?=[,;\t\r\n]|\Z)""", re.S)
 
 
 def _separated(lines: list[str]) -> bool:
@@ -211,7 +213,8 @@ def looks_printed(text: str, extension: str | None, codes: int) -> bool:
     written = [line for line in lines if line]
     rules = [line for line in written if is_rule(line)]
     said = [line for line in written if not is_rule(line)]
-    if not said or _separated([line for line in _pages(text)[:_LOOKED_AT] if line.strip()]):
+    records = [line for line in _pages(_QUOTED.sub("x", text))[:_LOOKED_AT] if line.strip()]
+    if not said or _separated(records):
         return False
     drawn = len(rules) >= 2 or any(len(spans_of_rule(line)) >= 3 for line in rules)
     if _barred(said) and not drawn:
