@@ -57,6 +57,7 @@ def reader() -> Path:
 class Answer:
     end: pb.JobFinished
     parts: list[bytes]
+    why: str = ""  # it failed, in the agent's own words
 
     @property
     def rows(self) -> list[dict[str, Any]]:
@@ -78,6 +79,8 @@ class Offer:
     database: str
     user: str
     password: str
+    schema: str = ""
+    old: bool = False  # Oracle's: read it as a server of before release 12 is
 
 
 def ask(
@@ -102,10 +105,11 @@ def ask(
         "computer": offer.host,
         "port": str(offer.port),
         "database": offer.database,
+        "schema": offer.schema,
         "user": offer.user,
         "password": offer.password,
     }
-    given = {"Offer": typed, "Folder": str(folder), "State": f"RESOURCE_STATE_{state}"}
+    given = {"Offer": typed, "Folder": str(folder), "State": f"RESOURCE_STATE_{state}", "Old": offer.old}
     ran = subprocess.run(  # noqa: S603 - built above
         [str(reader()), "-test.run", "TestJobsOnARealServer", "-test.v"],
         cwd=AGENT / "internal" / "database",
@@ -120,7 +124,10 @@ def ask(
     for name in jobs:
         end = json_format.Parse((folder / f"{name}.end.json").read_text(encoding="utf-8"), pb.JobFinished())
         parts = sorted(folder.glob(f"{name}.*.part"), key=lambda p: int(p.suffixes[-2][1:]))
-        answers[name] = Answer(end, [p.read_bytes() for p in parts])
+        why = folder / f"{name}.why"
+        answers[name] = Answer(
+            end, [p.read_bytes() for p in parts], why.read_text(encoding="utf-8") if why.exists() else ""
+        )
     return answers
 
 
@@ -171,6 +178,6 @@ def same_table(found: pb.FoundTable, stream: StreamDescriptor) -> None:
 
 def same_rows(ours: list[dict[str, Any]], theirs: list[dict[str, Any]], at: object) -> None:
     """Value by value, with each value's type: 1 is not true, nor "1"."""
-    assert len(ours) == len(theirs), at
+    assert len(ours) == len(theirs), (at, len(ours), len(theirs))
     for mine, his in zip(ours, theirs, strict=True):
         assert {k: (type(v), v) for k, v in mine.items()} == {k: (type(v), v) for k, v in his.items()}, at

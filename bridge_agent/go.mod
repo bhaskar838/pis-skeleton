@@ -9,6 +9,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/klauspost/compress v1.21.0
+	github.com/sijms/go-ora/v2 v2.9.0
 	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/text v0.45.0

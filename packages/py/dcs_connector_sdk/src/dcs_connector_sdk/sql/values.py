@@ -43,6 +43,10 @@ class TooLargeError(Exception):
     """A value above the cap: kept as null and counted (``value_too_large``)."""
 
 
+class LeftOut:
+    """What a connector reads where it had the server leave a value out, because it is above the cap."""
+
+
 def _duration(value: timedelta) -> str:
     total = Decimal(value.days * 86_400 + value.seconds) + Decimal(value.microseconds) / Decimal(1_000_000)
     sign = "-" if total < 0 else ""
@@ -112,10 +116,10 @@ def _json(value: Any) -> str:
 def encode(value: Any, max_bytes: int = DEFAULT_MAX_BYTES) -> Scalar:
     """``value`` as DCS keeps it. Raises ``TooLargeError`` above ``max_bytes`` (encoded), ``TypeError`` for a type no
     engine returns."""
-    if value is None or isinstance(value, bool):
+    if value is None or isinstance(value, bool | int):
         return value
-    if isinstance(value, int):
-        return value
+    if isinstance(value, LeftOut):
+        raise TooLargeError
     if isinstance(value, float | Decimal):
         return _number(value)
     if isinstance(value, str):

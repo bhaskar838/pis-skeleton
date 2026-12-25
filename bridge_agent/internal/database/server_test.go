@@ -24,9 +24,13 @@ func TestJobsOnARealServer(t *testing.T) {
 		Offer  map[string]string
 		Folder string
 		State  string
+		Old    bool // read as a server of before Oracle 12 is
 	}
 	if err := json.Unmarshal([]byte(os.Getenv("DCS_TEST_DATABASE")), &asked); err != nil {
 		t.Fatal(err)
+	}
+	if asked.Old {
+		oracleFetches = 99
 	}
 	it := New()
 	resource, err := it.Offer(asked.Offer)
@@ -56,7 +60,9 @@ func TestJobsOnARealServer(t *testing.T) {
 			}
 			end, err := it.Do(t.Context(), resource, spec, out)
 			if err != nil {
-				t.Logf("%v", err)
+				if err := os.WriteFile(name+".why", []byte(err.Error()), 0o600); err != nil {
+					t.Fatal(err)
+				}
 				end = &bridgev1.JobFinished{Outcome: bridgev1.JobOutcome_JOB_OUTCOME_FAILED, Reason: reasonOf(err)}
 			}
 			for i, part := range out.texts {

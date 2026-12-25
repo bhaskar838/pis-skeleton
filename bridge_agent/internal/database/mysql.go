@@ -39,11 +39,7 @@ func (mysqlEngine) port() uint16 { return 3306 }
 // open signs in, with TLS where the server has it, as postgres.open does (P5-Q8). Servers of an office can be old: one
 // whose TLS nothing speaks any more is read without.
 func (mysqlEngine) open(ctx context.Context, at reach, within limits) (session, error) {
-	s, answered, err := mysqlSignIn(ctx, at, within, &tls.Config{
-		InsecureSkipVerify: true, //nolint:gosec // nobody issues certificates in an office
-		MinVersion:         tls.VersionTLS10,
-		CipherSuites:       everyCipher(),
-	})
+	s, answered, err := mysqlSignIn(ctx, at, within, everyTLS())
 	var said *mysql.MySQLError
 	if err != nil && answered && !errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil &&
 		!errors.As(err, &said) && !mysqlUnsupported(err) {
@@ -59,11 +55,17 @@ func (mysqlEngine) open(ctx context.Context, at reach, within limits) (session, 
 	return s, nil
 }
 
-func everyCipher() (all []uint16) {
+// everyTLS is TLS with a server of an office, which can be old.
+func everyTLS() *tls.Config {
+	var ciphers []uint16
 	for _, suite := range append(tls.CipherSuites(), tls.InsecureCipherSuites()...) {
-		all = append(all, suite.ID)
+		ciphers = append(ciphers, suite.ID)
 	}
-	return all
+	return &tls.Config{
+		InsecureSkipVerify: true, //nolint:gosec // nobody issues certificates in an office
+		MinVersion:         tls.VersionTLS10,
+		CipherSuites:       ciphers,
+	}
 }
 
 // mysqlSignIn also says whether anybody answered at that address.

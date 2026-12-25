@@ -10,7 +10,7 @@ import (
 
 const plans = "../../../contracts/examples/bridge/read_plans.json"
 
-var dialects = map[string]*dialect{"postgres": postgresWords, "mysql": mysqlWords, "mssql": mssqlWords, "oracle": oracleWords}
+var dialects = map[string]*dialect{"postgres": postgresWords, "mysql": mysqlWords, "mssql": mssqlWords, "oracle": oracleWords(0, false)}
 
 type plan struct {
 	Tables []struct {

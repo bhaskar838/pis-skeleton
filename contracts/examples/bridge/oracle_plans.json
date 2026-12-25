@@ -1,0 +1,169 @@
+{
+  "note": "How a column C of a table T is asked for and compared, for each type of Oracle's, and the queries of its data dictionary, as dcs_connector_oracle writes them. Made by connectors/oracle/tests/test_oracle_plans.py (DCS_UPDATE_GOLDEN=1); the Bridge Agent's tests check that it writes the same. ? is where a value is bound. `old`: `after` for a server without FETCH FIRST, which the agent alone reads.",
+  "largest": 1000,
+  "catalogue": {
+    "tables": "SELECT name, kind, estimated FROM (SELECT t.table_name AS name, t.num_rows AS estimated, CASE WHEN EXISTS (SELECT 1 FROM all_mviews m WHERE m.owner = t.owner AND m.mview_name = t.table_name) THEN 'VIEW' ELSE 'TABLE' END AS kind FROM all_tables t WHERE t.owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') AND t.temporary = 'N' AND t.nested = 'NO' AND t.secondary = 'N' AND t.dropped = 'NO' AND (t.iot_type IS NULL OR t.iot_type = 'IOT') AND NOT EXISTS (SELECT 1 FROM all_mview_logs l WHERE l.log_owner = t.owner AND l.log_table = t.table_name) UNION ALL SELECT v.view_name, NULL, 'VIEW' FROM all_views v WHERE v.owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')) WHERE name IS NOT NULL",
+    "columns": "SELECT name, field, kind, made_by, bytes_, chars, counted, digits, scale, nullable, place FROM (SELECT c.table_name AS name, c.column_name AS field, c.data_type AS kind, c.data_type_owner AS made_by, c.data_length AS bytes_, c.char_length AS chars, c.char_used AS counted, c.data_precision AS digits, c.data_scale AS scale, c.nullable AS nullable, c.column_id AS place FROM all_tab_columns c WHERE c.owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') AND c.column_id IS NOT NULL) WHERE name IS NOT NULL",
+    "keys": "SELECT name, index_name, kind, unique_, field, place FROM (SELECT k.table_name AS name, k.constraint_name AS index_name, k.constraint_type AS kind, 1 AS unique_, c.column_name AS field, c.position AS place FROM all_constraints k JOIN all_cons_columns c ON c.owner = k.owner AND c.constraint_name = k.constraint_name WHERE k.owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') AND k.constraint_type IN ('P', 'U') AND k.status = 'ENABLED' AND k.validated = 'VALIDATED') WHERE name IS NOT NULL",
+    "indexes": "SELECT name, index_name, unique_, field, place FROM (SELECT i.table_name AS name, i.index_name AS index_name, CASE i.uniqueness WHEN 'UNIQUE' THEN 1 ELSE 0 END AS unique_, c.column_name AS field, c.column_position AS place FROM all_indexes i JOIN all_ind_columns c ON c.index_owner = i.owner AND c.index_name = i.index_name WHERE i.table_owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') AND i.status <> 'UNUSABLE') WHERE name IS NOT NULL",
+    "links": "SELECT name, link_name, field, other_schema, other_table, other_field, place FROM (SELECT k.table_name AS name, k.constraint_name AS link_name, c.column_name AS field, CASE WHEN r.owner = k.owner THEN NULL ELSE r.owner END AS other_schema, r.table_name AS other_table, o.column_name AS other_field, c.position AS place FROM all_constraints k JOIN all_constraints r ON r.owner = k.r_owner AND r.constraint_name = k.r_constraint_name JOIN all_cons_columns c ON c.owner = k.owner AND c.constraint_name = k.constraint_name JOIN all_cons_columns o ON o.owner = r.owner AND o.constraint_name = r.constraint_name AND o.position = c.position WHERE k.owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') AND k.constraint_type = 'R') WHERE name IS NOT NULL"
+  },
+  "kinds": {
+    "a type of tomorrow": {
+      "whole": "SELECT \"T\".\"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT max(\"T\".\"C\") AS max_1 FROM \"T\"",
+      "after": "SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "binary_double": {
+      "whole": "SELECT \"T\".\"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT max(\"T\".\"C\") AS max_1 FROM \"T\"",
+      "after": "SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "binary_float": {
+      "whole": "SELECT \"T\".\"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT max(\"T\".\"C\") AS max_1 FROM \"T\"",
+      "after": "SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "blob": {
+      "whole": "SELECT CASE WHEN (LENGTH(\"T\".\"C\") > 500) THEN TO_BLOB(HEXTORAW('444353206c65667420746869732076616c7565206f75743a206974206973206c6172676572207468616e207761732061736b656420666f72')) ELSE \"T\".\"C\" END AS \"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT CASE WHEN (LENGTH(max(\"T\".\"C\")) > 500) THEN TO_BLOB(HEXTORAW('444353206c65667420746869732076616c7565206f75743a206974206973206c6172676572207468616e207761732061736b656420666f72')) ELSE max(\"T\".\"C\") END AS max_1 FROM \"T\"",
+      "after": "SELECT CASE WHEN (LENGTH(\"T\".\"C\") > 500) THEN TO_BLOB(HEXTORAW('444353206c65667420746869732076616c7565206f75743a206974206973206c6172676572207468616e207761732061736b656420666f72')) ELSE \"T\".\"C\" END AS \"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT CASE WHEN (LENGTH(\"T\".\"C\") > 500) THEN TO_BLOB(HEXTORAW('444353206c65667420746869732076616c7565206f75743a206974206973206c6172676572207468616e207761732061736b656420666f72')) ELSE \"T\".\"C\" END AS \"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "boolean": {
+      "whole": "SELECT \"T\".\"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT max(\"T\".\"C\") AS max_1 FROM \"T\"",
+      "after": "SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "char": {
+      "whole": "SELECT \"T\".\"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT max(\"T\".\"C\") AS max_1 FROM \"T\"",
+      "after": "SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "clob": {
+      "whole": "SELECT CASE WHEN (LENGTH(\"T\".\"C\") > 1000) THEN TO_CLOB('DCS left this value out: it is larger than was asked for') ELSE \"T\".\"C\" END AS \"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT CASE WHEN (LENGTH(max(\"T\".\"C\")) > 1000) THEN TO_CLOB('DCS left this value out: it is larger than was asked for') ELSE max(\"T\".\"C\") END AS max_1 FROM \"T\"",
+      "after": "SELECT CASE WHEN (LENGTH(\"T\".\"C\") > 1000) THEN TO_CLOB('DCS left this value out: it is larger than was asked for') ELSE \"T\".\"C\" END AS \"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT CASE WHEN (LENGTH(\"T\".\"C\") > 1000) THEN TO_CLOB('DCS left this value out: it is larger than was asked for') ELSE \"T\".\"C\" END AS \"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "date": {
+      "whole": "SELECT TO_CHAR(\"T\".\"C\", 'SYYYY-MM-DD\"T\"HH24:MI:SS') AS \"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT TO_CHAR(max(\"T\".\"C\"), 'SYYYY-MM-DD\"T\"HH24:MI:SS') AS max_1 FROM \"T\"",
+      "after": "SELECT TO_CHAR(\"T\".\"C\", 'SYYYY-MM-DD\"T\"HH24:MI:SS') AS \"C\" FROM \"T\" WHERE \"T\".\"C\" > TO_DATE(?, 'SYYYY-MM-DD\"T\"HH24:MI:SS') ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT TO_CHAR(\"T\".\"C\", 'SYYYY-MM-DD\"T\"HH24:MI:SS') AS \"C\" FROM \"T\" WHERE \"T\".\"C\" > TO_DATE(?, 'SYYYY-MM-DD\"T\"HH24:MI:SS') ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "float": {
+      "whole": "SELECT \"T\".\"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT max(\"T\".\"C\") AS max_1 FROM \"T\"",
+      "after": "SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "interval day to second": {
+      "whole": "SELECT TO_CHAR(\"T\".\"C\") AS \"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT TO_CHAR(max(\"T\".\"C\")) AS max_1 FROM \"T\"",
+      "after": "SELECT TO_CHAR(\"T\".\"C\") AS \"C\" FROM \"T\" WHERE \"T\".\"C\" > TO_DSINTERVAL(?) ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT TO_CHAR(\"T\".\"C\") AS \"C\" FROM \"T\" WHERE \"T\".\"C\" > TO_DSINTERVAL(?) ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "interval year to month": {
+      "whole": "SELECT TO_CHAR(\"T\".\"C\") AS \"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT TO_CHAR(max(\"T\".\"C\")) AS max_1 FROM \"T\"",
+      "after": "SELECT TO_CHAR(\"T\".\"C\") AS \"C\" FROM \"T\" WHERE \"T\".\"C\" > TO_YMINTERVAL(?) ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT TO_CHAR(\"T\".\"C\") AS \"C\" FROM \"T\" WHERE \"T\".\"C\" > TO_YMINTERVAL(?) ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "json": {
+      "whole": "SELECT CASE WHEN (LENGTH(JSON_SERIALIZE(\"T\".\"C\" RETURNING CLOB)) > 1000) THEN TO_CLOB('DCS left this value out: it is larger than was asked for') ELSE JSON_SERIALIZE(\"T\".\"C\" RETURNING CLOB) END AS \"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT CASE WHEN (LENGTH(JSON_SERIALIZE(max(\"T\".\"C\") RETURNING CLOB)) > 1000) THEN TO_CLOB('DCS left this value out: it is larger than was asked for') ELSE JSON_SERIALIZE(max(\"T\".\"C\") RETURNING CLOB) END AS max_1 FROM \"T\"",
+      "after": "SELECT CASE WHEN (LENGTH(JSON_SERIALIZE(\"T\".\"C\" RETURNING CLOB)) > 1000) THEN TO_CLOB('DCS left this value out: it is larger than was asked for') ELSE JSON_SERIALIZE(\"T\".\"C\" RETURNING CLOB) END AS \"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT CASE WHEN (LENGTH(JSON_SERIALIZE(\"T\".\"C\" RETURNING CLOB)) > 1000) THEN TO_CLOB('DCS left this value out: it is larger than was asked for') ELSE JSON_SERIALIZE(\"T\".\"C\" RETURNING CLOB) END AS \"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "long": {
+      "whole": "SELECT \"T\".\"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT max(\"T\".\"C\") AS max_1 FROM \"T\"",
+      "after": "SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "long raw": {
+      "whole": "SELECT \"T\".\"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT max(\"T\".\"C\") AS max_1 FROM \"T\"",
+      "after": "SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "nchar": {
+      "whole": "SELECT \"T\".\"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT max(\"T\".\"C\") AS max_1 FROM \"T\"",
+      "after": "SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "nclob": {
+      "whole": "SELECT CASE WHEN (LENGTH(\"T\".\"C\") > 1000) THEN TO_NCLOB('DCS left this value out: it is larger than was asked for') ELSE \"T\".\"C\" END AS \"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT CASE WHEN (LENGTH(max(\"T\".\"C\")) > 1000) THEN TO_NCLOB('DCS left this value out: it is larger than was asked for') ELSE max(\"T\".\"C\") END AS max_1 FROM \"T\"",
+      "after": "SELECT CASE WHEN (LENGTH(\"T\".\"C\") > 1000) THEN TO_NCLOB('DCS left this value out: it is larger than was asked for') ELSE \"T\".\"C\" END AS \"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT CASE WHEN (LENGTH(\"T\".\"C\") > 1000) THEN TO_NCLOB('DCS left this value out: it is larger than was asked for') ELSE \"T\".\"C\" END AS \"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "number": {
+      "whole": "SELECT \"T\".\"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT max(\"T\".\"C\") AS max_1 FROM \"T\"",
+      "after": "SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "nvarchar2": {
+      "whole": "SELECT \"T\".\"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT max(\"T\".\"C\") AS max_1 FROM \"T\"",
+      "after": "SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "raw": {
+      "whole": "SELECT \"T\".\"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT max(\"T\".\"C\") AS max_1 FROM \"T\"",
+      "after": "SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "rowid": {
+      "whole": "SELECT \"T\".\"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT max(\"T\".\"C\") AS max_1 FROM \"T\"",
+      "after": "SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "timestamp": {
+      "whole": "SELECT TO_CHAR(\"T\".\"C\", 'SYYYY-MM-DD\"T\"HH24:MI:SS.FF9') AS \"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT TO_CHAR(max(\"T\".\"C\"), 'SYYYY-MM-DD\"T\"HH24:MI:SS.FF9') AS max_1 FROM \"T\"",
+      "after": "SELECT TO_CHAR(\"T\".\"C\", 'SYYYY-MM-DD\"T\"HH24:MI:SS.FF9') AS \"C\" FROM \"T\" WHERE \"T\".\"C\" > TO_TIMESTAMP(?, 'SYYYY-MM-DD\"T\"HH24:MI:SS.FF9') ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT TO_CHAR(\"T\".\"C\", 'SYYYY-MM-DD\"T\"HH24:MI:SS.FF9') AS \"C\" FROM \"T\" WHERE \"T\".\"C\" > TO_TIMESTAMP(?, 'SYYYY-MM-DD\"T\"HH24:MI:SS.FF9') ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "timestamp with local time zone": {
+      "whole": "SELECT TO_CHAR(\"T\".\"C\", 'SYYYY-MM-DD\"T\"HH24:MI:SS.FF9') AS \"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT TO_CHAR(max(\"T\".\"C\"), 'SYYYY-MM-DD\"T\"HH24:MI:SS.FF9') AS max_1 FROM \"T\"",
+      "after": "SELECT TO_CHAR(\"T\".\"C\", 'SYYYY-MM-DD\"T\"HH24:MI:SS.FF9') AS \"C\" FROM \"T\" WHERE \"T\".\"C\" > TO_TIMESTAMP(?, 'SYYYY-MM-DD\"T\"HH24:MI:SS.FF9') ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT TO_CHAR(\"T\".\"C\", 'SYYYY-MM-DD\"T\"HH24:MI:SS.FF9') AS \"C\" FROM \"T\" WHERE \"T\".\"C\" > TO_TIMESTAMP(?, 'SYYYY-MM-DD\"T\"HH24:MI:SS.FF9') ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "timestamp with time zone": {
+      "whole": "SELECT TO_CHAR(\"T\".\"C\", 'SYYYY-MM-DD\"T\"HH24:MI:SS.FF9TZH:TZM') AS \"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT TO_CHAR(max(\"T\".\"C\"), 'SYYYY-MM-DD\"T\"HH24:MI:SS.FF9TZH:TZM') AS max_1 FROM \"T\"",
+      "after": "SELECT TO_CHAR(\"T\".\"C\", 'SYYYY-MM-DD\"T\"HH24:MI:SS.FF9TZH:TZM') AS \"C\" FROM \"T\" WHERE \"T\".\"C\" > TO_TIMESTAMP_TZ(?, 'SYYYY-MM-DD\"T\"HH24:MI:SS.FF9TZH:TZM') ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT TO_CHAR(\"T\".\"C\", 'SYYYY-MM-DD\"T\"HH24:MI:SS.FF9TZH:TZM') AS \"C\" FROM \"T\" WHERE \"T\".\"C\" > TO_TIMESTAMP_TZ(?, 'SYYYY-MM-DD\"T\"HH24:MI:SS.FF9TZH:TZM') ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "urowid": {
+      "whole": "SELECT \"T\".\"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT max(\"T\".\"C\") AS max_1 FROM \"T\"",
+      "after": "SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "varchar2": {
+      "whole": "SELECT \"T\".\"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT max(\"T\".\"C\") AS max_1 FROM \"T\"",
+      "after": "SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    },
+    "whole number": {
+      "whole": "SELECT \"T\".\"C\" FROM \"T\" FETCH FIRST 10 ROWS ONLY",
+      "highest": "SELECT max(\"T\".\"C\") AS max_1 FROM \"T\"",
+      "after": "SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC FETCH FIRST 10 ROWS ONLY",
+      "old": "SELECT * FROM (SELECT \"T\".\"C\" FROM \"T\" WHERE \"T\".\"C\" > ? ORDER BY \"T\".\"C\" ASC) WHERE ROWNUM <= 10"
+    }
+  }
+}

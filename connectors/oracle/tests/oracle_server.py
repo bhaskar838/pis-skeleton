@@ -16,7 +16,7 @@ import socket
 import ssl
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from typing import Any
@@ -211,8 +211,8 @@ def config(server: Server, schema: str, user: str, password: str) -> ResolvedCon
     return ResolvedConfig(settings, "basic", {"user": user, "password": password})
 
 
-def open_shop(server: Server, spec_text: str) -> Shop:
-    """The two schemas, and the read-only user the spec's snippet makes for each."""
+def open_shop(server: Server, spec_text: str, more: Sequence[str] = ()) -> Shop:
+    """The two schemas, and the read-only user the spec's snippet makes for each. ``more``: statements for the shop."""
     words = {who: f"Dcs1_{secrets.token_hex(8)}" for who in ("shop", "traps", "dcs_reader", "dcs_trapped")}
     for who in words:
         with server.connect() as conn, conn.cursor() as cursor:
@@ -237,7 +237,7 @@ def open_shop(server: Server, spec_text: str) -> Shop:
                 f"CREATE MATERIALIZED VIEW, CREATE TYPE, CREATE PROCEDURE TO {who}",
             ]
         )
-    server.run(SHOP, "shop", words["shop"])
+    server.run([*SHOP, *more], "shop", words["shop"])
     with server.connect("shop", words["shop"]) as conn, conn.cursor() as cursor:
         cursor.setinputsizes(oracledb.DB_TYPE_NVARCHAR)
         cursor.executemany("INSERT INTO codes VALUES (:1)", [(k,) for k in HOSTILE_KEYS])

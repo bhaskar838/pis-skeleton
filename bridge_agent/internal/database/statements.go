@@ -12,8 +12,9 @@ type statement struct {
 	values []value
 	// What a value is compared with, one for each: some drivers must be told its type.
 	columns []column
-	at      []int  // where in text each value's place is
-	rows    uint64 // how many it gives at the most
+	at      []int    // where in text each value's place is
+	gives   []column // of a table's own: those of each row
+	rows    uint64   // how many it gives at the most
 }
 
 // limiting is where an engine says how many rows it is to give.
@@ -23,6 +24,7 @@ const (
 	limitLast limiting = iota // ... LIMIT ?
 	topFirst                  // SELECT TOP n ...
 	fetchLast                 // ... FETCH FIRST n ROWS ONLY
+	around                    // SELECT * FROM (...) WHERE ROWNUM <= n
 	nowhere                   // no word for it: whoever asks stops after statement.rows
 )
 
@@ -36,7 +38,10 @@ type dialect struct {
 	// How a key's column is put in order and compared, for a column the engine would order one way and compare another; nil:
 	// as it is.
 	ordered func(c column, written string) string
-	plain   bool // the agent's own numbers are written, not bound: a driver may take a bound value in a comparison only
+	// How a column's value is asked for, and how a value beside one is bound, where the engine is to say it another way
+	// than it keeps it; nil: as it is.
+	asks, binds func(c column, written string) string
+	plain       bool // the agent's own numbers are written, not bound: a driver may take a bound value in a comparison only
 }
 
 func question(int) string { return "?" }
@@ -45,9 +50,6 @@ var (
 	postgresWords = &dialect{open: `"`, shut: `"`, place: func(n int) string { return "$" + strconv.Itoa(n) }}
 	mysqlWords    = &dialect{open: "`", shut: "`", place: question, ordered: mysqlOrdered}
 	mssqlWords    = &dialect{open: "[", shut: "]", place: func(n int) string { return "@p" + strconv.Itoa(n) }, limit: topFirst}
-	oracleWords   = &dialect{
-		open: `"`, shut: `"`, place: func(n int) string { return ":" + strconv.Itoa(n) }, limit: fetchLast, nothing: " FROM DUAL",
-	}
 )
 
 // writer writes one statement about one table.
@@ -80,7 +82,11 @@ func (w *writer) add(words ...string) {
 func (w *writer) bind(v value, beside column) {
 	w.is.values, w.is.columns = append(w.is.values, v), append(w.is.columns, beside)
 	w.is.at = append(w.is.at, w.text.Len())
-	w.add(w.place(len(w.is.values)))
+	written := w.place(len(w.is.values))
+	if w.binds != nil {
+		written = w.binds(beside, written)
+	}
+	w.add(written)
 }
 
 // number is one of the agent's own.
@@ -109,9 +115,13 @@ func (w *writer) compare(name, how string, v value) {
 }
 
 func (w *writer) begin(rows uint64) {
-	w.add("SELECT ")
-	if w.limit == topFirst {
-		w.add("TOP ", strconv.FormatUint(rows, 10), " ")
+	switch w.limit {
+	case topFirst:
+		w.add("SELECT TOP ", strconv.FormatUint(rows, 10), " ")
+	case around:
+		w.add("SELECT * FROM (SELECT ")
+	case limitLast, fetchLast, nowhere: // said at the end, or never
+		w.add("SELECT ")
 	}
 }
 
@@ -122,6 +132,8 @@ func (w *writer) end(rows uint64) statement {
 		w.number(strconv.FormatUint(rows, 10))
 	case fetchLast:
 		w.add(" FETCH FIRST ", strconv.FormatUint(rows, 10), " ROWS ONLY")
+	case around:
+		w.add(") WHERE ROWNUM <= ", strconv.FormatUint(rows, 10))
 	case topFirst, nowhere: // said already, or never
 	}
 	return w.done(rows)
@@ -137,9 +149,20 @@ func (w *writer) columns(t *table) {
 		if i > 0 {
 			w.add(", ")
 		}
-		w.add(w.column(column.name))
+		w.add(w.asked(column, w.column(column.name)))
 	}
 	w.add(" FROM ", w.table)
+	w.is.gives = t.columns
+}
+
+// asked is a column's value as it leaves the database, under the column's own name.
+func (w *writer) asked(of column, written string) string {
+	if w.asks != nil {
+		if said := w.asks(of, written); said != written {
+			return said + " AS " + w.quote(of.name)
+		}
+	}
+	return written
 }
 
 // page is one keyset page: rows in order's order, after position (nil: from the start), and whose first ordering column
@@ -197,7 +220,13 @@ func (d *dialect) all(t *table, rows uint64) statement {
 // highest is a column's highest value.
 func (d *dialect) highest(t *table, column string) statement {
 	w := d.about(t)
-	w.add("SELECT max(", w.column(column), ") AS max_1 FROM ", w.table)
+	of, _ := t.column(column)
+	most := "max(" + w.column(column) + ")"
+	if w.asks != nil {
+		most = w.asks(of, most)
+	}
+	w.add("SELECT ", most, " AS max_1 FROM ", w.table)
+	w.is.gives = append(w.is.gives, of)
 	return w.done(1)
 }
 

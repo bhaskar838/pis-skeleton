@@ -62,6 +62,7 @@ type column struct {
 	indexed  bool        // the first of an index
 	moved    bool        // by the database itself, on every change of its row
 	base     string      // its type's name alone, where the engine asks for one
+	wide     uint64      // bytes of a value at the most, where the engine asks for them
 	driver   odbc.Column // as an ODBC driver describes it
 }
 
@@ -148,6 +149,7 @@ func New() *Database {
 		postgres{},
 		mysqlEngine{bridgev1.DatabaseEngine_DATABASE_ENGINE_MYSQL, "MySQL"},
 		mysqlEngine{bridgev1.DatabaseEngine_DATABASE_ENGINE_MARIADB, "MariaDB"},
+		oracle{},
 	}}
 }
 
@@ -172,6 +174,7 @@ type reach struct {
 	Computer string `json:"computer"`
 	Port     uint16 `json:"port"`
 	Database string `json:"database"`
+	Schema   string `json:"schema,omitempty"` // Oracle's; none: the user's own
 	User     string `json:"user"`
 	Password string `json:"password,omitempty"`
 }
@@ -196,7 +199,8 @@ func (d *Database) Form() work.Form {
 			{Name: "engine", Title: "Kind of database", Default: engines[0].Value, Choices: engines},
 			{Name: "computer", Title: "Computer the database runs on", Default: thisComputer},
 			{Name: "port", Title: "Port (leave it empty for the usual one)"},
-			{Name: "database", Title: "Name of the database"},
+			{Name: "database", Title: "Name of the database (for Oracle: its service name or SID)"},
+			{Name: "schema", Title: "Schema (for Oracle only; leave it empty for the user's own tables)"},
 			{Name: "user", Title: "User"},
 			{Name: "password", Title: "Password", Secret: true},
 		},
@@ -212,7 +216,8 @@ func (d *Database) Offer(values map[string]string) (settings.Resource, error) {
 	}
 	at := reach{
 		Computer: strings.TrimSpace(values["computer"]), Port: engine.port(),
-		Database: strings.TrimSpace(values["database"]), User: strings.TrimSpace(values["user"]), Password: values["password"],
+		Database: strings.TrimSpace(values["database"]), Schema: strings.TrimSpace(values["schema"]),
+		User: strings.TrimSpace(values["user"]), Password: values["password"],
 	}
 	if at.Computer == "" {
 		at.Computer = thisComputer
@@ -234,6 +239,12 @@ func (d *Database) Offer(values map[string]string) (settings.Resource, error) {
 	}
 	if !named(at.Database) {
 		return settings.Resource{}, settings.Wrong("Give the name of the database.")
+	}
+	if _, has := engine.(oracle); at.Schema != "" && !has {
+		return settings.Resource{}, settings.Wrong("%s is read whole: leave the schema empty.", engine.title())
+	}
+	if at.Schema != "" && !named(at.Schema) {
+		return settings.Resource{}, settings.Wrong("That cannot be the name of a schema.")
 	}
 	if !named(at.User) {
 		return settings.Resource{}, settings.Wrong("Give the user DCS Bridge signs in to the database with.")
@@ -257,7 +268,11 @@ func (d *Database) Place(resource settings.Resource) string {
 		return ""
 	}
 	where := net.JoinHostPort(at.Computer, strconv.Itoa(int(at.Port)))
-	return fmt.Sprintf("%s “%s” on %s, as %s", engine.title(), at.Database, where, at.User)
+	name := at.Database
+	if at.Schema != "" {
+		name += "/" + at.Schema
+	}
+	return fmt.Sprintf("%s “%s” on %s, as %s", engine.title(), name, where, at.User)
 }
 
 // Look is Adapter's.

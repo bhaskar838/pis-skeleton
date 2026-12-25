@@ -23,6 +23,9 @@ type whole string
 // noDate is a date of zeros, MySQL's way of writing none: null in a row, and its text where a table's order needs it.
 type noDate string
 
+// tooLarge is a value the database was asked to leave out: larger than the job wants.
+type tooLarge struct{}
+
 // maxText is Value.text's.
 const maxText = 65536
 

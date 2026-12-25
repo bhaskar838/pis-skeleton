@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from dcs_connector_sdk.sql.values import TooLargeError, decode, encode, single
+from dcs_connector_sdk.sql.values import LeftOut, TooLargeError, decode, encode, single
 
 
 @pytest.mark.parametrize(
@@ -78,7 +78,7 @@ def test_a_json_document_reads_back_with_its_numbers_as_written() -> None:
     }
 
 
-@pytest.mark.parametrize("value", ["x" * 11, "é" * 6, b"\x00" * 5, {"k": "x" * 10}])
+@pytest.mark.parametrize("value", ["x" * 11, "é" * 6, b"\x00" * 5, {"k": "x" * 10}, LeftOut()])
 def test_a_value_above_the_cap_is_too_large(value: Any) -> None:
     with pytest.raises(TooLargeError):
         encode(value, max_bytes=10)

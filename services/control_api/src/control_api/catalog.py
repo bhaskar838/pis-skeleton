@@ -245,8 +245,8 @@ SHIPS: Final = (
 )
 # The Bridge's adapters S-07 makes sources of (ADR-0164, ADR-0168, ADR-0178, ADR-0180); others the seeds name wait.
 BRIDGE_ADAPTERS: Final = frozenset({"tally", "files", "sql", "odbc"})
-# Those the agent's `sql` speaks to so far (ADR-0177, ADR-0184)
-BRIDGE_ENGINES: Final = frozenset({"postgres", "mysql", "mariadb"})
+# Those the agent's `sql` speaks to so far (ADR-0177, ADR-0184, ADR-0187)
+BRIDGE_ENGINES: Final = frozenset({"postgres", "mysql", "mariadb", "oracle"})
 # How the Bridge reads an engine on its own machine (Phase 5 plan D10): `sql` speaks to these itself, `odbc` goes
 # through the driver installed there, and a database that is one file is a file. An engine not here has no adapter.
 ADAPTER_OF: Final[Mapping[str, str]] = {

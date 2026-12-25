@@ -3,7 +3,9 @@ may read and nothing else: five queries for a whole schema, however many tables.
 
 A column's type is ``Declared``: the server's own words for it, how its values leave the server, and how they go back.
 A date is asked for as text (``TO_CHAR``). The driver would make it a Python date-time on this side, which has no year
-before 1, no nanoseconds, and forgets the time zone the server keeps with some.
+before 1, no nanoseconds, and forgets the time zone the server keeps with some. A JSON document comes as its text too.
+In place of a value above the panel's cap the server sends a few words: a ``CLOB`` or a ``BLOB`` has no small limit
+(scanned papers, often), and would be sent, and held in memory, to be thrown away.
 
 Left out: temporary tables, the storage of nested tables and of indexes, the logs of materialised views, a dropped table
 in the recycle bin; a column its owner made invisible (it has no place among the others); and one DCS cannot read as a
@@ -13,6 +15,7 @@ value: a ``BFILE`` (a file beside the database), a ``VECTOR`` (a model's numbers
 
 from __future__ import annotations
 
+import json
 import re
 from collections import defaultdict
 from collections.abc import Callable, Mapping
@@ -20,12 +23,12 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any, Final
 
-from sqlalchemy import func, literal_column
+from sqlalchemy import Connection, case, func, literal_column
 from sqlalchemy.sql.elements import ColumnElement
 
 from dcs_connector_sdk.sql import dictionary
 from dcs_connector_sdk.sql.dictionary import Asked, Field, Indexed, Link
-from dcs_connector_sdk.sql.values import single
+from dcs_connector_sdk.sql.values import DEFAULT_MAX_BYTES, LeftOut, Scalar, single
 
 HERE: Final = "SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')"  # the schema the session was set to
 TABLES: Final = (
@@ -106,6 +109,13 @@ INTERVALS: Final[Mapping[str, str]] = {
     "interval day to second": "TO_DSINTERVAL",
     "interval year to month": "TO_YMINTERVAL",
 }
+LEFT_OUT: Final = "DCS left this value out: it is larger than was asked for"
+# For each type without a small limit: those words as a value of it.
+LARGE: Final[Mapping[str, str]] = {
+    **dict.fromkeys(("clob", "json"), f"TO_CLOB('{LEFT_OUT}')"),
+    "nclob": f"TO_NCLOB('{LEFT_OUT}')",
+    "blob": f"TO_BLOB(HEXTORAW('{LEFT_OUT.encode().hex()}'))",
+}
 DAYS: Final = re.compile(r"([+-])0*(\d+) (\d+):(\d+):(\d+)(?:\.(\d+))?")
 YEARS: Final = re.compile(r"([+-])0*(\d+)-(\d+)")
 
@@ -145,13 +155,41 @@ def interval(text: str) -> str:
     return f"{'-' if found[1] == '-' else ''}P{date}{'T' if clock else ''}{clock}"
 
 
+def document(text: str) -> Scalar:
+    """A JSON document's text as DCS keeps one: that text, or the one value it is."""
+    if text[:1] in ('"', "t", "f", "n"):  # text, true, false, null
+        found: str | bool | None = json.loads(text)
+        return found
+    return text if text[:1] in ("{", "[") or any(c in text for c in ".eE") else int(text)
+
+
+def _large(value: Any) -> Any:
+    return LeftOut() if value in (LEFT_OUT, LEFT_OUT.encode()) else value
+
+
+def _document(text: str) -> Any:
+    return LeftOut() if text == LEFT_OUT else document(text)
+
+
 class Declared(dictionary.Declared):
-    """``NUMBER(12,2)``, ``TIMESTAMP(6) WITH TIME ZONE``: how its values are asked for and bound."""
+    """``NUMBER(12,2)``, ``TIMESTAMP(6) WITH TIME ZONE``: how its values are asked for and bound. ``largest``: the bytes
+    of a value DCS keeps."""
 
     cache_ok = True
     READ_AS = READ_AS
 
+    def __init__(self, declared: str, kind: str, largest: int = DEFAULT_MAX_BYTES) -> None:
+        super().__init__(declared, kind)
+        self.largest = largest
+
     def column_expression(self, column: ColumnElement[Any]) -> ColumnElement[Any]:
+        if self.kind in LARGE:
+            if self.kind == "json":
+                column = func.JSON_SERIALIZE(column.op("RETURNING")(literal_column("CLOB")), type_=self)
+            # The server counts characters, of a byte at the least each, or bytes, which DCS keeps as two digits each
+            most = self.largest // 2 if self.kind == "blob" else self.largest
+            above = func.LENGTH(column) > literal_column(str(most))
+            return case((above, literal_column(LARGE[self.kind], type_=self)), else_=column)
         if self.kind in DATES:
             return func.TO_CHAR(column, literal_column(f"'{DATES[self.kind][1]}'"), type_=self)
         return func.TO_CHAR(column, type_=self) if self.kind in INTERVALS else column
@@ -189,6 +227,8 @@ class Declared(dictionary.Declared):
             read = int
         elif self.kind == "binary_float":
             read = single
+        elif self.kind in LARGE:
+            read = _document if self.kind == "json" else _large
         if read is None:
             return None
         found = read
@@ -201,7 +241,7 @@ class Declared(dictionary.Declared):
             "nvarchar2": dbapi.DB_TYPE_NVARCHAR,
             "nchar": dbapi.DB_TYPE_NVARCHAR,
             "binary_double": dbapi.DB_TYPE_BINARY_DOUBLE,
-            "binary_float": dbapi.DB_TYPE_BINARY_DOUBLE,
+            "binary_float": dbapi.DB_TYPE_BINARY_FLOAT,  # 0.1 is another number in eight bytes than in four
         }.get(self.kind)
 
 
@@ -209,7 +249,7 @@ def _utc(text: str) -> str:
     return f"{iso(text)}{UTC}"
 
 
-def declared(column: Any) -> Declared:
+def declared(column: Any, largest: int = DEFAULT_MAX_BYTES) -> Declared:
     """A column's type from its row of ``COLUMNS``."""
     words = str(column.kind)
     kind = SIZES.sub("", words).lower()
@@ -225,13 +265,17 @@ def declared(column: Any) -> Declared:
         words = f"{words}({column.chars if counted or kind.startswith('n') else column.bytes_}{counted})"
     elif kind == "raw":
         words = f"RAW({column.bytes_})"
-    return Declared(words, kind)
+    return Declared(words, kind, largest)
 
 
 class Catalog(Asked):
     """The schema the session was set to (one schema is one source: there is none to name)."""
 
     ONE = " AND name = :name"
+
+    def __init__(self, conn: Connection, name: str | None = None, largest: int = DEFAULT_MAX_BYTES) -> None:
+        super().__init__(conn, name)
+        self.largest = largest
 
     def tables(self) -> dict[str, tuple[bool, int | None]]:
         return {
@@ -243,7 +287,7 @@ class Catalog(Asked):
         found: dict[str, list[Field]] = defaultdict(list)
         tables = self.tables()
         for r in self.rows(COLUMNS):
-            kind = declared(r)
+            kind = declared(r, self.largest)
             if r.name in tables and r.made_by is None and kind.kind not in UNREAD:
                 found[str(r.name)].append(Field(str(r.field), kind, r.nullable == "Y"))
         return dict(found)
@@ -262,4 +306,4 @@ class Catalog(Asked):
         return self.linked(self.rows(LINKS))
 
 
-__all__ = ["READ_AS", "Catalog", "Declared", "declared", "interval", "iso"]
+__all__ = ["READ_AS", "Catalog", "Declared", "declared", "document", "interval", "iso"]

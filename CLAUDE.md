@@ -201,10 +201,11 @@ Commit format: conventional commits.
   (`values.Typed`); its names are in capitals, so its streams end in a hash; `tests/snowflake_api.py`. `oracle`
   (ADR-0185): python-oracledb's thin mode, one schema a source; `wire.py` stands where the driver looks for `socket`, so it
   opens one connection to the checked address and follows no redirect (`redirected`); dates are asked for as text
-  (`TO_CHAR`: nanoseconds, years BC); a transaction a page (ORA-01555); `tests/oracle_server.py` starts the real server
-  (`DCS_TEST_ORACLE=host:port:password` uses one that runs). `mssql` (ADR-0186): pyodbc over Microsoft's driver
-  (`scripts/install_msodbcsql.sh`; in the Dockerfile's target `acquire` alone), which is told the server is a `Gate` on
-  127.0.0.1 (`gate.py`): that goes to the checked address, makes TLS and follows no redirect; a value goes back in its
+  (`TO_CHAR`: nanoseconds, years BC); a value above the cap is left out by the server (`values.LeftOut`); a transaction a
+  page (ORA-01555); `tests/oracle_server.py` starts the real server (`DCS_TEST_ORACLE=host:port:password` uses one that
+  runs). `mssql` (ADR-0186): pyodbc over Microsoft's driver (`scripts/install_msodbcsql.sh`; in the Dockerfile's target
+  `acquire` alone), which is told the server is a `Gate` on 127.0.0.1 (`gate.py`): that goes to the checked address, makes
+  TLS and follows no redirect; a value goes back in its
   column's type and collation; `rowversion` is read below `MIN_ACTIVE_ROWVERSION()`, asked first; `tests/tds_server.py` is
   a stand-in server, and a real one (`mssql_server.py`, `DCS_TEST_MSSQL=host:port:password`) runs on x86 only: CI
 - `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
@@ -709,12 +710,13 @@ Commit format: conventional commits.
   `packages` the deb and rpm. `internal/installed` (tag `installed`) installs, pairs, updates and removes the real thing on
   a computer of its own; `scripts/ci/bridge_installers.sh` runs it. A release: `docs/runbooks/bridge-release.md`.
   `internal/database` (ADR-0177): a database in the office (PostgreSQL; MySQL and MariaDB, ADR-0184, whose values are
-  written into a statement as numbers or hex digits; an `engine` each for the others to come), in one
+  written into a statement as numbers or hex digits; Oracle, ADR-0187; an `engine` each for the others to come), in one
   read-only transaction and pages held in memory; its statements (`statements.go`) are the connectors' own, which
   `contracts/examples/bridge/read_plans.json` holds both to (`test_sql_read_plans.py` writes it with `DCS_UPDATE_GOLDEN=1`),
   and `tests/bridge/test_databases.py` and `test_mysql_databases.py` compare every value with the connector's on a real
-  server (`database_jobs.py` has the agent do jobs there, for the next engine too). `internal/lan`:
-  addresses of the office only, checked when connecting; Tally's reader uses it too.
+  server, `test_oracle_databases.py` too, whose statements `oracle_plans.json` holds to the connector's
+  (`database_jobs.py` has the agent do jobs there, for the next engine too). `internal/lan`: addresses of the office only,
+  checked when connecting; Tally's reader uses it too.
   `internal/odbc` (ADR-0179): what an ODBC driver knows of a data source, asked in a process of its own (a `Source` behind
   `Converse`, a `Client` in the agent; `manager.go`, `questions.go`: Windows' driver manager without cgo); `database/odbc.go`
   is the adapter: an Access file or a System DSN, the statements of any database, `guessKey` where a driver knows no keys.

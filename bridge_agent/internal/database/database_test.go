@@ -492,13 +492,13 @@ func typed(change map[string]string) map[string]string {
 }
 
 func TestWhatAnOwnerOffers(t *testing.T) {
-	it := New()
+	it, oracleKind := New(), strconv.Itoa(int(bridgev1.DatabaseEngine_DATABASE_ENGINE_ORACLE))
 	resource, err := it.Offer(typed(nil))
 	if err != nil {
 		t.Fatal(err)
 	}
 	at, err := reachOf(resource)
-	if want := (reach{"localhost", 5432, "shop", "dcs", " secret "}); err != nil || at != want {
+	if want := (reach{Computer: "localhost", Port: 5432, Database: "shop", User: "dcs", Password: " secret "}); err != nil || at != want {
 		t.Errorf("%v %v", at, err)
 	}
 	if resource.Engine != bridgev1.DatabaseEngine_DATABASE_ENGINE_POSTGRES || resource.Adapter != it.Kind() {
@@ -515,8 +515,16 @@ func TestWhatAnOwnerOffers(t *testing.T) {
 			t.Errorf("%s: %s, %v", kind, it.Place(of), err)
 		}
 	}
+	for schema, want := range map[string]string{
+		"": "Oracle “shop” on localhost:1521, as dcs", " Sales ": "Oracle “shop/Sales” on localhost:1521, as dcs",
+	} {
+		of, err := it.Offer(typed(map[string]string{"engine": oracleKind, "schema": schema}))
+		if err != nil || it.Place(of) != want {
+			t.Errorf("%q: %s, %v", schema, it.Place(of), err)
+		}
+	}
 	for _, wrong := range []map[string]string{
-		{"engine": ""}, {"engine": "5"}, {"computer": "203.0.113.9"}, {"computer": "db example"}, {"port": "0"}, {"port": "http"},
+		{"schema": "sales"}, {"engine": oracleKind, "schema": strings.Repeat("a", 129)}, {"engine": ""}, {"engine": "99"}, {"computer": "203.0.113.9"}, {"computer": "db example"}, {"port": "0"}, {"port": "http"},
 		{"database": ""}, {"database": "a\x00b"}, {"user": " "}, {"user": strings.Repeat("a", 129)}, {"password": "a\x00"},
 	} {
 		_, err := it.Offer(typed(wrong))

@@ -194,7 +194,7 @@ class Oracle(DatabaseConnector):
         return kept
 
     def reflect(self, conn: Connection, namespace: str | None, name: str) -> Table:
-        return Catalog(conn, name).table(name)
+        return Catalog(conn, name, self.limits.max_value_bytes).table(name)
 
     def estimates(self, conn: Connection, namespace: str | None) -> Mapping[tuple[str | None, str], int]:
         tables = self.catalogue(conn).tables()

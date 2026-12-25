@@ -27,12 +27,13 @@ from acquire_worker.sources import SourceTls
 from control_api.certificates_testing import Issued, authority, issue, tls_server
 from dcs_connector_oracle import Oracle
 from dcs_connector_oracle import catalog as catalog_module
-from dcs_connector_oracle.catalog import Catalog, Declared, declared, interval, iso
+from dcs_connector_oracle.catalog import LEFT_OUT, Catalog, Declared, declared, document, interval, iso
 from dcs_connector_oracle.connector import READ_ONLY, REFUSE_WRITES, SETTINGS, Session, _as_kept, kept_name
 from dcs_connector_oracle.wire import RedirectedError, Sockets, way
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.sql.connector import Limits, Target, Tls
 from dcs_connector_sdk.sql.discovery import cursor_kind
+from dcs_connector_sdk.sql.values import LeftOut
 from dcs_connector_sdk.types import ResolvedConfig
 from dcs_contracts.connector_spec import is_database
 
@@ -582,6 +583,39 @@ def test_values_are_what_the_server_holds(kind: str, sent: Any, kept: Any) -> No
     assert read(None) is None
 
 
+@pytest.mark.parametrize(
+    ("sent", "kept"),
+    [
+        ('{"a":1.50}', '{"a":1.50}'),
+        ("[]", "[]"),
+        ('"a \\"word\\""', 'a "word"'),
+        ("12", 12),
+        ("-1.5", "-1.5"),
+        ("1E+40", "1E+40"),
+        ("true", True),
+        ("null", None),
+    ],
+)
+def test_a_document_is_its_text_or_the_value_it_is(sent: str, kept: Any) -> None:
+    assert document(sent) == kept and type(document(sent)) is type(kept)
+
+
+@pytest.mark.parametrize("kind", ["clob", "nclob", "blob", "json"])
+def test_a_value_above_the_cap_is_not_sent(kind: str) -> None:
+    column: Column[Any] = Column("scan", Declared(kind.upper(), kind, 1000))
+    Table("t", MetaData(), column)
+    asked = " ".join(str(select(column).compile(dialect=oracle_dialect.dialect())).split())  # type: ignore[no-untyped-call]
+    most = 500 if kind == "blob" else 1000  # its bytes are kept as two digits each
+    sent = "JSON_SERIALIZE(t.scan RETURNING CLOB)" if kind == "json" else "t.scan"
+    assert asked.startswith(f"SELECT CASE WHEN (LENGTH({sent}) > {most}) THEN TO_")
+    assert asked.endswith(f"ELSE {sent} END AS scan FROM t")
+    read = column.type.result_processor(None, None)
+    assert read is not None and read(None) is None
+    assert isinstance(read(LEFT_OUT.encode() if kind == "blob" else LEFT_OUT), LeftOut)
+    small: Any = b"x" if kind == "blob" else '{"x":1}'
+    assert read(small) == small
+
+
 MOMENT = datetime(2026, 3, 2, 9, 30, 0, 500000)  # noqa: DTZ001
 
 
@@ -631,7 +665,7 @@ def test_a_key_is_bound_as_what_it_is() -> None:
     assert wide == {
         "nvarchar2": oracledb.DB_TYPE_NVARCHAR,
         "nchar": oracledb.DB_TYPE_NVARCHAR,
-        "binary_float": oracledb.DB_TYPE_BINARY_DOUBLE,
+        "binary_float": oracledb.DB_TYPE_BINARY_FLOAT,
         "number": None,
     }
 

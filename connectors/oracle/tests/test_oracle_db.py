@@ -37,10 +37,26 @@ NOW = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
 SPEC: Any = Oracle(lambda _: None).spec()  # type: ignore[arg-type, return-value]
 
 
+# Made with the shop: a read-only transaction is refused a table whose definition is as young as itself (ORA-01466).
+MORE = (
+    "CREATE TABLE weights (kilos BINARY_FLOAT, id NUMBER(3), CONSTRAINT weights_key PRIMARY KEY (kilos, id))",
+    "INSERT INTO weights SELECT MOD(LEVEL, 3) / 10, LEVEL FROM dual CONNECT BY LEVEL <= 9",
+    "CREATE TABLE papers (id NUMBER(3) PRIMARY KEY, scan BLOB, story CLOB, nstory NCLOB, doc JSON)",
+    "INSERT INTO papers VALUES (1, HEXTORAW('00FF'), 'short', 'short', '[1]')",
+    """DECLARE long_ CLOB; scan BLOB;
+       BEGIN
+         FOR i IN 1 .. 200 LOOP long_ := long_ || RPAD('x', 1000, 'y'); END LOOP;
+         DBMS_LOB.CREATETEMPORARY(scan, TRUE);
+         FOR i IN 1 .. 100 LOOP DBMS_LOB.APPEND(scan, UTL_RAW.COPIES(HEXTORAW('00FF'), 500)); END LOOP;
+         INSERT INTO papers VALUES (2, scan, long_, long_, JSON('["' || long_ || '"]'));
+       END;""",
+)
+
+
 @pytest.fixture(scope="module")
 def shop() -> Iterator[Shop]:
     with running() as server:
-        yield open_shop(server, SPEC["database"]["snippet"]["text"])
+        yield open_shop(server, SPEC["database"]["snippet"]["text"], MORE)
 
 
 def connector(shop: Shop, **limits: Any) -> Oracle:
@@ -91,7 +107,7 @@ def test_discovery_reads_the_dictionary(shop: Shop) -> None:
     found = {t.table: t for t in connector(shop).discover(shop.reader)}
     assert set(found) == {
         "ORDERS", "AWKWARD", "Order Lines", "STAGES", "ZONED", "CODES", "LOGS", "LINE_ITEMS", "PEOPLE", "UNSURE",
-        "CONTACTS", "HEAP", "OLD_NOTES", "BIG_ORDERS", "ORDER_TOTALS",
+        "CONTACTS", "HEAP", "OLD_NOTES", "BIG_ORDERS", "ORDER_TOTALS", "PAPERS", "WEIGHTS",
     }  # fmt: skip
     orders = found["ORDERS"]
     assert (orders.primary_key, orders.cursor_candidates, orders.estimated_rows) == (
@@ -175,6 +191,24 @@ def test_keys_of_every_awkward_kind_read_every_row_once(shop: Shop) -> None:
     assert read(small, shop.reader, "OLD_NOTES") == [{"ID": 1, "NOTE": "kept since version 7"}]
     assert read(small, shop.reader, "HEAP") == [{"K": "1", "V": "x"}]
     assert read(small, shop.reader, "ORDER_TOTALS") == [{"N": "25", "TOTAL": "3412.5"}]
+
+
+def test_what_a_float_of_four_bytes_and_a_large_paper_need(shop: Shop) -> None:
+    """A key of four bytes is compared as one, or 0.1 is never reached; a paper above the cap stays where it is."""
+    weights = read(connector(shop, page_rows=2), shop.owner, "WEIGHTS")
+    assert [(r["KILOS"], r["ID"]) for r in weights] == [
+        (k, i) for k, ids in (("0.0", (3, 6, 9)), ("0.1", (1, 4, 7)), ("0.2", (2, 5, 8))) for i in ids
+    ]
+    events = list(
+        connector(shop, max_value_bytes=199_999).read(shop.owner, [StreamSelection(name("PAPERS"))], {})
+    )
+    small, large = [dict(r) for e in events if isinstance(e, RecordBatch) for r in e.records]
+    assert small == {"ID": 1, "SCAN": "\\x00ff", "STORY": "short", "NSTORY": "short", "DOC": "[1]"}
+    assert large == {"ID": 2, "SCAN": None, "STORY": None, "NSTORY": None, "DOC": None}
+    (said,) = [e for e in events if isinstance(e, LogEvent)]
+    assert said.code == "value_too_large"
+    whole = read(connector(shop), shop.owner, "PAPERS")[1]
+    assert [len(whole[c]) for c in ("SCAN", "STORY", "NSTORY", "DOC")] == [200_002, 200_000, 200_000, 200_004]
 
 
 def test_a_position_kept_between_syncs_is_bound_as_it_was(shop: Shop) -> None:

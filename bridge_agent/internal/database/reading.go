@@ -307,7 +307,8 @@ func (p *page) clear() {
 func (p *page) add(row []value) {
 	for i, v := range row {
 		p.body.Write(p.before[i])
-		if text, is := v.(string); is && uint64(len(text)) > p.most {
+		_, left := v.(tooLarge)
+		if text, is := v.(string); left || is && uint64(len(text)) > p.most {
 			p.tooLarge++
 			v = nil
 		}
