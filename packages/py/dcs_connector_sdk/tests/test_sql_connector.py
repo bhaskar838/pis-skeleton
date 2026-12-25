@@ -21,18 +21,26 @@ from typing import Any
 
 import pytest
 from sqlalchemy import (
+    Column,
     Connection,
+    Integer,
+    MetaData,
+    Table,
+    delete,
     insert,
+    select,
+    text,
     update,
 )
 from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
+from sqlalchemy.schema import CreateTable
 
 from control_api.certificates_testing import authority, tls_server
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.sql import connector as connector_module
 from dcs_connector_sdk.sql import discovery as discovery_module
 from dcs_connector_sdk.sql import reading
-from dcs_connector_sdk.sql.connector import DatabaseConnector, Limits, Target, Tls
+from dcs_connector_sdk.sql.connector import DatabaseConnector, Limits, NotASelectError, Target, Tls
 from dcs_connector_sdk.sql.discovery import Hints
 from dcs_connector_sdk.sql.testing import (
     AUDIT,
@@ -231,6 +239,55 @@ def test_a_session_is_always_rolled_back(db: Path) -> None:
     with pytest.raises(RuntimeError):
         write_then_fail()
     assert count(db, "audit_log") == 5
+
+
+class Trusting(Careless):
+    """An engine whose transactions let some statements through: the session sends nothing but ``SELECT``."""
+
+    SELECTS_ONLY = True
+
+    def begin(self, conn: Connection) -> None:
+        conn.exec_driver_sql("PRAGMA cache_size = 100")  # the session's own: not refused
+
+
+@pytest.mark.parametrize(
+    "refused",
+    [
+        insert(AUDIT).values(at=T0, what="x"),
+        delete(AUDIT),
+        CreateTable(Table("made", MetaData(), Column("x", Integer))),
+        text("DELETE FROM audit_log"),
+        text("WITH t AS (SELECT 1) DELETE FROM audit_log"),
+        "SELECT 1",  # text for the driver: nothing says what it is
+    ],
+)
+def test_a_session_that_only_selects_sends_nothing_else(db: Path, refused: Any) -> None:
+    connector = Trusting(nearby, clock=Clock())
+    with pytest.raises(NotASelectError), connector.session(config(db)) as conn:
+        conn.exec_driver_sql(refused) if isinstance(refused, str) else conn.execute(refused)
+    assert count(db, "audit_log") == 5
+    with connector.session(config(db)) as conn:
+        assert conn.execute(select(AUDIT)).all()
+        assert conn.execute(text("SELECT COUNT(*) FROM audit_log")).scalar() == 5
+        with connector.own_statements(conn):
+            conn.exec_driver_sql("PRAGMA cache_size = 200")
+        with pytest.raises(NotASelectError):
+            conn.exec_driver_sql("PRAGMA cache_size = 300")
+
+
+class Renewed(Lite):
+    begun = 0
+
+    def between_pages(self, conn: Connection) -> None:
+        self.begun += 1
+
+
+def test_an_engine_may_begin_again_between_two_pages(db: Path) -> None:
+    connector = Renewed(nearby, clock=Clock(), limits=Limits(page_rows=2))
+    assert len(records(run(connector, db, StreamSelection("orders")))) == 7
+    assert connector.begun == 3  # four pages
+    assert run(connector, db, StreamSelection("audit_log"))  # no key: one statement
+    assert connector.begun == 3
 
 
 def test_reasons_never_carry_the_drivers_words() -> None:
@@ -897,6 +954,9 @@ def test_a_kept_position_with_no_python_form_is_bound_as_its_text() -> None:
     bound = reading.bound
     assert bound("2026-03-02T10:00:00", datetime) == datetime(2026, 3, 2, 10)  # noqa: DTZ001
     assert bound("infinity", datetime) == "infinity" and bound("x", int) == "x"
+    exact = "2026-03-02T09:30:00.123456789"  # Python would forget its last three digits
+    assert bound(exact, datetime) == exact
+    assert bound("2026-03-02T09:30:00+05:30", datetime) == datetime.fromisoformat("2026-03-02T09:30:00+05:30")
     assert bound(None, int) is None and bound("7", None) == "7"
 
 

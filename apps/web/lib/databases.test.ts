@@ -169,8 +169,21 @@ describe("the read-only user's snippet", () => {
     expect(filled('"a" TO ROLE x; DROP DATABASE y; --"')).toContain('ON DATABASE "a"" TO ROLE x; DROP DATABASE y; --" TO');
   });
 
+  it("names an Oracle schema as the server keeps it, and its password as a name is written", () => {
+    const text = "CREATE USER {{user}} IDENTIFIED BY {{password}};\nWHERE owner = '{{schema}}'";
+    const filled = (values: Record<string, string>) => snippetText("oracle", text, { user: "dcs_reader", ...values });
+    expect(filled({})).toBe("CREATE USER dcs_reader IDENTIFIED BY <password>;\nWHERE owner = '<schema>'");
+    expect(filled({ password: "9lives", schema: "shop" })).toBe('CREATE USER dcs_reader IDENTIFIED BY "9lives";\nWHERE owner = \'SHOP\'');
+    expect(filled({ schema: '"Shop"' })).toContain("owner = 'Shop'"); // typed in quotes: that exact name
+    expect(filled({ schema: "the shop's" })).toContain("owner = 'the shop''s'");
+    // what no name or password of Oracle's can be still never ends its quotes
+    const hostile = filled({ user: 'a"; DROP USER shop; --', password: 'x"; DROP USER shop; --' });
+    expect(hostile).toContain('CREATE USER "a""; DROP USER shop; --" IDENTIFIED BY "x""; DROP USER shop; --";');
+  });
+
   it("knows how to quote for every engine this release connects, and fills every marker in", () => {
-    expect(SHIPPED.map((s) => s.connector)).toEqual(expect.arrayContaining(["bigquery", "mariadb", "mongodb", "mysql", "postgres", "snowflake"]));
+    const engines = ["bigquery", "mariadb", "mongodb", "mysql", "oracle", "postgres", "snowflake"];
+    expect(SHIPPED.map((s) => s.connector)).toEqual(expect.arrayContaining(engines));
     for (const spec of SHIPPED) {
       const settings = Object.fromEntries(Object.keys(spec.config_schema.properties).map((k) => [k, "acme-shop"]));
       const more = { user: "dcs_reader", password: "s3cret", namespace: "public", public_key: "MIIB" };
@@ -178,6 +191,7 @@ describe("the read-only user's snippet", () => {
       const filled = snippetText(engine, snippet.text, snippetValues(settings, more));
       expect(filled, engine).not.toMatch(/\{\{|<\w+>|PROJECT_ID/);
       expect(filled, engine).toContain("acme-shop");
+      if (snippet.text.includes("{{password}}")) expect(filled, engine).toMatch(/["']s3cret["']/);
     }
   });
 
@@ -189,12 +203,14 @@ describe("the read-only user's snippet", () => {
 
   it("makes a password no engine needs escaped, a new one each time", () => {
     const one = newPassword();
-    expect(one).toMatch(/^[A-Za-z0-9]{32}$/);
+    expect(one).toMatch(/^[A-Za-z0-9]{30}$/); // the most an Oracle before 23ai takes
     expect(newPassword()).not.toBe(one);
     // bytes above the fair range are thrown away, not folded onto the first letters
     let calls = 0;
-    const made = newPassword(4, (b) => b.fill(calls++ === 0 ? 255 : 1));
-    expect([made, calls]).toEqual(["BBBB", 2]);
+    const given = [[255, 255, 255, 255], [1, 1, 1, 1], [1, 25, 50, 1]]; // none of them fair; one kind of letter; some of each
+    const made = newPassword(4, (b) => (b.set(given[calls++] ?? []), b));
+    expect(calls).toBe(3);
+    expect(made).toMatch(/^B[a-z]\dB$/);
   });
 });
 
@@ -345,7 +361,7 @@ describe("a database in an office", () => {
 
 describe("databaseReason", () => {
   it("words every reason a database gives, and falls back with the code", () => {
-    const codes = ["unauthorized", "forbidden", "not_found", "rate_limited", "unreachable", "vendor_error", "invalid_settings"];
+    const codes = ["unauthorized", "forbidden", "not_found", "rate_limited", "unreachable", "redirected", "vendor_error", "invalid_settings"];
     codes.push("ssh_host_key_unconfirmed", "ssh_host_key_changed", "ssh_unreachable", "ssh_refused", "ssh_forward_refused", "ssh_database_unreachable");
     for (const code of [...codes, "blocked_address", "tls_failed", "timed_out", "table_too_large", "key_not_unique", "no_tables"]) {
       expect(databaseReason(code), code).toBe(DATABASE_REASONS[code]);

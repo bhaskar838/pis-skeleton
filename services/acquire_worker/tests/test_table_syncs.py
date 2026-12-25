@@ -489,14 +489,16 @@ async def test_a_retry_asks_nothing_twice_and_goes_on_from_what_was_stored(rig: 
     env = env_of()
     env.on_heartbeat = lambda *details: beats.append(details)
     whole = await env.run(rig.acts.extract, inp)
-    again = await env_of(2, beats[-1]).run(rig.acts.extract, inp)
+    # as a heartbeat says it that came once these two were stored: the last one may have come before
+    last = ({**beats[-1][0], "done": dict.fromkeys(("orders", "audit_log"), whole.batch_id)},)
+    again = await env_of(2, last).run(rig.acts.extract, inp)
     assert outcomes(again) == outcomes(whole) and again.batch_id != whole.batch_id
-    # what the last heartbeat said was stored is stored once: the second manifest names the first attempt's files
-    stored = set(resumable(beats[-1], earlier_batches(sync.sync_run_id, 2)))
+    # what it said was stored is stored once: the second manifest names the first attempt's files
+    stored = set(resumable(last, earlier_batches(sync.sync_run_id, 2)))
     for kept in rig.manifest(again)["streams"]:
         batch = whole.batch_id if kept["stream"] in stored else again.batch_id
         assert f"batch={batch}/" in kept["bronze_uri"]
-    assert {"orders", "audit_log"} <= stored
+    assert stored == {"orders", "audit_log"} and len(rig.manifest(again)["streams"]) > 2
 
 
 async def test_a_run_that_ends_ends_every_job_of_its_own(rig: Rig) -> None:

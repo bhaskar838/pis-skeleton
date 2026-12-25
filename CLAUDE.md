@@ -117,7 +117,11 @@ Commit format: conventional commits.
   (ADR-0166): the public CAs, the owner's `ca_file`, its name checked or not, or a pin; `server_certificate` looks at a
   server's after the engine's `before_tls`, and `PINS_ANY` says whether its driver can pin one a CA signed. An engine may
   read its own catalog (`catalogue`, `reflect`) and say what a key is ordered by (`ordered`); `discovery.identifies`: which
-  unique index may serve as a key (never a partial one or one over an expression) (ADR-0171). `sql.base.TableConnector`
+  unique index may serve as a key (never a partial one or one over an expression) (ADR-0171). `sql/dictionary.py`
+  (ADR-0185) is such a catalog for every engine that reads its own: `Asked` puts the rows of its queries together
+  (`index_name`, `place` ...), and `Declared` is a column's type in the server's words, with how it is asked for and bound.
+  `SELECTS_ONLY`: the session refuses to send anything but a `SELECT` (the engine's own words in `own_statements`), where a
+  read-only transaction is not enough; `between_pages`: begin another transaction. `sql.base.TableConnector`
   is what every engine shares (`DatabaseConnector` is it over SQLAlchemy), `reading` its words, `tls` its context: an
   engine without SQL is a `TableConnector` (ADR-0172). `sql/odbc.py`'s `Odbc` (ADR-0180) connects nowhere: the spec of what
   an ODBC driver on a client's computer reads, without `auth` (`connector_spec.on_the_machine`: never a source DCS signs in
@@ -193,7 +197,11 @@ Commit format: conventional commits.
   billed (`Limits.max_scan_bytes`, `cost_limit`); tables sharded by day are one stream (`Days`); `tests/bigquery_api.py`
   is Google's stand-in, on SQLite. `snowflake` (ADR-0174): its SQL API; one statement a table (no order where a sync
   reads it whole: sorting is billed), cancelled when nobody waits for it; date-times asked for in one fixed form
-  (`values.Typed`); its names are in capitals, so its streams end in a hash; `tests/snowflake_api.py`
+  (`values.Typed`); its names are in capitals, so its streams end in a hash; `tests/snowflake_api.py`. `oracle`
+  (ADR-0185): python-oracledb's thin mode, one schema a source; `wire.py` stands where the driver looks for `socket`, so it
+  opens one connection to the checked address and follows no redirect (`redirected`); dates are asked for as text
+  (`TO_CHAR`: nanoseconds, years BC); a transaction a page (ORA-01555); `tests/oracle_server.py` starts the real server
+  (`DCS_TEST_ORACLE=host:port:password` uses one that runs)
 - `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
   (catalog entry v1; internal data, not a contract) and against each other (the ID is the file's name; no name for
   two systems), shipped in the image (`DCS_CATALOG_DIR`) and loaded by bootstrap at every deploy. The seeds are the

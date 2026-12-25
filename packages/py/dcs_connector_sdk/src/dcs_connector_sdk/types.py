@@ -27,6 +27,7 @@ CheckReason = Literal[
     "blocked_address",  # an address the owner typed is private, link-local or the metadata address
     "file_too_large",  # a picked drive file above the deployment's upload limit (ADR-0147)
     "tls_failed",  # a database's certificate is not trusted, or not the one the owner pinned (ADR-0152)
+    "redirected",  # a database's server sends DCS on to another address, which nobody checked (ADR-0185)
     "timed_out",  # a database statement ran past the statement timeout
     "table_too_large",  # a table with no key holds more rows than one sync reads (ADR-0152 §6)
     "key_not_unique",  # the columns the owner named as a table's key are empty or repeated in some rows (ADR-0154)

@@ -96,7 +96,7 @@ each milestone end. Tasks may split while building, never merge silently.
 | P5-T8b | S-07: pairing code, agents (online, version, host, adapters), revoke; the Tally companies an agent sees become sources, one each, read at night (ADR-0164); S-01, S-08 and S-09 for them. The installers with their SHA-256 come onto the page with the files themselves (P5-T4c, P5-T6) | `apps/web/app/(app)/sources/bridge/`, `apps/web/lib/bridge.ts`, `services/control_api/src/control_api/bridge_sources.py` | |
 | **C — breadth: engines, tunnels, adapters, installers, updates, pages** |||||
 | P5-T1c | `mysql` and `mariadb` (zero dates, unsigned, `ON UPDATE` cursors) | `connectors/` | |
-| P5-T1d | `mssql` (`rowversion` cursors; CI's x86 job) and `oracle` (thin mode) | `connectors/` | |
+| P5-T1d | `mssql` (`rowversion` cursors; CI's x86 job) and `oracle` (thin mode) | `connectors/` | Split: d1, `oracle` (ADR-0185); d2, `mssql` |
 | P5-T1e | `mongodb` (`_id` keyset, schema from a sample, nested documents) | `connectors/mongodb/` | |
 | P5-T1f | `bigquery` and `snowflake` (D3): cassettes, the bytes-billed cap, the generated key pair | `connectors/` | |
 | P5-T2b | SSH tunnels (D4): generated keys, the restricted `authorized_keys` line, host-key pinning, the guard on bastions. asyncssh, already in the product, instead of paramiko, and in the worker instead of the SDK (ADR-0175 §1) | `acquire_worker/tunnel.py`, `control_api/ssh.py` | |

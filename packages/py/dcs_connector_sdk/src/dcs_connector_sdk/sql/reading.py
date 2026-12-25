@@ -147,12 +147,13 @@ def readable(value: Scalar | float, cursor: Cursor) -> bool:
 
 
 def bound(value: Scalar, python_type: type[Any] | None) -> Any:
-    """A kept position's value as its column binds it; one Python cannot hold (``infinity``) as its text, which the
-    engine reads."""
+    """A kept position's value as its column binds it; one Python cannot hold (``infinity``, a moment to the
+    nanosecond) as its text, which the engine reads."""
     try:
-        return decode(value, python_type)
+        found = decode(value, python_type)
     except (ValueError, ArithmeticError):
         return value
+    return value if isinstance(found, datetime) and found.isoformat() != value else found
 
 
 def page(

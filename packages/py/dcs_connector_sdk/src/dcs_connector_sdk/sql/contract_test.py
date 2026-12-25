@@ -38,7 +38,7 @@ from typing import Any
 import requests
 from joserfc.jwk import RSAKey
 from requests.adapters import BaseAdapter
-from sqlalchemy import Column, Connection, Integer, MetaData, Table, delete, false, insert, select, update
+from sqlalchemy import Column, Integer, MetaData, Table, delete, false, insert, select, update
 from sqlalchemy.schema import CreateTable
 
 from dcs_connector_sdk.contract_test import SECRET_MIN, Finding, _captured
@@ -306,11 +306,6 @@ class _Suite:
     def kind(self, table: StreamDescriptor) -> CursorKind:
         return next((c.cursor for c in table.columns if c.name == self.fixture.cursor), None) or "string"
 
-    @staticmethod
-    def reflect(conn: Connection, table: StreamDescriptor) -> Table:
-        assert table.table is not None  # noqa: S101 - a database's descriptor names its table
-        return Table(table.table, MetaData(), schema=table.namespace, autoload_with=conn)
-
     def guards(self, table: StreamDescriptor) -> None:
         connector = self.connector()
         if not isinstance(connector, DatabaseConnector):
@@ -344,8 +339,9 @@ class _Suite:
     def probes(
         self, connector: DatabaseConnector, cfg: ResolvedConfig, table: StreamDescriptor
     ) -> list[tuple[str, Any]]:
+        assert table.table is not None  # noqa: S101 - a database's descriptor names its table
         with connector.session(cfg) as conn:
-            reflected = self.reflect(conn, table)
+            reflected = connector.reflect(conn, table.namespace, table.table)
         probe = Table(PROBE_TABLE, MetaData(), Column("x", Integer), schema=table.namespace)
         first = next(iter(reflected.columns))
         return [

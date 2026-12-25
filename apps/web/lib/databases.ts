@@ -86,6 +86,8 @@ type Quoting = {
   after?: (name: string) => string;
   /** What stands for a value not typed yet; `<name>` without it. */
   missing?: (key: string) => string;
+  /** A password that is no text to the engine, but written as a name is. */
+  password?: (typed: string) => string;
 };
 
 /** MySQL's way, and MariaDB's: a backslash in a text escapes too. One database is one source: there is no schema. */
@@ -123,6 +125,20 @@ const SNOWFLAKE: Quoting = {
   namespace: "",
 };
 
+const ORACLE_PLAIN = /^[A-Za-z][A-Za-z0-9_$#]*$/;
+const inQuotes = (name: string) => `"${name.replaceAll('"', '""')}"`;
+
+/** Oracle keeps a name written without quotes in capitals too. The snippet names the schema as a text, which has to be
+ * the name as it is kept; a password stands in double quotes, which none may hold. */
+const ORACLE: Quoting = {
+  quote: (name) => (ORACLE_PLAIN.test(name) ? name : inQuotes(name)),
+  literal: (name) => {
+    const exact = name.length > 2 && name.startsWith('"') && name.endsWith('"') ? name.slice(1, -1) : name;
+    return `'${(ORACLE_PLAIN.test(name) ? name.toUpperCase() : exact).replaceAll("'", "''")}'`;
+  },
+  namespace: "",
+  password: inQuotes,
+};
 /** What the snippet needs of an engine: how it quotes a name, and the namespace most databases keep their tables in. */
 const SNIPPETS: Record<string, Quoting> = {
   postgres: {
@@ -135,6 +151,7 @@ const SNIPPETS: Record<string, Quoting> = {
   mongodb: MONGODB,
   bigquery: BIGQUERY,
   snowflake: SNOWFLAKE,
+  oracle: ORACLE,
 };
 
 export function defaultNamespace(engine: string): string {
@@ -155,6 +172,7 @@ export function snippetText(engine: string, text: string, values: Record<string,
     const value = Object.prototype.hasOwnProperty.call(values, key) ? (values[key] ?? "").trim() : "";
     if (literal) return value ? how.literal(value) : `'${missing(key)}'`;
     if (!value) return missing(key);
+    if (how.password && key === "password") return how.password(value);
     return how.after && text[at - 1] === "@" ? how.after(value) : how.quote(value);
   });
 }
@@ -168,16 +186,19 @@ export function snippetValues(settings: Record<string, unknown>, more: Record<st
 
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"; // none that read alike
 
-/** A password for the new user, made in the browser: 32 letters and digits, so no engine needs it escaped. */
-export function newPassword(length = 32, random: (bytes: Uint8Array) => Uint8Array = (b) => crypto.getRandomValues(b)): string {
+/** A password for the new user, made in the browser: letters and digits, so no engine needs it escaped, as many as an
+ * Oracle before 23ai takes, and some of each kind, as many servers' own rules ask. */
+export function newPassword(length = 30, random: (bytes: Uint8Array) => Uint8Array = (b) => crypto.getRandomValues(b)): string {
   const fair = 256 - (256 % LETTERS.length); // a byte above it would make the first letters likelier
-  let out = "";
-  while (out.length < length) {
-    for (const byte of random(new Uint8Array(length))) {
-      if (byte < fair && out.length < length) out += LETTERS[byte % LETTERS.length];
+  for (;;) {
+    let out = "";
+    while (out.length < length) {
+      for (const byte of random(new Uint8Array(length))) {
+        if (byte < fair && out.length < length) out += LETTERS[byte % LETTERS.length];
+      }
     }
+    if (/[A-Z]/.test(out) && /[a-z]/.test(out) && /\d/.test(out)) return out;
   }
-  return out;
 }
 
 // ---------------------------------------------------------------- connecting
@@ -352,6 +373,10 @@ export const DATABASE_REASONS: Record<string, ReasonText> = {
   tls_failed: {
     title: "The connection could not be secured",
     help: "The server offers no TLS, or DCS does not trust its certificate: it is for another host name, or signed by an authority of your own or your provider's. Check the host name, or say what to trust it by.",
+  },
+  redirected: {
+    title: "The server sent DCS to another address",
+    help: "DCS connects only to the address you gave, and this server passes its visitors on to others, as a cluster's shared address does. Give the host and port of one server of the cluster instead.",
   },
   cost_limit: {
     title: "It would cost you too much",

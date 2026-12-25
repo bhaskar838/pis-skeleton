@@ -409,7 +409,7 @@ describe("ConnectDatabase", () => {
     expect(screen.getByTestId("snippet")).toHaveTextContent(`CREATE ROLE "dcs_reader" LOGIN PASSWORD '<password>';`);
     fireEvent.click(screen.getByRole("button", { name: "Make a strong password" }));
     const password = (screen.getByLabelText("Password") as HTMLInputElement).value;
-    expect(password).toMatch(/^[A-Za-z0-9]{32}$/);
+    expect(password).toMatch(/^[A-Za-z0-9]{30}$/);
     expect(screen.getByTestId("snippet")).not.toHaveTextContent(password);
     fireEvent.click(screen.getByRole("button", { name: "Copy these lines" }));
     expect(await screen.findByText("Copied")).toBeInTheDocument();

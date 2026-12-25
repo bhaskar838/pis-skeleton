@@ -1,0 +1,71 @@
+{
+  "connector_spec_version": "2.0",
+  "connector": "oracle",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "basic",
+      "fields": [
+        {
+          "name": "user",
+          "title": "User",
+          "secret": false,
+          "pattern": "^[A-Za-z][A-Za-z0-9_$#]{0,127}$",
+          "max_length": 128
+        },
+        { "name": "password", "title": "Password", "secret": true, "pattern": "^[^\"]+$", "max_length": 1024 }
+      ],
+      "help": "The read-only user the snippet makes. DCS never asks for an owner's or an administrator's password."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Host",
+        "description": "The database server's name, as DCS reaches it: a public name, or the database's own name behind an SSH bastion. For a cluster, one server of it: DCS does not follow an address that sends it on to others.",
+        "format": "hostname",
+        "maxLength": 253
+      },
+      "port": {
+        "type": "integer",
+        "title": "Port",
+        "description": "The listener's port with TLS (TCPS), often 2484. Through an SSH server, the one without, often 1521.",
+        "minimum": 1,
+        "maximum": 65535,
+        "default": 2484
+      },
+      "service": {
+        "type": "string",
+        "title": "Service name",
+        "description": "The database's service name, as its listener knows it, such as ORCLPDB1.",
+        "pattern": "^[A-Za-z0-9_$#.-]+$",
+        "maxLength": 253
+      },
+      "schema": {
+        "type": "string",
+        "title": "Schema",
+        "description": "The user that owns the tables. A name written in double quotes is taken exactly as it is.",
+        "pattern": "^(?:[^\"\\u0000-\\u001f]+|\"[^\"\\u0000-\\u001f]+\")$",
+        "maxLength": 130
+      }
+    },
+    "required": ["host", "port", "service", "schema"],
+    "additionalProperties": false
+  },
+  "hosts": ["host"],
+  "streams": [],
+  "rate_limit": { "strategy": "fixed", "default_rps": 10 },
+  "database": {
+    "engine": "oracle",
+    "namespace": "database",
+    "transport": "tls",
+    "networks": ["direct", "ssh", "bridge"],
+    "snippet": {
+      "language": "sql",
+      "text": "CREATE USER {{user}} IDENTIFIED BY {{password}};\nGRANT CREATE SESSION TO {{user}};\nBEGIN\n  FOR t IN (\n    SELECT table_name AS name FROM all_tables WHERE owner = '{{schema}}' AND nested = 'NO'\n      AND secondary = 'N' AND (iot_type IS NULL OR iot_type = 'IOT')\n    UNION SELECT view_name FROM all_views WHERE owner = '{{schema}}'\n  ) LOOP\n    BEGIN\n      EXECUTE IMMEDIATE 'GRANT READ ON \"' || '{{schema}}' || '\".\"' || t.name || '\" TO {{user}}';\n    EXCEPTION WHEN OTHERS THEN DBMS_OUTPUT.PUT_LINE(t.name || ': ' || SQLERRM);\n    END;\n  END LOOP;\nEND;\n/",
+      "help": "Run it as an administrator, or as the schema's own user with the right to create users, in SQL*Plus, SQLcl or SQL Developer. Run it again from the third line on when tables are added: the user reads only what it was given. DCS reads Oracle 12.1 and later."
+    }
+  }
+}

@@ -100,6 +100,7 @@ test-unit: model ## Python unit tests with per-package coverage thresholds (SPEC
 	$(PYTEST) connectors/mongodb -q -m "not integration" --cov=dcs_connector_mongodb --cov-branch --cov-fail-under=95
 	$(PYTEST) connectors/bigquery -q --cov=dcs_connector_bigquery --cov-branch --cov-fail-under=95
 	$(PYTEST) connectors/snowflake -q --cov=dcs_connector_snowflake --cov-branch --cov-fail-under=95
+	$(PYTEST) connectors/oracle -q -m "not integration" --cov=dcs_connector_oracle --cov-branch --cov-fail-under=95
 	$(PYTEST) engine/reference_tools -q -m "not integration"
 	$(PYTEST) packages/py/dcs_cbm -q --cov=dcs_cbm --cov-branch --cov-fail-under=95
 	$(PYTEST) packages/py/dcs_dsl -q -m "not integration" --cov=dcs_dsl --cov-branch --cov-fail-under=95
@@ -131,6 +132,7 @@ test-integration: model ## Service integration tests (Docker required: testconta
 	$(PYTEST) connectors/mysql -q -m integration -W ignore::DeprecationWarning
 	$(PYTEST) connectors/mariadb -q -m integration -W ignore::DeprecationWarning
 	$(PYTEST) connectors/mongodb -q -m integration -W ignore::DeprecationWarning
+	$(PYTEST) connectors/oracle -q -m integration -W ignore::DeprecationWarning
 	$(PYTEST) tests/bridge -q -m integration -W ignore::DeprecationWarning
 	$(PYTEST) packages/py/dcs_transform -q -W ignore::DeprecationWarning --cov=dcs_transform --cov-branch --cov-fail-under=95
 
@@ -168,7 +170,7 @@ fmt: ## Auto-format
 	$(PNPM) -r --if-present format
 
 typecheck: ## mypy --strict + tsc --noEmit
-	$(UV) run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_dsl -p dcs_transform -p dcs_model_gateway -p dcs_contracts -p dcs_tool_sdk -p dcs_connector_sdk -p ref_tools -p sandbox_launcher -p tool_runner -p control_api -p data_api -p realtime_gw -p parse_worker -p parse_sandbox -p parse_docs -p restore_runner -p mail_in -p sftp_gateway -p transform_worker -p mapping_worker -p acquire_worker -p dcs_connector_razorpay -p dcs_connector_hubspot -p dcs_connector_zoho_crm -p dcs_connector_pipedrive -p dcs_connector_salesforce -p dcs_connector_freshsales -p dcs_connector_leadsquared -p dcs_connector_quickbooks_online -p dcs_connector_xero -p dcs_connector_zoho_books -p dcs_connector_odoo -p dcs_connector_stripe -p dcs_connector_paypal -p dcs_connector_shopify -p dcs_connector_woocommerce -p dcs_connector_amazon_seller -p dcs_connector_google_ads -p dcs_connector_meta_ads -p dcs_connector_linkedin_ads -p dcs_connector_google_analytics_4 -p dcs_connector_google_search_console -p dcs_connector_mailchimp -p dcs_connector_klaviyo -p dcs_connector_freshdesk -p dcs_connector_zendesk -p dcs_connector_google_drive -p dcs_connector_onedrive -p dcs_connector_dropbox -p dcs_connector_postgres -p dcs_connector_mysql -p dcs_connector_mariadb -p dcs_connector_mongodb -p dcs_connector_bigquery -p dcs_connector_snowflake
+	$(UV) run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_dsl -p dcs_transform -p dcs_model_gateway -p dcs_contracts -p dcs_tool_sdk -p dcs_connector_sdk -p ref_tools -p sandbox_launcher -p tool_runner -p control_api -p data_api -p realtime_gw -p parse_worker -p parse_sandbox -p parse_docs -p restore_runner -p mail_in -p sftp_gateway -p transform_worker -p mapping_worker -p acquire_worker -p dcs_connector_razorpay -p dcs_connector_hubspot -p dcs_connector_zoho_crm -p dcs_connector_pipedrive -p dcs_connector_salesforce -p dcs_connector_freshsales -p dcs_connector_leadsquared -p dcs_connector_quickbooks_online -p dcs_connector_xero -p dcs_connector_zoho_books -p dcs_connector_odoo -p dcs_connector_stripe -p dcs_connector_paypal -p dcs_connector_shopify -p dcs_connector_woocommerce -p dcs_connector_amazon_seller -p dcs_connector_google_ads -p dcs_connector_meta_ads -p dcs_connector_linkedin_ads -p dcs_connector_google_analytics_4 -p dcs_connector_google_search_console -p dcs_connector_mailchimp -p dcs_connector_klaviyo -p dcs_connector_freshdesk -p dcs_connector_zendesk -p dcs_connector_google_drive -p dcs_connector_onedrive -p dcs_connector_dropbox -p dcs_connector_postgres -p dcs_connector_mysql -p dcs_connector_mariadb -p dcs_connector_mongodb -p dcs_connector_bigquery -p dcs_connector_snowflake -p dcs_connector_oracle
 	$(PNPM) -r --if-present typecheck
 
 codegen: ## Copy contracts into dcs_contracts, regenerate the Bridge Protocol's code and the relay's defaults, the CBM outputs, the catalog's coverage doc, OpenAPI specs and the TS client

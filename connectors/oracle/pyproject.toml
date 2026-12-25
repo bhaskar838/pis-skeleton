@@ -1,0 +1,23 @@
+[project]
+name = "dcs-connector-oracle"
+version = "1.0.0"
+description = "DCS connector for Oracle Database: tables and views read in read-only sessions (P5-T1d, ADR-0185)"
+requires-python = ">=3.12,<3.13"
+# A database connector stands on the Connector SDK's database layer and its engine's driver (import-linter, ADR-0152):
+# python-oracledb (Apache-2.0 or UPL-1.0) in its thin mode, which needs none of Oracle's client software, and SQLAlchemy
+# Core. The major version is held: ``wire`` stands where the driver looks for its sockets, and its tests say if it moves.
+dependencies = [
+  "dcs-connector-sdk",
+  "oracledb>=26.2,<27",
+  "sqlalchemy>=2.0.36",
+]
+
+[project.entry-points."dcs.database_connectors"]
+oracle = "dcs_connector_oracle:Oracle"
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dcs_connector_oracle"]

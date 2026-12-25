@@ -362,8 +362,8 @@ def field(table: str, name: str, declared: str, place: int, nullable: str = "NO"
     )
 
 
-def index(table: str, name: str, column: str | None, place: int = 1, repeats: int = 0) -> Any:
-    return row(name=table, index_name=name, repeats=repeats, field=column, place=place)
+def index(table: str, name: str, column: str | None, place: int = 1, unique: int = 1) -> Any:
+    return row(name=table, index_name=name, unique_=unique, field=column, place=place)
 
 
 def link(
@@ -371,7 +371,7 @@ def link(
 ) -> Any:
     return row(
         name=table,
-        constraint_name=name,
+        link_name=name,
         field=column,
         other_schema=schema,
         other_table=other,
@@ -425,7 +425,7 @@ def shop() -> Database:
         [
             index("orders", "PRIMARY", "Status", place=2),
             index("orders", "PRIMARY", "id", place=1),
-            index("orders", "by_change", "changed_at", repeats=1),
+            index("orders", "by_change", "changed_at", unique=0),
             index("orders", "one_each", "id"),
             index("history", "per_email", "id"),
             index("history", "per_email", None, place=2),  # lower(email)

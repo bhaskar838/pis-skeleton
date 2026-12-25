@@ -62,6 +62,7 @@ def test_the_image_ships_the_workspaces_connectors() -> None:
         "odbc",
         "odoo",
         "onedrive",
+        "oracle",
         "paypal",
         "pipedrive",
         "postgres",

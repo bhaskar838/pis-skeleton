@@ -6,7 +6,9 @@ with; the base does the rest: the check, discovery, and reading tables in keyset
 
 **A session** (``session``): the worker's ``reach`` gives the target (and keeps an SSH tunnel open while it is used),
 the driver connects, a transaction begins, the engine's ``begin`` makes it read-only where the engine can, and it is
-always rolled back. Nothing a DCS session does is ever committed (ADR-0152 §3).
+always rolled back. Nothing a DCS session does is ever committed (ADR-0152 §3). An engine whose read-only transaction
+lets some statements through (Oracle's: a ``CREATE TABLE`` commits it first), or that has none (SQL Server), says
+``SELECTS_ONLY``: the session itself then sends nothing but ``SELECT`` once it has begun (ADR-0185 §3).
 
 Errors leave ``read`` and ``check`` as reason codes (``reason_for``); a driver's message never does, since it can echo
 a value.
@@ -18,11 +20,12 @@ import warnings
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import datetime
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Final
 
-from sqlalchemy import Column, Connection, MetaData, Table, UniqueConstraint, create_engine, inspect
+from sqlalchemy import Column, Connection, MetaData, Table, UniqueConstraint, create_engine, event, inspect
 from sqlalchemy.exc import DBAPIError, NoSuchTableError, OperationalError, SAWarning, SQLAlchemyError
 from sqlalchemy.pool import NullPool
+from sqlalchemy.sql import Select, TextClause
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.types import Float, NullType
 
@@ -47,6 +50,25 @@ from dcs_connector_sdk.types import CheckReason, ResolvedConfig, StreamSelection
 # A type SQLAlchemy does not know is read as the driver gives it (its text). The warning names an owner's column.
 warnings.filterwarnings("ignore", message="Did not recognize type", category=SAWarning)
 
+OWN: Final = "dcs_own_statements"  # in a connection's ``info`` while the session itself is begun
+
+
+class NotASelectError(Exception):
+    """A statement a DCS session does not send (``SELECTS_ONLY``)."""
+
+
+def _selects_only(
+    conn: Connection, cursor: Any, statement: str, parameters: Any, context: Any, executemany: bool
+) -> None:
+    """Before each statement: a ``SELECT`` built from a table, or a package's own question to the catalog."""
+    if conn.info.get(OWN):
+        return
+    asked = getattr(context, "invoked_statement", None)
+    if isinstance(asked, Select):
+        return
+    if not isinstance(asked, TextClause) or not asked.text.startswith("SELECT "):
+        raise NotASelectError
+
 
 class DatabaseConnector(TableConnector):
     """§5.4's interface over a SQL engine. Subclasses set the class variables and override the engine's hooks."""
@@ -54,6 +76,8 @@ class DatabaseConnector(TableConnector):
     DIALECT: ClassVar[str]  # SQLAlchemy's dialect and driver: postgresql+psycopg
     FAILURES = (SQLAlchemyError,)
     SYSTEM_NAMESPACES: ClassVar[frozenset[str]] = frozenset({"information_schema"})
+    # Whether the session must refuse what is no ``SELECT``, because the engine's own transaction does not
+    SELECTS_ONLY: ClassVar[bool] = False
 
     def __init__(
         self, reach: Reach, *, clock: Callable[[], datetime] = now, limits: Limits = DEFAULT_LIMITS
@@ -70,6 +94,11 @@ class DatabaseConnector(TableConnector):
 
     def begin(self, conn: Connection) -> None:
         """Statements that start each transaction: read-only where the engine has it (fixed text, no value)."""
+
+    def between_pages(self, conn: Connection) -> None:
+        """Before each page of a table but its first. An engine whose read-only transaction sees the database as it was
+        when it began (Oracle) begins another here, inside ``own_statements``: it keeps old rows for minutes, not for as
+        long as a large table takes."""
 
     def namespaces(self, conn: Connection, cfg: ResolvedConfig) -> list[str | None]:
         """The namespaces discovery looks in: every schema but the engine's own, or ``[None]`` for an engine whose
@@ -120,6 +149,15 @@ class DatabaseConnector(TableConnector):
         """A column whose values are read as the driver gives them, past the conversion SQLAlchemy has for its type."""
         return False
 
+    @contextmanager
+    def own_statements(self, conn: Connection) -> Iterator[None]:
+        """While the session itself is begun: what ``SELECTS_ONLY`` would refuse."""
+        conn.info[OWN] = True
+        try:
+            yield
+        finally:
+            conn.info.pop(OWN, None)
+
     # -- the interface -------------------------------------------------------------------------------------------
 
     @contextmanager
@@ -131,9 +169,12 @@ class DatabaseConnector(TableConnector):
             )
             try:
                 with engine.connect() as conn:
+                    if self.SELECTS_ONLY:
+                        event.listen(conn, "before_cursor_execute", _selects_only)
                     transaction = conn.begin()
                     try:
-                        self.begin(conn)
+                        with self.own_statements(conn):
+                            self.begin(conn)
                         yield conn
                     finally:
                         if transaction.is_active:
@@ -291,6 +332,7 @@ class SqlTable:
                 yield Chunk(rows, tuple(encode(v) for v in after), last=len(rows) < asked)
             if len(rows) < asked:
                 return
+            self.connector.between_pages(self.conn)
 
     def whole(self, most: int) -> Iterator[Sequence[Any]]:
         """One streamed statement. It asks for no more than one row past ``most``: a driver that must read an answer to
@@ -320,4 +362,4 @@ class SqlTable:
         return records
 
 
-__all__ = ["DatabaseConnector", "Limits", "Reach", "SqlTable", "Target", "Tls"]
+__all__ = ["DatabaseConnector", "Limits", "NotASelectError", "Reach", "SqlTable", "Target", "Tls"]
