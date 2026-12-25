@@ -1,6 +1,8 @@
 package throttle
 
 import (
+	"runtime"
+	"sync"
 	"testing"
 	"time"
 	"unsafe"
@@ -44,11 +46,16 @@ func TestTheProcessorIsShared(t *testing.T) {
 		uint32(unsafe.Sizeof(job)), nil); err != nil || job.rate != 500 {
 		t.Errorf("%+v, %v", job, err)
 	}
-	before, began := used(t), time.Now()
-	for time.Since(began) < 3*time.Second { // as busy as it can be
+	before, began, cores := used(t), time.Now(), runtime.NumCPU()
+	var busy sync.WaitGroup
+	for range cores { // as busy as it can be: all of the machine, but for the cap
+		busy.Go(func() {
+			for time.Since(began) < 3*time.Second {
+			}
+		})
 	}
-	// one core flat out is at least a quarter of a small runner; 5% of its four cores is a fifth of one
-	if share := (used(t) - before).Seconds() / 3; share > 0.6 {
-		t.Errorf("it used %.0f%% of a core", share*100)
+	busy.Wait()
+	if share := (used(t) - before).Seconds() / time.Since(began).Seconds() / float64(cores); share > 0.15 {
+		t.Errorf("it used %.0f%% of the machine", share*100)
 	}
 }

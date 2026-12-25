@@ -41,7 +41,8 @@ func unprotect(kept []byte) ([]byte, error) {
 	case err == nil:
 		return taken(&out), nil
 	case errors.Is(err, windows.ERROR_INVALID_DATA), errors.Is(err, windows.Errno(windows.NTE_BAD_KEY_STATE)),
-		errors.Is(err, windows.Errno(windows.NTE_BAD_DATA)):
+		errors.Is(err, windows.Errno(windows.NTE_BAD_DATA)),
+		errors.Is(err, windows.ERROR_INVALID_PARAMETER): // what is kept is no sealed key at all: empty, or cut short
 		return nil, ErrNotOurs
 	default: // DPAPI may not be ready yet when the machine starts: not a reason to begin anew
 		return nil, fmt.Errorf("the vault's key cannot be opened now: %w", err)
