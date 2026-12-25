@@ -31,6 +31,20 @@ DOCKER_CLIENT_KW: dict[str, Any] = {"timeout": 300}
 PG_SHM_SIZE = "256m"
 
 
+def pytest_terminal_summary(terminalreporter: Any) -> None:
+    """In CI, what failed as notes on the run: they are readable without signing in, unlike a job's log. GitHub takes
+    ten from a step; one cause that fails many tests is told once."""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    told: dict[str, str] = {}
+    for how in ("error", "failed"):
+        for report in terminalreporter.stats.get(how, []):
+            told.setdefault(report.longreprtext[-3_500:], report.nodeid)
+    for said, test in list(told.items())[:10]:
+        words = said.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+        terminalreporter.write_line(f"::error title={test.replace(',', ' ').replace(':', ' ')}::{words}")
+
+
 @pytest.fixture(scope="session")
 def pg_container() -> Iterator[Any]:
     try:

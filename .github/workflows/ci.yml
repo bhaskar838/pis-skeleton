@@ -171,10 +171,6 @@ jobs:
         run: uv run pytest tests/tool_fixtures -q -m integration
       - name: A Razorpay sync loads, is assessed and its later batches keep their mapping (ADR-0119, ADR-0120)
         run: uv run pytest tests/connector_templates -q -m integration -W ignore::DeprecationWarning
-      - name: Postgres through a DCS session, the database contract suite and its guards (ADR-0153)
-        run: uv run pytest connectors/postgres -q -m integration -W ignore::DeprecationWarning
-      - name: MySQL, MariaDB, MongoDB, Oracle and SQL Server the same way (ADR-0171, ADR-0172, ADR-0185, ADR-0186)
-        run: uv run pytest connectors/mysql connectors/mariadb connectors/mongodb connectors/oracle connectors/mssql -q -m integration -W ignore::DeprecationWarning
       - uses: actions/setup-go@v7
         with: {go-version-file: go.work, cache-dependency-path: "**/go.sum"}
       - name: The Bridge Relay on the Control DB (ADR-0159)
@@ -185,6 +181,33 @@ jobs:
           --cov=dcs_transform --cov-branch --cov-fail-under=95
       - name: Tenant isolation suite (blocking)
         run: uv run pytest tests/isolation -q -W ignore::DeprecationWarning
+      - name: Disk left (says whether a failure above was a full disk)
+        if: always()
+        run: df -h / && docker system df
+
+  # The database connectors on the engines themselves, each in a container of its own. Beside the job above, whose first
+  # step alone takes most of an hour. SQL Server runs here and in the Bridge's tests above only: Microsoft has no server
+  # for the build server's processor.
+  databases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Disk room for the databases' images
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/.ghcup
+          docker image prune -af > /dev/null
+          df -h /
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with: {enable-cache: true}
+      - run: uv sync --frozen
+      - name: Microsoft's ODBC driver, which the SQL Server connector reads through (ADR-0186)
+        run: bash scripts/install_msodbcsql.sh
+      - name: SQL Server through a DCS session, the database contract suite and its guards (ADR-0186)
+        run: uv run pytest connectors/mssql -q -m integration -W ignore::DeprecationWarning
+      - name: Postgres, MySQL, MariaDB, MongoDB and Oracle the same way (ADR-0153, ADR-0171, ADR-0172, ADR-0185)
+        if: success() || failure()
+        run: uv run pytest connectors/postgres connectors/mysql connectors/mariadb connectors/mongodb connectors/oracle -q -m integration -W ignore::DeprecationWarning
       - name: Disk left (says whether a failure above was a full disk)
         if: always()
         run: df -h / && docker system df
