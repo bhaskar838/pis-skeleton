@@ -32,6 +32,13 @@ CheckReason = Literal[
     "key_not_unique",  # the columns the owner named as a table's key are empty or repeated in some rows (ADR-0154)
     "version_unsupported",  # the database's server is older than its driver reads (ADR-0172)
     "cost_limit",  # a warehouse would charge its owner more for it than DCS allows itself (ADR-0173)
+    # the SSH server a database is reached through (ADR-0175)
+    "ssh_host_key_unconfirmed",  # its owner has not said that its host key is the right one
+    "ssh_host_key_changed",  # it shows another host key than the one its owner confirmed
+    "ssh_unreachable",  # it does not answer, or not as an SSH server DCS can speak to
+    "ssh_refused",  # it does not take DCS's key for this user
+    "ssh_forward_refused",  # it lets DCS in, and not through to the database's address
+    "ssh_database_unreachable",  # it could not reach the database itself
 ]
 LogLevel = Literal["info", "warning", "error"]
 

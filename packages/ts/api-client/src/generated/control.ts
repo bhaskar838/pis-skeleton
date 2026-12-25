@@ -1704,7 +1704,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A new key pair for a source DCS makes the key of (ADR-0174); its public half is in the answer */
+        /** A new key pair for a source, or its SSH server, that DCS signs in to with a key of its own (ADR-0174, ADR-0175); its public half is in the answer */
         post: operations["make_key_pair_v1_sources__source_id__key_pair_post"];
         delete?: never;
         options?: never;
@@ -1774,6 +1774,23 @@ export interface paths {
         put?: never;
         /** Run a stored file again after a passing failure */
         post: operations["retry_run_v1_sources__source_id__runs__run_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sources/{source_id}/ssh-host-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The host key a source's SSH server shows now, to compare before confirming it (ADR-0175) */
+        post: operations["ssh_host_key_v1_sources__source_id__ssh_host_key_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3425,6 +3442,8 @@ export interface components {
             settings?: {
                 [key: string]: unknown;
             };
+            /** @description None: directly */
+            ssh?: components["schemas"]["DatabaseSshIn"] | null;
             /** @description None: the public CAs */
             tls?: components["schemas"]["DatabaseTlsIn"] | null;
         };
@@ -3465,12 +3484,71 @@ export interface components {
             settings: {
                 [key: string]: unknown;
             };
+            /** @description null: DCS connects to the database directly */
+            ssh?: components["schemas"]["DatabaseSshOut"] | null;
             /**
              * Tables
              * @description The tables chosen; none: the source does not sync
              */
             tables: components["schemas"]["TableChoiceOut"][];
+            /** @description Through an SSH server, public means what the database offers, not verified: the tunnel protects the way there */
             tls: components["schemas"]["DatabaseTlsOut"];
+        };
+        /**
+         * DatabaseSshIn
+         * @description How DCS reaches a database: directly, or through an SSH server of its owner's (ADR-0175), whose own names for the
+         *     database the settings then use. DCS signs in there with a key it makes for the source.
+         */
+        DatabaseSshIn: {
+            /**
+             * Host
+             * @description tunnel: the SSH server
+             */
+            host?: string | null;
+            /**
+             * Host Key
+             * @description The server's host key as its owner confirmed it, one OpenSSH line; null: as confirmed before for this host and port, if it was
+             */
+            host_key?: string | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "direct" | "tunnel";
+            /**
+             * Port
+             * @default 22
+             */
+            port: number;
+            /**
+             * User
+             * @description tunnel: whom DCS is there
+             */
+            user?: string | null;
+        };
+        /**
+         * DatabaseSshOut
+         * @description The SSH server DCS reaches the database through (ADR-0175).
+         */
+        DatabaseSshOut: {
+            /**
+             * Authorized Key
+             * @description The line for the user's ~/.ssh/authorized_keys on the server: the key opens a way to the database, and no shell or command
+             */
+            authorized_key: string | null;
+            /** Host */
+            host: string;
+            /** @description As the owner confirmed it; null: DCS does not sign in yet */
+            host_key: components["schemas"]["SshHostKeyOut"] | null;
+            /** Port */
+            port: number;
+            /**
+             * Public Key
+             * @description The public half of DCS's key for this source; null while DCS cannot say which key it holds: make a new one
+             */
+            public_key: string | null;
+            /** User */
+            user: string;
         };
         /**
          * DatabaseTlsIn
@@ -5795,6 +5873,20 @@ export interface components {
             name: string;
         };
         /**
+         * ShownHostKeyOut
+         * @description The host key an owner's SSH server showed just now, for them to compare with the server's own.
+         */
+        ShownHostKeyOut: {
+            host_key?: components["schemas"]["SshHostKeyOut"] | null;
+            /** Ok */
+            ok: boolean;
+            /**
+             * Reason
+             * @description Why it could not be looked at: a reason code
+             */
+            reason: string | null;
+        };
+        /**
          * SourceCheckOut
          * @description A source's sign-in tried now (ADR-0118): the vendor's answer as a reason code, never its words.
          */
@@ -5949,6 +6041,8 @@ export interface components {
             settings?: {
                 [key: string]: unknown;
             } | null;
+            /** @description Database sources only (ADR-0175) */
+            ssh?: components["schemas"]["DatabaseSshIn"] | null;
             /** Status */
             status?: ("active" | "paused") | null;
             /**
@@ -6139,6 +6233,27 @@ export interface components {
             reason: string | null;
             /** Tables */
             tables: components["schemas"]["SourceTableOut"][];
+        };
+        /**
+         * SshHostKeyOut
+         * @description The key an SSH server proves itself with (ADR-0175).
+         */
+        SshHostKeyOut: {
+            /**
+             * Algorithm
+             * @description ssh-ed25519, ecdsa-sha2-nistp256 ...
+             */
+            algorithm: string;
+            /**
+             * Fingerprint
+             * @description SHA256:..., as ssh-keygen -l prints it on the server
+             */
+            fingerprint: string;
+            /**
+             * Key
+             * @description One OpenSSH line; what confirms it sends back
+             */
+            key: string;
         };
         /** StaffMeOut */
         StaffMeOut: {
@@ -16401,6 +16516,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunDetailOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    ssh_host_key_v1_sources__source_id__ssh_host_key_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShownHostKeyOut"];
                 };
             };
             /** @description Bad request */

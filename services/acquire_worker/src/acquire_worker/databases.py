@@ -22,6 +22,7 @@ from dcs_connector_sdk.state import StreamState
 
 ReachFor = Callable[[ShippedDatabase], Reach]  # tests give a database beside them
 CHECK_S = 8  # to connect, and again for the check's one statement: a person waits, the activity ends after 25
+CHECK_TUNNEL_S = 6  # before those, to sign in to an SSH server in between
 DISCOVER_STATEMENT_S = 60
 
 
@@ -32,6 +33,7 @@ async def panel_limits(config: ConfigRegistry) -> Limits:
         max_rows=await config.get_int("wheels.db_max_rows"),
         statement_timeout_s=await config.get_int("wheels.db_statement_timeout_s"),
         lock_timeout_s=await config.get_int("wheels.db_lock_timeout_s"),
+        tunnel_timeout_s=await config.get_int("wheels.ssh_connect_timeout_s"),
         lookback=timedelta(minutes=await config.get_int("wheels.db_lookback_minutes")),
         reread=timedelta(days=await config.get_int("wheels.db_reread_days")),
         max_value_bytes=await config.get_int("wheels.db_max_value_kib") * 1024,
@@ -43,6 +45,7 @@ def for_check(limits: Limits) -> Limits:
     return replace(
         limits,
         connect_timeout_s=min(CHECK_S, limits.connect_timeout_s),
+        tunnel_timeout_s=min(CHECK_TUNNEL_S, limits.tunnel_timeout_s),
         statement_timeout_s=min(CHECK_S, limits.statement_timeout_s),
         lock_timeout_s=min(CHECK_S, limits.lock_timeout_s),
     )

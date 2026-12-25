@@ -11,7 +11,8 @@
   the source already has is left alone, so a table that is out of reach for a day does not stop another from being
   added; its own syncs say so.
 
-- ``server_certificate`` asks the worker for the certificate the database's server shows (ADR-0166); nothing is kept.
+- ``server_certificate`` asks the worker for the certificate the database's server shows (ADR-0166), ``ssh_host_key``
+  for the host key of the SSH server in between (ADR-0175); nothing is kept.
 
 A table's name can say what a business does: the audit and this module's log lines hold counts, never a name.
 """
@@ -27,7 +28,7 @@ from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,6 +38,7 @@ from control_api.deps import OrgContext
 from control_api.models import Source, SourceDiscovery, TenantKey
 from control_api.schemas import (
     ServerCertificateOut,
+    ShownHostKeyOut,
     SourceColumnOut,
     SourceTableDetailOut,
     SourceTableOut,
@@ -45,6 +47,7 @@ from control_api.schemas import (
     TableChoiceOut,
 )
 from control_api.sources import _source, certificate_out, choices_of
+from control_api.ssh import host_key_out
 from control_api.state import AppState, WorkflowUnavailableError
 from dcs_common.ids import workflow_id
 from dcs_common.problem import ProblemError, not_found
@@ -252,11 +255,42 @@ async def look(
 async def server_certificate(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> ServerCertificateOut:
     """The certificate the database's server shows now (``ServerCertificateWorkflow``, ADR-0166): the owner compares
     its fingerprint with their server's before pinning it, and nothing is trusted by this."""
+    result, data = await _shown(state, ctx, source_id, "database")
+    if data is None:
+        return ServerCertificateOut(ok=False, reason=result.reason or "vendor_error")
+    try:
+        found = from_der(data)
+    except CertificateError:
+        raise _uncertain() from None
+    return ServerCertificateOut(
+        ok=True,
+        reason=None,
+        certificate=certificate_out(found),
+        pem=found.pem,
+        can_pin=not found.expired(datetime.now(UTC)) and (found.self_signed or result.pins_any),
+    )
+
+
+async def ssh_host_key(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> ShownHostKeyOut:
+    """The host key of the SSH server the database is reached through, as it shows it now (ADR-0175)."""
+    result, data = await _shown(state, ctx, source_id, "ssh")
+    if data is None:
+        return ShownHostKeyOut(ok=False, reason=result.reason or "ssh_unreachable")
+    try:
+        return ShownHostKeyOut(ok=True, reason=None, host_key=host_key_out(data.decode("ascii")))
+    except ValueError:  # one too weak to be confirmed
+        return ShownHostKeyOut(ok=False, reason="ssh_unreachable")
+
+
+async def _shown(
+    state: AppState, ctx: OrgContext, source_id: uuid.UUID, of: Literal["database", "ssh"]
+) -> tuple[ServerCertificateResult, bytes | None]:
+    """What the server showed the worker, opened; None with the reason when it could not be looked at."""
     request = uuid.uuid4().hex
     try:
         result = await state.workflows.execute(
             SERVER_CERTIFICATE_WORKFLOW,
-            ServerCertificateInput(str(ctx.org_id), ctx.tenant_id, str(source_id), request),
+            ServerCertificateInput(str(ctx.org_id), ctx.tenant_id, str(source_id), request, of),
             workflow_id=workflow_id("certificate", ctx.tenant_id, f"{source_id}.{request[:12]}"),
             task_queue=ACQUIRE_TASK_QUEUE,
             result_type=ServerCertificateResult,
@@ -266,10 +300,10 @@ async def server_certificate(state: AppState, ctx: OrgContext, source_id: uuid.U
         raise ProblemError(
             503,
             slug="certificate-unavailable",
-            detail="DCS could not look at the server's certificate just now. Try again in a minute.",
+            detail="DCS could not look at the server just now. Try again in a minute.",
         ) from None
     if not result.ok:
-        return ServerCertificateOut(ok=False, reason=result.reason or "vendor_error")
+        return result, None
     record = server_certificate_record(str(source_id), request)
     aad = build_aad(ctx.tenant_id, SERVER_CERTIFICATE_PURPOSE, record)
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
@@ -284,24 +318,15 @@ async def server_certificate(state: AppState, ctx: OrgContext, source_id: uuid.U
             base64.b64decode(result.nonce, validate=True),
             aad,
         )
-        data = await state.vault.open(
-            VaultTenantKey(ctx.tenant_id, key.kms_key_arn, bytes(key.wrapped_dek)), sealed
-        )
-        found = from_der(data)
-    except (binascii.Error, VaultError, CertificateError):
+        tenant_key = VaultTenantKey(ctx.tenant_id, key.kms_key_arn, bytes(key.wrapped_dek))
+        return result, await state.vault.open(tenant_key, sealed)
+    except (binascii.Error, VaultError):
         raise _uncertain() from None
-    return ServerCertificateOut(
-        ok=True,
-        reason=None,
-        certificate=certificate_out(found),
-        pem=found.pem,
-        can_pin=not found.expired(datetime.now(UTC)) and (found.self_signed or result.pins_any),
-    )
 
 
 def _uncertain() -> ProblemError:
     return ProblemError(
-        502, slug="certificate-unreadable", detail="The server's certificate could not be read just now."
+        502, slug="certificate-unreadable", detail="What the server showed could not be read just now."
     )
 
 

@@ -51,6 +51,7 @@ class Limits:
     statement_timeout_s: int = 300
     lock_timeout_s: int = 10
     connect_timeout_s: int = 20
+    tunnel_timeout_s: int = 20  # to sign in to the SSH server a database is reached through, before that
     lookback: timedelta = timedelta(minutes=5)
     reread: timedelta = timedelta(days=7)
     max_value_bytes: int = 1_048_576

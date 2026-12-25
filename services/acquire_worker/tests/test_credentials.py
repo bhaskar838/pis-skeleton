@@ -305,6 +305,42 @@ async def test_a_key_pair_is_made_only_for_a_source_that_signs_in_with_one(
     assert (await opened(control, org, src))[0] == before[0]
 
 
+async def test_dcs_key_to_an_ssh_server_is_a_credential_of_its_own(
+    control: Any, org: dict[str, Any], worker: CredentialActivities
+) -> None:
+    """ADR-0175: beside the database's sign-in, for no host: signing in with a key tells the server nothing to use."""
+    sent = {
+        "channel": "database",
+        "connector": "postgres",
+        "name": f"Back office {uuid.uuid4().hex[:6]}",
+        "auth_type": "basic",
+        "settings": {"host": "db.shop.internal", "port": 5432, "database": "shop"},
+        "ssh": {"mode": "tunnel", "host": "ssh.shop.example", "user": "dcs"},
+        "credentials": {"user": "dcs_reader", "password": "pw-ReadOnly-1"},
+    }
+    r = await control.client.post("/v1/sources", json=sent, headers=org["headers"])
+    assert r.status_code == 201, r.text
+    src, shown = r.json()["id"], r.json()["database"]["ssh"]
+    key, cred = await opened(control, org, src, "ssh_key")
+    assert set(key) == {"private_key"} and cred.aad == build_aad(org["tenant"], "ssh_key", src)
+    private = load_ssh_private_key(key["private_key"].encode(), None)
+    assert load_ssh_public_key(shown["public_key"].encode()) == private.public_key()
+    assert "PRIVATE KEY" not in r.text
+    fields, _ = await opened(control, org, src)
+    assert fields["password"] == "pw-ReadOnly-1"
+    assert json.loads(fields[CREDENTIAL_HOSTS]) == {"@ssh": "ssh.shop.example", "host": "db.shop.internal"}
+    # only the worker makes one: a box of control-api's is not taken for it
+    aad = build_aad(org["tenant"], "ssh_key", src)
+    box = seal_to(load_public(TRANSIT_PUBLIC), json.dumps({"private_key": "mine"}).encode(), aad).to_text()
+    await refused(
+        worker, StoreCredentialInput(org["id"], org["tenant"], src, "ssh_key", box), "does not store"
+    )
+    # nor is one made for a source no SSH server leads to
+    house = (await control.client.post("/v1/sources", json=warehouse(), headers=org["headers"])).json()["id"]
+    with pytest.raises(ApplicationError, match="not reached through an SSH server"):
+        await worker.make_key_pair(MakeKeyPairInput(org["id"], org["tenant"], house, "ssh_key"))
+
+
 def test_the_public_half_is_in_the_form_its_server_takes() -> None:
     private, public = key_pair("rsa_2048")
     assert public == public_half(private) and "\n" not in public

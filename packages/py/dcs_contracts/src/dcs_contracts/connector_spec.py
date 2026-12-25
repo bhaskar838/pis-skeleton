@@ -45,6 +45,7 @@ WAREHOUSES = ("bigquery", "snowflake")  # engines asked over their vendor's HTTP
 CREDENTIAL_HOSTS = (
     "@hosts"  # sealed beside a credential's fields (``credential_hosts``); no field has such a name
 )
+THROUGH = "@ssh"  # among those hosts, the SSH server in between; no setting has such a name
 MAX_FIELD = 4096  # a key field's length when its spec names none (the schema's maximum)
 
 
@@ -232,6 +233,11 @@ def _database_errors(doc: dict[str, Any], database: dict[str, Any]) -> list[str]
     return errors
 
 
+def takes_ssh(spec: ConnectorSpec) -> bool:
+    """Whether the engine can be reached through an SSH server of its owner's (ADR-0175)."""
+    return is_database(spec) and "ssh" in spec["database"]["networks"]
+
+
 def is_warehouse(spec: ConnectorSpec) -> bool:
     """Whether the engine is asked over the vendor's own HTTPS address (ADR-0173): it shows the vendor's certificate and
     charges its owner for what it is asked."""
@@ -299,12 +305,20 @@ def typed_host(value: Any) -> str:
     return str(value or "").strip().rstrip("./").lower()
 
 
-def credential_hosts(spec: ConnectorSpec, settings: Mapping[str, Any]) -> str | None:
+def credential_hosts(
+    spec: ConnectorSpec, settings: Mapping[str, Any], through: str | None = None
+) -> str | None:
     """The hosts a source's credential is sent to by its ``settings`` (the spec's ``hosts``), as text to compare;
     ``None`` when the vendor's own addresses are the only ones. control-api seals it with a credential and the acquire
-    worker uses the credential for nothing else (ADR-0166)."""
+    worker uses the credential for nothing else (ADR-0166). ``through``: the SSH server they are reached through
+    (ADR-0175), which says which machine a host's name means."""
     names = spec.get("hosts", [])
-    return json.dumps({n: typed_host(settings.get(n)) for n in names}, sort_keys=True) if names else None
+    if not names:
+        return None
+    hosts = {n: typed_host(settings.get(n)) for n in names}
+    if through is not None:
+        hosts[THROUGH] = typed_host(through)
+    return json.dumps(hosts, sort_keys=True)
 
 
 def credential_errors(spec: ConnectorSpec, auth_type: str, fields: Any) -> list[str]:

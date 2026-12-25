@@ -35,12 +35,16 @@ from acquire_worker.contracts import (
 from acquire_worker.workflows import WORKFLOWS
 from dcs_contracts.workflows import (
     ACQUIRE_TASK_QUEUE,
+    CONTROL_TASK_QUEUE,
+    HOST_KEY_CHANGED,
+    HOST_KEY_CHANGED_ACTIVITY,
     MAPPING_TASK_QUEUE,
     MAPPING_WORKFLOW,
     PROFILE_BATCH_ACTIVITY,
     REGISTER_BATCH_ACTIVITY,
     REGISTRY_TASK_QUEUE,
     SYNC_SOURCE_WORKFLOW,
+    HostKeyChangedInput,
     MappingInput,
     ProfileBatchInput,
     ProfileBatchResult,
@@ -79,6 +83,8 @@ class Stubs:
         self.profile_error: Exception | None = None
         self.profiled_ids: list[str] = []
         self.extract_inputs: list[ExtractInput] = []
+        self.changed: list[HostKeyChangedInput] = []
+        self.control_error: Exception | None = None
 
     def activities(self) -> list[Any]:
         @activity.defn(name=BEGIN_ACTIVITY)
@@ -125,6 +131,17 @@ class Stubs:
 
         return [register, profile]
 
+    def control(self) -> list[Any]:
+        @activity.defn(name=HOST_KEY_CHANGED_ACTIVITY)
+        async def changed(inp: HostKeyChangedInput) -> bool:
+            self.calls.append("host_key_changed")
+            self.changed.append(inp)
+            if self.control_error is not None:
+                raise self.control_error
+            return True
+
+        return [changed]
+
 
 @pytest.fixture(scope="module")
 async def env() -> AsyncIterator[WorkflowEnvironment]:
@@ -144,6 +161,7 @@ async def run_sync(env: WorkflowEnvironment, stubs: Stubs, inp: SyncSourceInput 
         Worker(env.client, task_queue=ACQUIRE_TASK_QUEUE, workflows=WORKFLOWS, activities=stubs.activities()),
         Worker(env.client, task_queue=SYNC_TASK_QUEUE, activities=stubs.activities()),
         Worker(env.client, task_queue=REGISTRY_TASK_QUEUE, activities=stubs.registry()),
+        Worker(env.client, task_queue=CONTROL_TASK_QUEUE, activities=stubs.control()),
         Worker(
             env.client,
             task_queue=MAPPING_TASK_QUEUE,
@@ -205,6 +223,25 @@ async def test_a_failed_check_fails_the_run_and_registers_nothing(env: WorkflowE
     stubs.extracted = ExtractResult("b", None, [], check="unauthorized")
     assert await run_sync(env, stubs) == SyncOutcome("failed", "unauthorized", None)
     assert stubs.calls == ["begin", "extract", "finish:failed", "step:failed"]
+
+
+async def test_another_host_key_stops_the_source_and_ends_the_run_whatever_becomes_of_that(
+    env: WorkflowEnvironment,
+) -> None:
+    """ADR-0175: seen by the check, or by a table's session after the server was replaced under a sync."""
+    stubs, inp = Stubs(), sync_input()
+    stubs.extracted = ExtractResult("b", None, [], check=HOST_KEY_CHANGED)
+    assert await run_sync(env, stubs, inp) == SyncOutcome("failed", HOST_KEY_CHANGED, None)
+    assert stubs.changed == [HostKeyChangedInput(inp.org_id, inp.tenant_id, inp.source_id)]
+    assert stubs.calls == ["begin", "extract", "host_key_changed", "finish:failed", "step:failed"]
+
+    stubs = Stubs()
+    stubs.extracted = ExtractResult(
+        "b", KEY, [READ[0], StreamOutcome("x", "failed", reason=HOST_KEY_CHANGED)]
+    )
+    stubs.control_error = RuntimeError("the control database was unreachable")
+    assert await run_sync(env, stubs) == SyncOutcome("partial", HOST_KEY_CHANGED, "b")
+    assert stubs.calls.count("host_key_changed") > 1 and "commit" in stubs.calls
 
 
 @pytest.mark.parametrize(

@@ -76,10 +76,11 @@ from acquire_worker.databases import ReachFor, for_check, panel_limits, read_who
 from acquire_worker.drives import Fetched, fetch_changed, merged_versions, versions_of
 from acquire_worker.egress import EgressPolicy, database_reach, guarded_session, policy_for
 from acquire_worker.sources import (
+    SSH_CREDENTIAL,
     WEBHOOK_CREDENTIAL,
     SourceConfig,
     SourceConfigError,
-    SourceTls,
+    Way,
     credential_aad,
     credential_fields,
     credential_kind,
@@ -105,6 +106,7 @@ from acquire_worker.sync import (
     read_events,
     read_source,
 )
+from acquire_worker.tunnel import tunnel_reach
 from control_api.config import ConfigRegistry
 from control_api.consent_records import record_at
 from control_api.db import Database
@@ -187,7 +189,7 @@ class Opened:
     cfg: ResolvedConfig = field(repr=False)
     key: Any = field(repr=False)  # the tenant's key row
     per_second: float | None = None
-    tls: SourceTls | None = None  # what a database's owner trusts its server by
+    way: Way = field(default_factory=Way)  # how a database is reached
 
 
 @dataclass
@@ -220,16 +222,30 @@ class SyncActivities:
             self.drop_inbox,
         ]
 
-    def reach_for(self, shipped: ShippedDatabase, tls: SourceTls | None) -> Reach:
+    def reach_for(self, shipped: ShippedDatabase, way: Way, limits: Limits) -> Reach:
         if self.reach is not None:
             return self.reach(shipped)
+        private, port = self.settings.acquire_private_hosts, shipped.cls.DEFAULT_PORT
+        if way.ssh is not None:
+            return tunnel_reach(
+                shipped.spec,
+                way.ssh,
+                way.ssh_key,
+                timeout_s=limits.tunnel_timeout_s,
+                private_hosts=private,
+                tls=way.tls,
+                usual_port=port,
+            )
         return database_reach(
-            shipped.spec,
-            self.settings.acquire_private_hosts,
-            tls=tls,
-            usual_port=shipped.cls.DEFAULT_PORT,
-            service=shipped.cls.SERVICE,
+            shipped.spec, private, tls=way.tls, usual_port=port, service=shipped.cls.SERVICE
         )
+
+    async def _way(self, config: SourceConfig, tenant_id: str, source_id: str, key: Any, cred: Any) -> Way:
+        """How the source's database is reached; ``cred``: DCS's key to the SSH server in between."""
+        if config.ssh is None:
+            return Way(config.tls)
+        fields = await open_fields(self.vault, tenant_id, source_id, SSH_CREDENTIAL, key, cred)
+        return Way(config.tls, config.ssh, fields.get("private_key", ""))
 
     async def open_source(
         self, org_id: str, tenant_id: str, source_id: str, channels: Collection[str]
@@ -247,6 +263,7 @@ class SyncActivities:
             config = parsed_config(source.config)
             kind = credential_kind(config.auth_type)
             cred = await credential_row(s, org, source_uuid, kind)
+            ssh = await credential_row(s, org, source_uuid, SSH_CREDENTIAL) if config.ssh else None
             key = await s.get(TenantKey, org)
             per_second = await rate_override(s, source.catalog_id)
         fields = given_for(
@@ -255,7 +272,8 @@ class SyncActivities:
         cfg = ResolvedConfig(
             config.settings, config.auth_type, fields, vendor_base_url(self.settings, shipped)
         )
-        return Opened(shipped, cfg, key, per_second, config.tls)
+        way = await self._way(config, tenant_id, source_id, key, ssh)
+        return Opened(shipped, cfg, key, per_second, way)
 
     def _limited(
         self,
@@ -292,7 +310,7 @@ class SyncActivities:
         shipped, cls, clock = opened.shipped, over_https(opened.shipped), clock or _now
         if cls is None:  # it connects a table at a time, on its own
             assert isinstance(shipped, ShippedDatabase)  # noqa: S101 - every API is asked over HTTPS
-            yield shipped.cls(self.reach_for(shipped, opened.tls), clock=clock, limits=limits)
+            yield shipped.cls(self.reach_for(shipped, opened.way, limits), clock=clock, limits=limits)
             return
         session = self._limited(opened, cls, tenant_id, source_id, sleep)
         try:
@@ -425,6 +443,7 @@ class SyncActivities:
             # a webhook batch asks no vendor: it opens the webhook secret instead of the sign-in
             kind = WEBHOOK_CREDENTIAL if sync.inbox else credential_kind(config.auth_type)
             cred = await credential_row(s, org_id, source_id, kind)
+            ssh = await credential_row(s, org_id, source_id, SSH_CREDENTIAL) if config.ssh else None
             key = await s.get(TenantKey, org_id)
             # a drive keeps each pick's fetched version, not a stream's cursor (ADR-0147)
             drive = isinstance(shipped, Shipped) and is_drive(shipped.cls) and not sync.inbox
@@ -444,6 +463,7 @@ class SyncActivities:
         secret = fields.pop(WEBHOOK_SECRET_FIELD, "") if sync.inbox else ""
         if not sync.inbox:
             fields = given_for(shipped.spec, config, fields)
+        way = await self._way(config, sync.tenant_id, sync.source_id, key, ssh)
         settings = {**config.settings, FILES_SETTING: picks} if drive else config.settings
         database = isinstance(shipped, ShippedDatabase)
         cfg = ResolvedConfig(settings, config.auth_type, fields, vendor_base_url(self.settings, shipped))
@@ -508,7 +528,7 @@ class SyncActivities:
             started  # when what the batch read was true: the run's start, or a webhook batch's oldest event
         )
         with tempfile.TemporaryDirectory(prefix="sync-", dir=self.workdir) as tmp:
-            opened = Opened(shipped, cfg, key, per_second, config.tls)
+            opened = Opened(shipped, cfg, key, per_second, way)
             # Its clock is the run's start: every attempt reads up to the same moment, the manifest's window
             with self.connector(
                 opened,
@@ -965,7 +985,7 @@ def given_for(spec: ConnectorSpec, config: SourceConfig, fields: dict[str, str])
     says, never to a host an owner typed."""
     if config.auth_type == "oauth2":
         return fields
-    if fields.pop(CREDENTIAL_HOSTS, None) != credential_hosts(spec, config.settings):
+    if fields.pop(CREDENTIAL_HOSTS, None) != credential_hosts(spec, config.settings, config.through):
         raise refused("the credential was given for another host")
     return fields
 

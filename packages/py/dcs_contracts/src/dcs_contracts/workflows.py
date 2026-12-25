@@ -11,7 +11,7 @@ import json
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 INGEST_FILE_WORKFLOW = "IngestFileWorkflow"
 INGEST_TASK_QUEUE = "ingest"
@@ -724,11 +724,13 @@ class StoreCredentialResult:
     fields: int = 0
 
 
-# A key pair DCS makes for a source (P5-T1f, ADR-0174; the spec's ``generated_key_pair``): control-api waits for this
-# workflow on queue ``acquire``. The worker makes the pair, seals the private half as the source's ``source_auth``
-# credential, replacing an earlier one, and answers the public half, which the owner gives their server. One ID per
-# source, so two who ask at once get the same pair.
+# A key pair DCS makes for a source: the one it signs in with (P5-T1f, ADR-0174; the spec's ``generated_key_pair``),
+# kept as its ``source_auth`` credential, or the one that lets DCS through its owner's SSH server to a database (P5-T2b,
+# ADR-0175), its ``ssh_key``. control-api waits for this workflow on queue ``acquire``. The worker makes the pair, seals
+# the private half as the source's credential of that kind, replacing an earlier one, and answers the public half, which
+# the owner gives their server. One ID per source and kind, so two who ask at once get the same pair.
 MAKE_KEY_PAIR_WORKFLOW = "MakeKeyPairWorkflow"
+SSH_KEY_KIND = "ssh_key"
 
 
 @dataclass(frozen=True)
@@ -736,6 +738,7 @@ class MakeKeyPairInput:
     org_id: str
     tenant_id: str
     source_id: str
+    kind: str = SOURCE_AUTH_KIND
 
 
 @dataclass(frozen=True)
@@ -856,6 +859,18 @@ TOKEN_STORED_SIGNAL = "stored"  # noqa: S105
 TOKEN_REFRESH_SIGNAL = "refresh"  # noqa: S105
 TOKEN_ANSWER_SIGNAL = "token_answer"  # noqa: S105
 NEEDS_REAUTH_ACTIVITY = "sources.needs_reauth"  # on queue control
+
+# The SSH server a database is reached through showed another host key than the one its owner confirmed (P5-T2b,
+# ADR-0175): the sync asks the control worker to stop the source and tell the people who manage sources.
+HOST_KEY_CHANGED = "ssh_host_key_changed"  # the connector's reason code
+HOST_KEY_CHANGED_ACTIVITY = "sources.host_key_changed"  # on queue control
+
+
+@dataclass(frozen=True)
+class HostKeyChangedInput:
+    org_id: str
+    tenant_id: str
+    source_id: str
 
 
 @dataclass(frozen=True)
@@ -1087,25 +1102,30 @@ def drive_listing_record(source_id: str, request_id: str) -> str:
     return f"{source_id}.{request_id}"
 
 
-# The certificate a database's server shows (P5-T2c, ADR-0166): control-api runs ``ServerCertificateWorkflow`` on queue
-# ``acquire`` when the owner asks, to compare it with their server's own before pinning it. It names the owner's hosts,
-# so it crosses Temporal sealed, as a drive's listing does.
+# What a database's server shows of itself (P5-T2c, ADR-0166): control-api runs ``ServerCertificateWorkflow`` on queue
+# ``acquire`` when the owner asks, to compare it with their server's own before trusting it: the database's certificate,
+# or the host key of the SSH server in between (P5-T2b, ADR-0175). A certificate names the owner's hosts, so the answer
+# crosses Temporal sealed, as a drive's listing does.
 SERVER_CERTIFICATE_WORKFLOW = "ServerCertificateWorkflow"
 SERVER_CERTIFICATE_PURPOSE = "server_certificate"
 
 
 @dataclass(frozen=True)
 class ServerCertificateInput:
+    """``of``: whose, the ``database``'s or the ``ssh`` server's."""
+
     org_id: str
     tenant_id: str
     source_id: str
     request_id: str
+    of: Literal["database", "ssh"] = "database"
 
 
 @dataclass(frozen=True)
 class ServerCertificateResult:
-    """``ok``: ``ciphertext`` and ``nonce`` (base64) hold the sealed certificate, in DER; ``pins_any`` whether the
-    engine's driver can be held to one another CA signed. Otherwise ``reason``, a connector's reason code."""
+    """``ok``: ``ciphertext`` and ``nonce`` (base64) hold what was shown, sealed: a certificate in DER (``pins_any``:
+    whether the engine's driver can be held to one another CA signed), or a host key as one OpenSSH line. Otherwise
+    ``reason``, a connector's reason code."""
 
     ok: bool
     reason: str | None = None

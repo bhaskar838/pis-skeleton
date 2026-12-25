@@ -319,7 +319,10 @@ Commit format: conventional commits.
     credential for Postgres, Odoo or WooCommerce adds `CREDENTIAL_HOSTS`. `certificates_testing` issues certificates and
     serves TLS. A source whose spec says `generated_key_pair` (ADR-0174) sends no credential: `POST /v1/sources` and
     `POST /v1/sources/{id}/key-pair` have the worker make its pair (`MakeKeyPairWorkflow`), and `database.public_key` is
-    the public half, shown only while its `stored_at` is that of the credential DCS holds (`sources.public_key_of`)
+    the public half, shown only while its `stored_at` is that of the credential DCS holds (`sources.public_key_of`).
+    `ssh.py` (ADR-0175): a database reached through its owner's SSH server (`config.ssh`; the spec's `networks` has
+    `ssh`): the line for its `authorized_keys`, and its host key, confirmed by a patch once `POST .../ssh-host-key` showed
+    it; the server is one of the credential's hosts, and `POST .../key-pair` makes DCS's key to it
   - `oauth.py` + `routers/oauth.py` — the OAuth broker (ADR-0122): an `oauth2` source is created without fields,
     `needs_reauth`; `GET /v1/oauth/{provider}/start` keeps an `oauth_state` (migration 0020: ten minutes, single use,
     bound to org, person, source and provider), signs it (HMAC under `oauth_state_secret`) and seals the PKCE verifier
@@ -330,7 +333,7 @@ Commit format: conventional commits.
     `reauth.py` (ADR-0123): a callback that stored tokens `keep`s the source's `TokenWorkflow` (signal-with-start
     `stored`), the control worker `ensure`s one per OAuth source holding tokens at start; `sources.needs_reauth` (the
     control worker) turns an active source `needs_reauth`, audits it and notifies the roles holding `sources:write`
-    once, then publishes `source.status`
+    once, then publishes `source.status`; `sources.host_key_changed` does the same with `error` (ADR-0175)
   - `source_schedules.py` (ADR-0125): an API or database source's schedule (`source.schedule`: null the panel's
     `wheels.api_sync_minutes`, `wheels.db_sync_minutes` or, for `connector_spec.WAREHOUSES`,
     `wheels.warehouse_sync_minutes`, `{"every_minutes": n}`, or off; never below
@@ -496,6 +499,10 @@ Commit format: conventional commits.
   `source_discovery` (migration 0027; a table's name never crosses Temporal); an extract reads the source's chosen
   `tables`, and keeps a table's changed state itself when it landed nothing. Extracts run on queue `acquire-syncs`
   (`contracts.SYNC_TASK_QUEUE`, the same process), so short work never waits for them: a test's worker serves both.
+  `tunnel.py` (ADR-0175): a source with `config.ssh` is reached through its owner's SSH server (asyncssh, in a thread of
+  its own per session; the server through the egress guard, known by its confirmed host key), with the source's `ssh_key`
+  credential, made here; its reasons are `ssh_*`, and another host key asks the control worker for
+  `sources.host_key_changed`. Tests use `ssh_testing.bastion`; `test_openssh.py` runs the machine's own `sshd`.
   Paired machines (`bridge.py`, ADR-0160 §7, channel `bridge`, `config` `{adapter, agent_id, resource_id, settings}`):
   a branch of `SyncSourceWorkflow`: `acquire.bridge_ask` writes the run's one `bridge_job`, `bridge_wait` (queue
   `acquire-bridge`) until it is answered or given up (`given_up`'s reasons), `bridge_collect` joins its pieces into files

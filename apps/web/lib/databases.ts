@@ -147,6 +147,30 @@ export const DATABASE_REASONS: Record<string, ReasonText> = {
     title: "The server is too old",
     help: "DCS cannot read this version of the database. The oldest one it reads is named beside the snippet.",
   },
+  ssh_host_key_unconfirmed: {
+    title: "Confirm the SSH server's host key",
+    help: "DCS signs in to your SSH server only once you have confirmed it is yours: compare the fingerprint it shows with the server's own, in Settings.",
+  },
+  ssh_host_key_changed: {
+    title: "Your SSH server is not the one you confirmed",
+    help: "It showed another host key, so DCS did not sign in. If the server was replaced, compare its new key in Settings and confirm it. If nobody replaced it, someone else may be answering in its place.",
+  },
+  ssh_unreachable: {
+    title: "DCS could not reach your SSH server",
+    help: "Check its host and port, that it runs, and that its firewall accepts connections from DCS.",
+  },
+  ssh_refused: {
+    title: "Your SSH server did not let DCS in",
+    help: "Check the user, and that DCS's line, as Settings shows it, is in that user's authorized_keys file on the server.",
+  },
+  ssh_forward_refused: {
+    title: "Your SSH server did not let DCS through to the database",
+    help: "Its rules allow another address, or none. Put the line Settings shows in authorized_keys again, and check that AllowTcpForwarding is not off in the server's sshd_config.",
+  },
+  ssh_database_unreachable: {
+    title: "Your SSH server could not reach the database",
+    help: "DCS got in, but the server found no database at this host and port. Use the name and port the server itself connects to it by.",
+  },
   timed_out: { title: "The database took too long", help: "A query ran past the time DCS allows. An index on the column changes are read by usually helps." },
   table_too_large: {
     title: "Too large to read whole",

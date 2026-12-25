@@ -1,7 +1,8 @@
 """An OAuth source that needs its owner again (P4-T5c, ADR-0123) on a real Control DB: ``sources.needs_reauth`` marks
 an active source once, audits it with the reason code and tells only the people whose role connects sources (in the
 app and by e-mail), then the organisation's channel; a source paused, deleted, a file source or another
-organisation's is left alone; ``ensure`` keeps a ``TokenWorkflow`` for each OAuth source holding tokens."""
+organisation's is left alone; ``ensure`` keeps a ``TokenWorkflow`` for each OAuth source holding tokens. A database
+whose SSH server showed another host key stops the same way (P5-T2b, ADR-0175)."""
 
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ from dcs_authz import default_policy
 from dcs_contracts.workflows import (
     OAUTH_TOKEN_KIND,
     TOKEN_WORKFLOW,
+    HostKeyChangedInput,
     NeedsReauthInput,
     TokenInput,
 )
@@ -138,8 +140,8 @@ async def status_of(control: Any, source_id: str) -> str:
         return str(source.status)
 
 
-async def told(control: Any, org_id: str) -> list[tuple[str, dict[str, Any]]]:
-    """Each ``source.needs_reauth`` notification in the organisation: the member's role and the payload."""
+async def told(control: Any, org_id: str, event: str = reauth.EVENT) -> list[tuple[str, dict[str, Any]]]:
+    """Each notification of ``event`` in the organisation: the member's role and the payload."""
     async with control.state.db.platform_tx() as s:
         rows = await s.execute(
             select(Membership.role, Notification.payload)
@@ -147,17 +149,19 @@ async def told(control: Any, org_id: str) -> list[tuple[str, dict[str, Any]]]:
                 Membership,
                 (Membership.user_id == Notification.user_id) & (Membership.org_id == Notification.org_id),
             )
-            .where(Notification.org_id == uuid.UUID(org_id), Notification.type == reauth.EVENT)
+            .where(Notification.org_id == uuid.UUID(org_id), Notification.type == event)
             .order_by(Membership.role)
         )
     return [(r, p) for r, p in rows.tuples()]
 
 
-async def audited(control: Any, org_id: str) -> list[tuple[str, str, str | None, dict[str, Any]]]:
+async def audited(
+    control: Any, org_id: str, event: str = "source.needs_reauth"
+) -> list[tuple[str, str, str | None, dict[str, Any]]]:
     async with control.state.db.platform_tx() as s:
         rows = await s.execute(
             select(AuditEvent.action, AuditEvent.actor_type, AuditEvent.actor_id, AuditEvent.details)
-            .where(AuditEvent.org_id == uuid.UUID(org_id), AuditEvent.action == "source.needs_reauth")
+            .where(AuditEvent.org_id == uuid.UUID(org_id), AuditEvent.action == event)
             .order_by(AuditEvent.id)
         )
     return [(a, t, i, d or {}) for a, t, i, d in rows.tuples()]
@@ -246,6 +250,33 @@ async def test_another_organisations_source_or_tenant_is_refused(
     assert refused.value.type == reauth.REFUSED and refused.value.non_retryable
     assert await status_of(control, source_id) == "active"
     assert await told(control, theirs["id"]) == [] and await audited(control, theirs["id"]) == []
+
+
+async def test_a_source_whose_ssh_server_showed_another_key_stops_once(
+    control: Any, connector: None, acts: ReauthActivities
+) -> None:
+    o = await new_org(control, "Changed Gate Co")
+    source_id = await oauth_source(
+        control, o, warehouse=True
+    )  # any database: which one is the sync's to know
+    inp = HostKeyChangedInput(o["id"], o["tenant"], source_id)
+    event = reauth.HOST_KEY_EVENT
+    assert await acts.host_key_changed(inp) is True
+    assert await status_of(control, source_id) == "error"
+    assert await audited(control, o["id"], event) == [(event, "system", "acquire", {})]
+    ((role, payload),) = await told(control, o["id"], event)
+    assert role == "owner" and "another host key" in payload["message"] and "{" not in payload["message"]
+    publisher = acts.publisher
+    assert isinstance(publisher, MemoryPublisher)
+    assert publisher.events[-1] == (
+        org_channel(o["tenant"]),
+        {"type": "source.status", "source_id": source_id, "status": "error"},
+    )
+    assert await acts.host_key_changed(inp) is False  # nobody is told twice
+    assert len(await told(control, o["id"], event)) == 1
+    other = await new_org(control, "Other Gate Co")
+    with pytest.raises(ApplicationError):
+        await acts.host_key_changed(HostKeyChangedInput(other["id"], o["tenant"], source_id))
 
 
 async def test_ensure_keeps_a_token_workflow_for_each_source_holding_tokens(

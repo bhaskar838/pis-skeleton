@@ -240,7 +240,7 @@ def test_a_database_sources_view_holds_no_credential() -> None:
             databases.SETTINGS_AT: at.isoformat(),
         },
     )
-    shown = database_view(source, {source.id: at}).model_dump()
+    shown = database_view(source, {source.id: at}, {}).model_dump()
     assert shown == {
         "connector": "stonebase",
         "auth_type": "basic",
@@ -250,12 +250,13 @@ def test_a_database_sources_view_holds_no_credential() -> None:
             {"stream": "ledger", "cursor": None, "key": []},
         ],
         "tls": {"mode": "public", "check_name": True, "certificates": []},
+        "ssh": None,
         "credential": True,
         "credential_updated_at": at,
         "public_key": None,
     }
     assert choices_of(None) == []
-    assert database_view(source, {}).credential is False
+    assert database_view(source, {}, {}).credential is False
 
 
 def test_a_view_shows_the_certificates_a_server_is_trusted_by() -> None:

@@ -6,7 +6,8 @@ columns and keys (never a row; estimates come from the engine's statistics) and 
 counts and a reason only. A look that fails keeps what was found before and says why (``reason``).
 
 ``acquire.server_certificate`` (P5-T2c, ADR-0166) looks at the certificate the database's server shows, signing in
-nowhere: what its owner compares with their server's own before pinning it.
+nowhere: what its owner compares with their server's own before pinning it; or at the host key of the SSH server in
+between (P5-T2b, ADR-0175).
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -25,6 +26,7 @@ from acquire_worker.activities import SyncActivities, refused
 from acquire_worker.connectors import ShippedDatabase, over_https
 from acquire_worker.contracts import DISCOVER_SOURCE_ACTIVITY, SERVER_CERTIFICATE_ACTIVITY
 from acquire_worker.databases import for_check, for_discovery, panel_limits
+from acquire_worker.tunnel import shown_host_key
 from control_api.models import SourceDiscovery
 from dcs_common import context
 from dcs_connector_sdk.rest import ConnectorError
@@ -94,7 +96,8 @@ class DiscoveryActivities:
 
     @activity.defn(name=SERVER_CERTIFICATE_ACTIVITY)
     async def server_certificate(self, inp: ServerCertificateInput) -> ServerCertificateResult:
-        """The certificate the database's server shows, for its owner to compare with their own (ADR-0166)."""
+        """The certificate the database's server shows, or the SSH server's host key, for its owner to compare with
+        their own (ADR-0166, ADR-0175)."""
         context.tenant_id_var.set(inp.tenant_id)
         opened = await self.sync.open_source(inp.org_id, inp.tenant_id, inp.source_id, ("database",))
         if not isinstance(opened.shipped, ShippedDatabase):
@@ -103,11 +106,18 @@ class DiscoveryActivities:
             raise refused("a warehouse shows its vendor's certificate, which nobody pins")
         limits = for_check(await panel_limits(self.sync.config))
         # looked at whatever the owner trusts now: a pinned certificate that no longer fits is why they ask
-        connector = opened.shipped.cls(self.sync.reach_for(opened.shipped, None), limits=limits)
+        way = replace(opened.way, tls=None)
+        connector = opened.shipped.cls(self.sync.reach_for(opened.shipped, way, limits), limits=limits)
         if connector.settings_errors(opened.cfg):
             return ServerCertificateResult(False, "invalid_settings")
         try:
-            found = await asyncio.to_thread(connector.server_certificate, opened.cfg)
+            if inp.of == "database":
+                found = await asyncio.to_thread(connector.server_certificate, opened.cfg)
+            elif way.ssh is None:
+                raise refused("the source is not reached through an SSH server")
+            else:
+                private = self.sync.settings.acquire_private_hosts
+                found = (await shown_host_key(way.ssh, limits.tunnel_timeout_s, private)).encode()
         except ConnectorError as exc:
             return ServerCertificateResult(False, exc.reason)
         tkey = VaultTenantKey(inp.tenant_id, opened.key.kms_key_arn, bytes(opened.key.wrapped_dek))

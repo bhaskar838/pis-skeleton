@@ -15,19 +15,22 @@ that has none::
 ``settings_at`` (none until then) is when the owner last changed a database's settings: they may name another database,
 so what was read before that is no place to go on from. ``tls`` (none: the public CAs) is what the owner trusts the
 database's server by (ADR-0166): ``{"mode": "ca", "certificate": <PEM>, "check_name": true}`` or ``{"mode": "pinned",
-"certificate": <PEM>}``.
+"certificate": <PEM>}``. ``ssh`` (none: DCS connects directly) is the owner's SSH server the database is reached through
+(ADR-0175): ``{"host": ..., "port": 22, "user": "dcs", "host_key": "ssh-ed25519 AAAA..."}``, its host key once the owner
+has confirmed it, and the public half of DCS's own key (``key_pair``), which control-api shows.
 
 The secret fields are one ``credential`` row: kind ``source_auth`` for keys and basic auth,
 ``oauth_token`` for OAuth (P4-T5b), sealed with the tenant's key under ``dcs:v1:<tenant>:<kind>:<source>``, its
 plaintext a JSON object of the auth type's fields; for a host the owner typed, with that host beside them
-(``credential_hosts``, ADR-0166). Errors name what is wrong, never a value.
+(``credential_hosts``, ADR-0166). DCS's private key for the SSH server is another, kind ``ssh_key``. Errors name what is
+wrong, never a value.
 """
 
 from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Literal
 
@@ -35,6 +38,7 @@ from dcs_connector_sdk.types import StreamSelection
 from dcs_contracts.connector_spec import ConnectorSpec
 from dcs_contracts.workflows import (
     SOURCE_AUTH_KIND,
+    SSH_KEY_KIND,
     WEBHOOK_SECRET_FIELD,
     WEBHOOK_SECRET_KIND,
     WEBHOOK_SECRET_LENGTH,
@@ -44,6 +48,7 @@ from dcs_vault import build_aad
 AUTH_CREDENTIAL = SOURCE_AUTH_KIND
 OAUTH_CREDENTIAL = "oauth_token"
 WEBHOOK_CREDENTIAL = WEBHOOK_SECRET_KIND
+SSH_CREDENTIAL = SSH_KEY_KIND
 
 
 class SourceConfigError(Exception):
@@ -60,6 +65,26 @@ class SourceTls:
 
 
 @dataclass(frozen=True)
+class SourceSsh:
+    """The SSH server a database is reached through (ADR-0175)."""
+
+    host: str
+    port: int
+    user: str
+    host_key: str | None = None  # an OpenSSH public key; None: the owner has not confirmed one yet
+
+
+@dataclass(frozen=True)
+class Way:
+    """How a database is reached: what its server is trusted by, and the SSH server in between, if there is one, with
+    DCS's own key to it."""
+
+    tls: SourceTls | None = None
+    ssh: SourceSsh | None = None
+    ssh_key: str = field(default="", repr=False)
+
+
+@dataclass(frozen=True)
 class SourceConfig:
     auth_type: str
     settings: dict[str, Any]
@@ -67,6 +92,12 @@ class SourceConfig:
     tables: tuple[StreamSelection, ...] = ()  # a database source's
     settings_at: datetime | None = None  # a database's: states kept before it are another database's
     tls: SourceTls | None = None  # a database's; None: the public CAs
+    ssh: SourceSsh | None = None  # a database's; None: DCS connects directly
+
+    @property
+    def through(self) -> str | None:
+        """The host in between, which a credential is held to as well (``credential_hosts``)."""
+        return None if self.ssh is None else self.ssh.host
 
 
 def _table(entry: Any) -> StreamSelection:
@@ -92,6 +123,18 @@ def _tls(entry: Any) -> SourceTls | None:
     return SourceTls(entry["mode"], certificate, check_name and entry["mode"] == "ca")
 
 
+def _ssh(entry: Any) -> SourceSsh | None:
+    """As ``_tls``: a source with an SSH server DCS cannot read is not one to connect to directly."""
+    if entry is None:
+        return None
+    given = entry if isinstance(entry, dict) else {}
+    host, port, user, host_key = (given.get(k) for k in ("host", "port", "user", "host_key"))
+    named = isinstance(host, str) and host and isinstance(user, str) and user
+    if not named or type(port) is not int or not (host_key is None or isinstance(host_key, str)):
+        raise SourceConfigError("the source's ssh is not a server DCS can sign in to")
+    return SourceSsh(str(host), port, str(user), host_key)
+
+
 def source_config(config: Mapping[str, Any]) -> SourceConfig:
     auth_type, settings, streams = (
         config.get("auth_type"),
@@ -111,7 +154,7 @@ def source_config(config: Mapping[str, Any]) -> SourceConfig:
     if len(set(streams)) != len(streams) or len({t.name for t in tables}) != len(tables):
         raise SourceConfigError("the source names a stream twice")
     moment, tls = _moment(config.get("settings_at")), _tls(config.get("tls"))
-    return SourceConfig(auth_type, settings, tuple(streams), tables, moment, tls)
+    return SourceConfig(auth_type, settings, tuple(streams), tables, moment, tls, _ssh(config.get("ssh")))
 
 
 def _moment(value: Any) -> datetime | None:

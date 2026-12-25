@@ -12,7 +12,8 @@ with words that name no value; nothing here logs a field.
 
 A source whose spec says ``generated_key_pair`` (P5-T1f, ADR-0174) sends no secret at all: the pair is made here, its
 private half sealed as every credential is and never shown to anyone, and only its public half goes back, for the owner
-to give their server.
+to give their server. So is the pair that lets DCS through an owner's SSH server to a database (kind ``ssh_key``,
+P5-T2b, ADR-0175), beside the database's own sign-in.
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ from acquire_worker.connectors import ConnectorRegistry
 from acquire_worker.contracts import MAKE_KEY_PAIR_ACTIVITY, STORE_CREDENTIAL_ACTIVITY
 from acquire_worker.sources import (
     AUTH_CREDENTIAL,
+    SSH_CREDENTIAL,
     WEBHOOK_CREDENTIAL,
     SourceConfig,
     SourceConfigError,
@@ -56,6 +58,7 @@ from dcs_contracts.connector_spec import (
     credential_errors,
     credential_hosts,
     generated_auth,
+    takes_ssh,
 )
 from dcs_contracts.workflows import (
     READ_CHANNELS,
@@ -78,7 +81,10 @@ def transit_key(settings: ControlSettings) -> ec.EllipticCurvePrivateKey | None:
     return load_private(text) if text else None
 
 
-def key_pair(algorithm: Literal["rsa_2048", "ed25519"]) -> tuple[str, str]:
+Algorithm = Literal["rsa_2048", "ed25519"]
+
+
+def key_pair(algorithm: Algorithm) -> tuple[str, str]:
     """A new pair: the private half as its driver reads it, the public half in one line as its server takes it. RSA:
     PKCS 8 in PEM, and the key alone in base64 (Snowflake). Ed25519: OpenSSH's own forms."""
     match algorithm:
@@ -104,6 +110,19 @@ class Target:
     spec: ConnectorSpec
     config: SourceConfig
     key: VaultTenantKey
+
+
+def _pair_for(kind: str, target: Target) -> tuple[Algorithm, str | None]:
+    """What pair the source needs of ``kind``, and the hosts it is for. The SSH server's is for none: signing in with a
+    key sends nothing that another server could use."""
+    if kind == SSH_CREDENTIAL:
+        if not takes_ssh(target.spec):
+            raise refused("the source is not reached through an SSH server")
+        return "ed25519", None
+    auth = generated_auth(target.spec)
+    if kind != AUTH_CREDENTIAL or auth is None or target.config.auth_type != auth["type"]:
+        raise refused("the source does not sign in with a key pair of its own")
+    return auth["algorithm"], credential_hosts(target.spec, target.config.settings, target.config.through)
 
 
 @dataclass
@@ -154,12 +173,9 @@ class CredentialActivities:
         """A new pair for the source, in place of the one it had; its private half never leaves this service."""
         context.tenant_id_var.set(inp.tenant_id)
         target = await self._target(inp.org_id, inp.tenant_id, inp.source_id)
-        auth = generated_auth(target.spec)
-        if auth is None or target.config.auth_type != auth["type"]:
-            raise refused("the source does not sign in with a key pair of its own")
-        private, public = await asyncio.to_thread(key_pair, auth["algorithm"])
-        hosts = credential_hosts(target.spec, target.config.settings)
-        rotated, at = await self._keep(inp, AUTH_CREDENTIAL, target.key, {"private_key": private}, hosts)
+        algorithm, hosts = _pair_for(inp.kind, target)
+        private, public = await asyncio.to_thread(key_pair, algorithm)
+        rotated, at = await self._keep(inp, inp.kind, target.key, {"private_key": private}, hosts)
         return MakeKeyPairResult(public, at.isoformat(), rotated)
 
     async def _target(self, org: str, tenant_id: str, source_id: str) -> Target:

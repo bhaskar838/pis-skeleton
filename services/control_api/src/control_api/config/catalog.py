@@ -1004,6 +1004,17 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         used_from="P5",
     ),
     SettingDef(
+        "wheels.ssh_connect_timeout_s",
+        "wheels",
+        "SSH server timeout (seconds)",
+        "How long DCS waits for the SSH server a client's database is reached through to let it in.",
+        "int",
+        20,
+        min=5,
+        max=120,
+        used_from="P5",
+    ),
+    SettingDef(
         "wheels.db_page_rows",
         "wheels",
         "Database page size (rows)",

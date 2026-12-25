@@ -11,7 +11,8 @@
 - ``POST .../check``: a synced source's sign-in tried now; ``POST .../sync``: a sync now (``sources:write``);
   ``POST .../discover``: the streams its connector offers and which it reads (``sources:read``), or a database looked
   into (``sources:write``). ADR-0118, ADR-0154.
-- ``POST .../certificate``: the certificate a database's server shows now (``sources:write``, ADR-0166).
+- ``POST .../certificate``: the certificate a database's server shows now (``sources:write``, ADR-0166);
+  ``POST .../ssh-host-key``: the host key of the SSH server it is reached through (ADR-0175).
 - ``GET .../tables``, ``GET .../tables/{stream}``: what a database held when DCS last looked, and one table's columns
   (``sources:read``).
 """
@@ -34,6 +35,7 @@ from control_api.schemas import (
     RunDetailOut,
     RunOut,
     ServerCertificateOut,
+    ShownHostKeyOut,
     SourceCheckOut,
     SourceDiscoverOut,
     SourceOut,
@@ -137,9 +139,19 @@ async def server_certificate(source_id: uuid.UUID, state: StateDep, ctx: Writer)
 
 
 @router.post(
+    "/{source_id}/ssh-host-key",
+    response_model=ShownHostKeyOut,
+    summary="The host key a source's SSH server shows now, to compare before confirming it (ADR-0175)",
+)
+async def ssh_host_key(source_id: uuid.UUID, state: StateDep, ctx: Writer) -> ShownHostKeyOut:
+    return await connectors.ssh_host_key(state, ctx, source_id)
+
+
+@router.post(
     "/{source_id}/key-pair",
     response_model=SourceOut,
-    summary="A new key pair for a source DCS makes the key of (ADR-0174); its public half is in the answer",
+    summary="A new key pair for a source, or its SSH server, that DCS signs in to with a key of its own (ADR-0174, "
+    "ADR-0175); its public half is in the answer",
 )
 async def make_key_pair(source_id: uuid.UUID, state: StateDep, ctx: Writer) -> SourceOut:
     return await connectors.make_key_pair(state, ctx, source_id)

@@ -31,7 +31,7 @@ from sqlalchemy import BigInteger, case, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from control_api import audit, source_schedules
+from control_api import audit, source_schedules, ssh
 from control_api.bridge import is_online
 from control_api.certificates import Certificate, from_pem
 from control_api.consent import require_consent
@@ -67,6 +67,7 @@ from dcs_contracts.workflows import (
     INGEST_TASK_QUEUE,
     READ_CHANNELS,
     SOURCE_AUTH_KIND,
+    SSH_KEY_KIND,
     SYNCED_CHANNELS,
     WEBHOOK_SECRET_KIND,
     IngestFileInput,
@@ -255,7 +256,8 @@ async def _summaries(
     synced = [s.id for s in sources if s.channel in READ_CHANNELS]
     held: dict[uuid.UUID, datetime] = {}
     signing: dict[uuid.UUID, datetime] = {}
-    if synced:  # whether DCS holds each source's credential and webhook secret; never their columns
+    tunnels: dict[uuid.UUID, datetime] = {}
+    if synced:  # whether DCS holds each source's credential, webhook secret and SSH key; never their columns
         rows = await session.execute(
             select(
                 Credential.source_id,
@@ -264,12 +266,13 @@ async def _summaries(
             ).where(
                 Credential.org_id == org_id,
                 Credential.source_id.in_(synced),
-                Credential.kind.in_((*CREDENTIAL_KINDS, WEBHOOK_SECRET_KIND)),
+                Credential.kind.in_((*CREDENTIAL_KINDS, WEBHOOK_SECRET_KIND, SSH_KEY_KIND)),
             )
         )
+        others = {WEBHOOK_SECRET_KIND: signing, SSH_KEY_KIND: tunnels}
         for source_id, kind, at in rows.tuples():
             if source_id is not None:
-                (signing if kind == WEBHOOK_SECRET_KIND else held)[source_id] = at
+                others.get(kind, held)[source_id] = at
     machines: dict[str, BridgeAgent] = {}
     if any(s.channel == BRIDGE_CHANNEL for s in sources):
         agents = await session.scalars(
@@ -299,7 +302,7 @@ async def _summaries(
                 last_success_at=t.last_success_at if t else None,
                 last_run=last.get(s.id),
                 api=api_view(s, held, signing, hook_base) if s.channel == "api" else None,
-                database=database_view(s, held) if s.channel == "database" else None,
+                database=database_view(s, held, tunnels) if s.channel == "database" else None,
                 bridge=bridge_view(s, machines, policy or source_schedules.Policy(), now)
                 if s.channel == BRIDGE_CHANNEL
                 else None,
@@ -373,14 +376,19 @@ def tls_view(config: Mapping[str, Any]) -> DatabaseTlsOut:
     )
 
 
-def database_view(source: Source, held: dict[uuid.UUID, datetime]) -> DatabaseSourceOut:
+def database_view(
+    source: Source, held: Mapping[uuid.UUID, datetime], tunnels: Mapping[uuid.UUID, datetime]
+) -> DatabaseSourceOut:
+    """``held`` and ``tunnels``: since when DCS holds each source's credential, and its key to the SSH server."""
     config = source.config or {}
+    tunnel_key = public_key_of(config.get("ssh") or {}, tunnels.get(source.id))
     return DatabaseSourceOut(
         connector=source.catalog_id or "",
         auth_type=str(config.get("auth_type") or ""),
         settings=dict(config.get("settings") or {}),
         tables=choices_of(config),
         tls=tls_view(config),
+        ssh=ssh.view(source.catalog_id or "", config, tunnel_key),
         credential=source.id in held,
         credential_updated_at=held.get(source.id),
         public_key=public_key_of(config, held.get(source.id)),
@@ -388,8 +396,8 @@ def database_view(source: Source, held: dict[uuid.UUID, datetime]) -> DatabaseSo
 
 
 def public_key_of(config: Mapping[str, Any], held_at: datetime | None) -> str | None:
-    """The public half of the pair DCS holds for the source (ADR-0174). One kept for another pair is not shown: its
-    owner would give their server a key DCS cannot sign with."""
+    """The public half of the pair DCS holds for the source (ADR-0174), or for the SSH server its ``config`` is of
+    (ADR-0175). One kept for another pair is not shown: its owner would give their server a key DCS cannot sign with."""
     pair = config.get("key_pair")
     if pair is None or held_at is None or datetime.fromisoformat(pair["stored_at"]) != held_at:
         return None

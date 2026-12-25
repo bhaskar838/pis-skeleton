@@ -120,8 +120,14 @@ async def test_the_acquire_role_reads_one_org_and_only_its_sources_credentials(
         async with conn.transaction():  # even a platform-scoped session sees no other kind of credential
             await conn.execute("SELECT set_config('app.scope', 'platform', true)")
             kinds = {r[0] for r in await conn.fetch("SELECT DISTINCT kind FROM credential")}
-            # a source's sign-in, tokens and webhook signing secret (ADR-0127), whatever other tests left
-            assert "source_auth" in kinds and kinds <= {"source_auth", "oauth_token", "webhook_secret"}
+            # a source's sign-in, tokens, webhook signing secret (ADR-0127) and SSH key (ADR-0175), whatever other tests
+            # left
+            assert "source_auth" in kinds and kinds <= {
+                "source_auth",
+                "oauth_token",
+                "webhook_secret",
+                "ssh_key",
+            }
         for table in ("platform_setting", "connector_version"):  # panel values and released connectors
             await conn.fetchval(f"SELECT count(*) FROM {table}")
 

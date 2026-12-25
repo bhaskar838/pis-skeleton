@@ -3289,6 +3289,17 @@
             "title": "Settings",
             "type": "object"
           },
+          "ssh": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatabaseSshIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None: directly"
+          },
           "tls": {
             "anyOf": [
               {
@@ -3359,6 +3370,17 @@
             "title": "Settings",
             "type": "object"
           },
+          "ssh": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatabaseSshOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: DCS connects to the database directly"
+          },
           "tables": {
             "description": "The tables chosen; none: the source does not sync",
             "items": {
@@ -3368,7 +3390,8 @@
             "type": "array"
           },
           "tls": {
-            "$ref": "#/components/schemas/DatabaseTlsOut"
+            "$ref": "#/components/schemas/DatabaseTlsOut",
+            "description": "Through an SSH server, public means what the database offers, not verified: the tunnel protects the way there"
           }
         },
         "required": [
@@ -3381,6 +3404,133 @@
           "credential_updated_at"
         ],
         "title": "DatabaseSourceOut",
+        "type": "object"
+      },
+      "DatabaseSshIn": {
+        "additionalProperties": false,
+        "description": "How DCS reaches a database: directly, or through an SSH server of its owner's (ADR-0175), whose own names for the\ndatabase the settings then use. DCS signs in there with a key it makes for the source.",
+        "properties": {
+          "host": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9._:-]{1,253}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "tunnel: the SSH server",
+            "title": "Host"
+          },
+          "host_key": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The server's host key as its owner confirmed it, one OpenSSH line; null: as confirmed before for this host and port, if it was",
+            "title": "Host Key"
+          },
+          "mode": {
+            "enum": [
+              "direct",
+              "tunnel"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "port": {
+            "default": 22,
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Port",
+            "type": "integer"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9._@\\\\+-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "tunnel: whom DCS is there",
+            "title": "User"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "DatabaseSshIn",
+        "type": "object"
+      },
+      "DatabaseSshOut": {
+        "description": "The SSH server DCS reaches the database through (ADR-0175).",
+        "properties": {
+          "authorized_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The line for the user's ~/.ssh/authorized_keys on the server: the key opens a way to the database, and no shell or command",
+            "title": "Authorized Key"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "host_key": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SshHostKeyOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As the owner confirmed it; null: DCS does not sign in yet"
+          },
+          "port": {
+            "title": "Port",
+            "type": "integer"
+          },
+          "public_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The public half of DCS's key for this source; null while DCS cannot say which key it holds: make a new one",
+            "title": "Public Key"
+          },
+          "user": {
+            "title": "User",
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "port",
+          "user",
+          "host_key",
+          "public_key",
+          "authorized_key"
+        ],
+        "title": "DatabaseSshOut",
         "type": "object"
       },
       "DatabaseTlsIn": {
@@ -9068,6 +9218,43 @@
         "title": "SftpKeyOut",
         "type": "object"
       },
+      "ShownHostKeyOut": {
+        "description": "The host key an owner's SSH server showed just now, for them to compare with the server's own.",
+        "properties": {
+          "host_key": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SshHostKeyOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it could not be looked at: a reason code",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "ok",
+          "reason"
+        ],
+        "title": "ShownHostKeyOut",
+        "type": "object"
+      },
       "SourceCheckOut": {
         "description": "A source's sign-in tried now (ADR-0118): the vendor's answer as a reason code, never its words.",
         "properties": {
@@ -9441,6 +9628,17 @@
             ],
             "description": "API and database sources: all the settings, replaced",
             "title": "Settings"
+          },
+          "ssh": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatabaseSshIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Database sources only (ADR-0175)"
           },
           "status": {
             "anyOf": [
@@ -9860,6 +10058,33 @@
           "reason"
         ],
         "title": "SourceTablesOut",
+        "type": "object"
+      },
+      "SshHostKeyOut": {
+        "description": "The key an SSH server proves itself with (ADR-0175).",
+        "properties": {
+          "algorithm": {
+            "description": "ssh-ed25519, ecdsa-sha2-nistp256 ...",
+            "title": "Algorithm",
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "SHA256:..., as ssh-keygen -l prints it on the server",
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "key": {
+            "description": "One OpenSSH line; what confirms it sends back",
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "algorithm",
+          "fingerprint",
+          "key"
+        ],
+        "title": "SshHostKeyOut",
         "type": "object"
       },
       "StaffMeOut": {
@@ -24452,7 +24677,7 @@
             "description": "Validation error"
           }
         },
-        "summary": "A new key pair for a source DCS makes the key of (ADR-0174); its public half is in the answer",
+        "summary": "A new key pair for a source, or its SSH server, that DCS signs in to with a key of its own (ADR-0174, ADR-0175); its public half is in the answer",
         "tags": [
           "sources"
         ]
@@ -24962,6 +25187,121 @@
           }
         },
         "summary": "Run a stored file again after a passing failure",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/v1/sources/{source_id}/ssh-host-key": {
+      "post": {
+        "operationId": "ssh_host_key_v1_sources__source_id__ssh_host_key_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Source Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShownHostKeyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "The host key a source's SSH server shows now, to compare before confirming it (ADR-0175)",
         "tags": [
           "sources"
         ]

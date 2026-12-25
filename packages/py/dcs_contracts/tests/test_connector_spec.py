@@ -251,6 +251,11 @@ def test_a_credential_is_for_the_hosts_its_owner_typed() -> None:
     assert cs.credential_hosts(typed, {"host": " DB.shop.example. ", "port": 6432}) == given
     assert cs.credential_hosts(typed, {"host": "db.shop.example.org"}) != given
     assert cs.credential_hosts(typed, {"host": "db.shop.example", "url": "https://x.example"}) != given
+    # behind an SSH server, which says what machine the host's name means (ADR-0175)
+    behind = cs.credential_hosts(typed, {"host": "db.shop.example"}, "SSH.shop.example.")
+    assert behind == '{"@ssh": "ssh.shop.example", "host": "db.shop.example", "url": ""}'
+    assert cs.credential_hosts(typed, {"host": "db.shop.example"}, "ssh.elsewhere.example") != behind
+    assert "@ssh" not in spec["config_schema"]["properties"]  # no setting can be named so
 
 
 def test_a_key_auths_fields_are_checked_without_their_values() -> None:

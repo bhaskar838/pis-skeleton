@@ -157,6 +157,7 @@ describe("databaseBody", () => {
 describe("databaseReason", () => {
   it("words every reason a database gives, and falls back with the code", () => {
     const codes = ["unauthorized", "forbidden", "not_found", "rate_limited", "unreachable", "vendor_error", "invalid_settings"];
+    codes.push("ssh_host_key_unconfirmed", "ssh_host_key_changed", "ssh_unreachable", "ssh_refused", "ssh_forward_refused", "ssh_database_unreachable");
     for (const code of [...codes, "blocked_address", "tls_failed", "timed_out", "table_too_large", "key_not_unique"]) {
       expect(databaseReason(code), code).toBe(DATABASE_REASONS[code]);
       expect(databaseReason(code)?.help).not.toMatch(/\bapp\b/);

@@ -1089,6 +1089,41 @@ class ServerCertificateOut(BaseModel):
     )
 
 
+class SshHostKeyOut(BaseModel):
+    """The key an SSH server proves itself with (ADR-0175)."""
+
+    algorithm: str = Field(description="ssh-ed25519, ecdsa-sha2-nistp256 ...")
+    fingerprint: str = Field(description="SHA256:..., as ssh-keygen -l prints it on the server")
+    key: str = Field(description="One OpenSSH line; what confirms it sends back")
+
+
+class ShownHostKeyOut(BaseModel):
+    """The host key an owner's SSH server showed just now, for them to compare with the server's own."""
+
+    ok: bool
+    reason: str | None = Field(description="Why it could not be looked at: a reason code")
+    host_key: SshHostKeyOut | None = None
+
+
+class DatabaseSshOut(BaseModel):
+    """The SSH server DCS reaches the database through (ADR-0175)."""
+
+    host: str
+    port: int
+    user: str
+    host_key: SshHostKeyOut | None = Field(
+        description="As the owner confirmed it; null: DCS does not sign in yet"
+    )
+    public_key: str | None = Field(
+        description="The public half of DCS's key for this source; null while DCS cannot say which key it holds: make "
+        "a new one"
+    )
+    authorized_key: str | None = Field(
+        description="The line for the user's ~/.ssh/authorized_keys on the server: the key opens a way to the "
+        "database, and no shell or command"
+    )
+
+
 class DatabaseSourceOut(BaseModel):
     """What a database source reads and how it signs in (ADR-0154); never a secret, only whether DCS holds one."""
 
@@ -1096,7 +1131,13 @@ class DatabaseSourceOut(BaseModel):
     auth_type: str = Field(description="One of the connector's auth types")
     settings: dict[str, Any] = Field(description="Values of the connector's config_schema (never secrets)")
     tables: list[TableChoiceOut] = Field(description="The tables chosen; none: the source does not sync")
-    tls: DatabaseTlsOut
+    tls: DatabaseTlsOut = Field(
+        description="Through an SSH server, public means what the database offers, not verified: the tunnel protects "
+        "the way there"
+    )
+    ssh: DatabaseSshOut | None = Field(
+        default=None, description="null: DCS connects to the database directly"
+    )
     credential: bool = Field(description="Whether DCS holds the source's credential")
     credential_updated_at: datetime | None = Field(
         description="When the credential was stored or last replaced"
@@ -1284,6 +1325,35 @@ class DatabaseTlsIn(Strict):
         return self
 
 
+class DatabaseSshIn(Strict):
+    """How DCS reaches a database: directly, or through an SSH server of its owner's (ADR-0175), whose own names for the
+    database the settings then use. DCS signs in there with a key it makes for the source."""
+
+    mode: Literal["direct", "tunnel"]
+    host: str | None = Field(
+        default=None, pattern=r"^[A-Za-z0-9._:-]{1,253}$", description="tunnel: the SSH server"
+    )
+    port: int = Field(default=22, ge=1, le=65535)
+    user: str | None = Field(
+        default=None, pattern=r"^[A-Za-z0-9._@\\+-]{1,64}$", description="tunnel: whom DCS is there"
+    )
+    host_key: str | None = Field(
+        default=None,
+        max_length=4096,
+        description="The server's host key as its owner confirmed it, one OpenSSH line; null: as confirmed before for "
+        "this host and port, if it was",
+    )
+
+    @model_validator(mode="after")
+    def _fits(self) -> DatabaseSshIn:
+        tunnel = self.mode == "tunnel"
+        if (self.host is None) == tunnel or (self.user is None) == tunnel:
+            raise ValueError("a host and a user go with tunnel, and with it only")
+        if self.host_key is not None and not tunnel:
+            raise ValueError("a host key goes with tunnel only")
+        return self
+
+
 class DatabaseSourceIn(Strict):
     """A new database source (P5-T2a, ADR-0154): a database connector this release ships, signed in as the read-only
     user its snippet makes. Its tables are chosen afterwards, from what DCS finds in it."""
@@ -1294,6 +1364,7 @@ class DatabaseSourceIn(Strict):
     auth_type: str = Field(min_length=1, max_length=64)
     settings: dict[str, Any] = Field(default_factory=dict)
     tls: DatabaseTlsIn | None = Field(default=None, description="None: the public CAs")
+    ssh: DatabaseSshIn | None = Field(default=None, description="None: directly")
     credentials: Credentials = Field(default_factory=dict)
 
     @field_validator("name")
@@ -1790,7 +1861,7 @@ class ConnectorOut(BaseModel):
 
 # What a patch changes of a synced source's configuration: ``streams`` an API's only, ``tables`` and ``tls`` a
 # database's, ``bridge`` a paired machine's.
-CONFIGURATION: Final = ("settings", "streams", "tables", "tls", "bridge", "credentials", "schedule")
+CONFIGURATION: Final = ("settings", "streams", "tables", "tls", "ssh", "bridge", "credentials", "schedule")
 
 
 class SourcePatch(Strict):
@@ -1804,6 +1875,7 @@ class SourcePatch(Strict):
         default=None, max_length=200, description="Database sources only: every table to read, replaced"
     )
     tls: DatabaseTlsIn | None = Field(default=None, description="Database sources only (ADR-0166)")
+    ssh: DatabaseSshIn | None = Field(default=None, description="Database sources only (ADR-0175)")
     bridge: BridgeSettingsIn | None = Field(
         default=None, description="Sources on a paired machine only (ADR-0164)"
     )
@@ -1819,7 +1891,7 @@ class SourcePatch(Strict):
     def _something(self) -> SourcePatch:
         if self.name is None and self.status is None and not self.configures:
             raise ValueError(
-                "send a name, a status, settings, streams, tables, tls, bridge, credentials or a schedule"
+                "send a name, a status, settings, streams, tables, tls, ssh, bridge, credentials or a schedule"
             )
         return self
 

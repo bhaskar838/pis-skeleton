@@ -11,6 +11,7 @@ export const TITLES: Record<string, string> = {
   "toolkit.minutes_spent": "Your tools have used all of this month's sandbox minutes",
   "source.needs_reauth": "A data source needs a new sign-in",
   "source.stale": "A data source has not synced on schedule",
+  "source.host_key_changed": "A data source stopped: its SSH server is not the one you confirmed",
   "bridge.offline": "A computer with the DCS Bridge is offline",
   "bridge.revoked": "DCS ended a computer's pairing",
 };

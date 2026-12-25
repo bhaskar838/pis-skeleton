@@ -93,6 +93,8 @@ with workflow.unsafe.imports_passed_through():
         DISCOVER_SOURCE_WORKFLOW,
         DRIVE_FILES_ACTIVITY,
         EXCHANGE_CODE_WORKFLOW,
+        HOST_KEY_CHANGED,
+        HOST_KEY_CHANGED_ACTIVITY,
         INGEST_FILE_WORKFLOW,
         INGEST_TASK_QUEUE,
         LIST_COMPANIES_WORKFLOW,
@@ -121,6 +123,7 @@ with workflow.unsafe.imports_passed_through():
         DriveFilesResult,
         ExchangeCodeInput,
         ExchangeCodeResult,
+        HostKeyChangedInput,
         ListCompaniesInput,
         ListCompaniesResult,
         MakeKeyPairInput,
@@ -208,6 +211,20 @@ class SyncSourceWorkflow:
             return False
         return self._usable()
 
+    async def _host_key_changed(self, inp: SyncSourceInput) -> None:
+        """The SSH server in between is not the one its owner confirmed (ADR-0175): the source stops, and the people who
+        manage it are told. The run says so too, so a control worker that cannot be reached only delays that."""
+        try:
+            await workflow.execute_activity(
+                HOST_KEY_CHANGED_ACTIVITY,
+                HostKeyChangedInput(inp.org_id, inp.tenant_id, inp.source_id),
+                task_queue=CONTROL_TASK_QUEUE,
+                result_type=bool,
+                **_opts(2),
+            )
+        except ActivityError as exc:
+            workflow.logger.warning("host key change not recorded", extra={"cause": type(exc.cause).__name__})
+
     def _usable(self) -> bool:
         return self.token_answer is not None and self.token_answer.usable
 
@@ -232,9 +249,11 @@ class SyncSourceWorkflow:
             stats.update(outcome_stats(extracted.streams))
             if extracted.webhooks:  # a webhook micro-batch's counts (ADR-0127)
                 stats["webhooks"] = dict(extracted.webhooks)
+            failed = [o for o in extracted.streams if o.status == "failed"]
+            if HOST_KEY_CHANGED in (extracted.check, *(o.reason for o in failed)):
+                await self._host_key_changed(inp)
             if extracted.check is not None:
                 return await self._finish(inp, "failed", extracted.check, stats)
-            failed = [o for o in extracted.streams if o.status == "failed"]
             reason = failed[0].reason if failed else None
             if (
                 extracted.files

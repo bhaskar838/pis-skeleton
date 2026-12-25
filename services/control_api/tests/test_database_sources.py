@@ -37,6 +37,7 @@ from control_api.models import (
     TenantKey,
 )
 from control_api.realtime import MemoryPublisher
+from control_api.sftp import parse_public_key
 from control_api.testing import TRANSIT_PRIVATE, FakeSchedules, seed_connector
 from control_api.workflows.inputs import (
     ScheduledSync,
@@ -55,7 +56,9 @@ from dcs_contracts.workflows import (
     MAKE_KEY_PAIR_WORKFLOW,
     SERVER_CERTIFICATE_PURPOSE,
     SERVER_CERTIFICATE_WORKFLOW,
+    SOURCE_AUTH_KIND,
     SOURCE_DISCOVERY_PURPOSE,
+    SSH_KEY_KIND,
     STORE_CREDENTIAL_WORKFLOW,
     SYNC_SOURCE_WORKFLOW,
     CheckSourceInput,
@@ -138,6 +141,16 @@ KEYED: dict[str, Any] = {  # DCS makes the key it signs in with (ADR-0174)
     "auth": [{"type": "generated_key_pair", "algorithm": "rsa_2048", "help": "Run the snippet."}],
     "database": WAREHOUSE["database"] | {"engine": "snowflake"},
 }
+INNER: dict[str, Any] = {  # also behind an SSH server of its owner's (ADR-0175)
+    **SPEC,
+    "connector": "deepbase",
+    "config_schema": SPEC["config_schema"]
+    | {
+        "properties": SPEC["config_schema"]["properties"]
+        | {"port": {"type": "integer", "title": "Port", "minimum": 1, "maximum": 65535, "default": 5432}}
+    },
+    "database": SPEC["database"] | {"networks": ["direct", "ssh"]},
+}
 API: dict[str, Any] = {
     "connector_spec_version": "1.0",
     "connector": "pebbly",
@@ -197,19 +210,18 @@ class Worker:
 
     async def make_pair(self, inp: MakeKeyPairInput) -> MakeKeyPairResult:
         self.pairs.append(inp)
-        aad = build_aad(inp.tenant_id, "source_auth", inp.source_id)
+        aad = build_aad(inp.tenant_id, inp.kind, inp.source_id)
+        held = (Credential.source_id == uuid.UUID(inp.source_id)) & (Credential.kind == inp.kind)
         stmt = upsert(Credential).values(
             org_id=uuid.UUID(inp.org_id),
             source_id=uuid.UUID(inp.source_id),
-            kind="source_auth",
+            kind=inp.kind,
             ciphertext=b"sealed",
             nonce=b"n" * 12,
             aad=aad,
         )
         async with self.control.state.db.platform_tx() as s:
-            rotated = await s.scalar(
-                select(Credential.id).where(Credential.source_id == uuid.UUID(inp.source_id))
-            )
+            rotated = await s.scalar(select(Credential.id).where(held))
             at = await s.scalar(
                 stmt.on_conflict_do_update(
                     index_elements=[Credential.source_id, Credential.kind],
@@ -226,7 +238,9 @@ class Worker:
         self.fields.append(fields)
         async with self.control.state.db.platform_tx() as s:
             held = await s.scalar(
-                select(Credential.id).where(Credential.source_id == uuid.UUID(inp.source_id))
+                select(Credential.id).where(
+                    Credential.source_id == uuid.UUID(inp.source_id), Credential.kind == inp.kind
+                )
             )
             if held is None:
                 s.add(
@@ -286,6 +300,7 @@ async def worker(control: Any, cluster: Any) -> AsyncIterator[Worker]:
     await seed_connector(cluster, API)
     await seed_connector(cluster, WAREHOUSE)
     await seed_connector(cluster, KEYED)
+    await seed_connector(cluster, INNER)
     db = Database(cluster.control("dcs_control_acquire"), pool_size=1)
     w = Worker(control, db)
     handlers = {
@@ -382,6 +397,7 @@ async def test_a_database_is_connected_looked_into_and_its_tables_synced(
         "settings": {"host": "db.shop.example", "database": "shop"},
         "tables": [],
         "tls": {"mode": "public", "check_name": True, "certificates": []},
+        "ssh": None,
         "credential": True,
         "credential_updated_at": src["database"]["credential_updated_at"],
         "public_key": None,  # only a source whose key DCS made has one (ADR-0174)
@@ -824,6 +840,22 @@ async def test_the_password_is_typed_again_for_another_host(
     assert r.status_code == 200 and worker.hosts[-1] == worker.hosts[-2]
 
 
+async def sealed_answer(
+    control: Any, inp: ServerCertificateInput, data: bytes, pins_any: bool = False
+) -> ServerCertificateResult:
+    """What a server showed, sealed as the acquire worker answers it."""
+    async with control.state.db.platform_tx() as s:
+        key = (
+            await s.execute(select(TenantKey).where(TenantKey.org_id == uuid.UUID(inp.org_id)))
+        ).scalar_one()
+    record = server_certificate_record(inp.source_id, inp.request_id)
+    aad = build_aad(inp.tenant_id, SERVER_CERTIFICATE_PURPOSE, record)
+    tkey = VaultTenantKey(inp.tenant_id, key.kms_key_arn, bytes(key.wrapped_dek))
+    sealed = await control.state.vault.seal(tkey, data, aad)
+    text = [base64.b64encode(v).decode() for v in (sealed.ciphertext, sealed.nonce)]
+    return ServerCertificateResult(True, None, *text, pins_any)
+
+
 async def test_the_certificate_a_server_shows_is_compared_before_it_is_pinned(
     control: Any, org: dict[str, Any], worker: Worker
 ) -> None:
@@ -843,19 +875,7 @@ async def test_the_certificate_a_server_shows_is_compared_before_it_is_pinned(
         issued, pins_any = shows[len(seen) - 1]
         if isinstance(issued, str):
             return ServerCertificateResult(False, issued)
-        async with control.state.db.platform_tx() as s:
-            key = (
-                await s.execute(select(TenantKey).where(TenantKey.org_id == uuid.UUID(inp.org_id)))
-            ).scalar_one()
-        aad = build_aad(
-            inp.tenant_id,
-            SERVER_CERTIFICATE_PURPOSE,
-            server_certificate_record(inp.source_id, inp.request_id),
-        )
-        tkey = VaultTenantKey(inp.tenant_id, key.kms_key_arn, bytes(key.wrapped_dek))
-        sealed = await control.state.vault.seal(tkey, issued.der, aad)
-        text = [base64.b64encode(v).decode() for v in (sealed.ciphertext, sealed.nonce)]
-        return ServerCertificateResult(True, None, *text, pins_any)
+        return await sealed_answer(control, inp, issued.der, pins_any)
 
     control.state.workflows.handlers[SERVER_CERTIFICATE_WORKFLOW] = show
     try:
@@ -1010,6 +1030,247 @@ async def test_a_new_key_lets_a_source_run_again(control: Any, org: dict[str, An
     assert len(worker.pairs) == 3
 
 
+# ------------------------------------------------------------------------------- behind an SSH server (ADR-0175)
+HOST_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBiHoeyrNSpKH6JypcB3h1+SOt4QKhjm9rM8OdyCkL2G"
+OTHER_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMk7l3cdBAAvIFpjWDpLtdNzRyIgk1Yhq6VcSHMgR0LJ"
+GATE = {"mode": "tunnel", "host": "ssh.shop.example", "port": 2222, "user": "dcs"}
+CREDENTIALS = {"user": "dcs_reader", "password": PASSWORD}
+
+
+def inner(**over: Any) -> dict[str, Any]:
+    return {
+        "connector": "deepbase",
+        "name": "Back office",
+        "settings": {"host": "db.shop.internal", "port": 5432, "database": "shop"},
+        "ssh": GATE,
+    } | over
+
+
+async def kinds(control: Any, src: dict[str, Any]) -> set[str]:
+    async with control.state.db.platform_tx() as s:
+        of = select(Credential.kind).where(Credential.source_id == uuid.UUID(src["id"]))
+        return set((await s.scalars(of)).all())
+
+
+async def test_a_database_behind_an_ssh_server_shows_what_its_owner_gives_the_server(
+    control: Any, org: dict[str, Any], worker: Worker, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    src = await connected(control, org, **inner())
+    assert [p.kind for p in worker.pairs] == [SSH_KEY_KIND]
+    assert await kinds(control, src) == {SOURCE_AUTH_KIND, SSH_KEY_KIND}
+    # the password is for the database as this server knows it, and for no other
+    assert worker.hosts == ['{"@ssh": "ssh.shop.example", "host": "db.shop.internal"}']
+    assert src["database"]["ssh"] == {
+        "host": "ssh.shop.example",
+        "port": 2222,
+        "user": "dcs",
+        "host_key": None,
+        "public_key": "PUBLIC1",
+        "authorized_key": 'restrict,port-forwarding,permitopen="db.shop.internal:5432",command="exit 1" '
+        "PUBLIC1 dcs",
+    }
+    r = await control.client.get(f"/v1/sources/{src['id']}", headers=org["headers"])
+    assert r.json()["database"] == src["database"]
+    created, *credentials = await audit_of(control, org["id"])
+    assert created[1]["ssh"] is True
+    assert credentials == [
+        ("source.credential_stored", {"kind": SSH_KEY_KIND, "fields": 1, "rotated": False}),
+        ("source.credential_stored", {"kind": SOURCE_AUTH_KIND, "fields": 2, "rotated": False}),
+    ]
+    assert "shop.example" not in json.dumps([created, *credentials])
+    assert "ssh.shop.example" not in caplog.text and "PUBLIC1" not in caplog.text
+
+    # another pair, at once in place of the first; it says nothing about the database's sign-in
+    r = await control.client.post(f"/v1/sources/{src['id']}/key-pair", headers=org["headers"])
+    assert r.status_code == 200 and r.json()["database"]["ssh"]["public_key"] == "PUBLIC2", r.text
+    assert r.json()["database"]["public_key"] is None and worker.pairs[-1].kind == SSH_KEY_KIND
+
+    # one the worker made whose answer never came back: the old half is not shown as the one DCS holds
+    await worker.make_pair(worker.pairs[-1])
+    r = await control.client.get(f"/v1/sources/{src['id']}", headers=org["headers"])
+    assert (r.json()["database"]["ssh"]["public_key"], r.json()["database"]["ssh"]["authorized_key"]) == (
+        None,
+        None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("over", "error"),
+    [
+        (
+            {"connector": "stonebase", "settings": {"host": "db", "database": "shop"}},
+            "/ssh: DCS does not reach",
+        ),
+        ({"ssh": GATE | {"host_key": "ssh-ed25519 AAAA"}}, "/ssh/host_key: This is not a valid public key."),
+        ({"ssh": GATE | {"host_key": "ssh-dss AAAA"}}, "/ssh/host_key: Use an Ed25519"),
+        (
+            {"settings": {"host": 'db",no-pty', "port": 5432, "database": "shop"}},
+            "/settings/host: a server's name",
+        ),
+    ],
+)
+async def test_an_ssh_server_that_does_not_fit_is_refused(
+    control: Any, org: dict[str, Any], worker: Worker, over: dict[str, Any], error: str
+) -> None:
+    r = await control.client.post("/v1/sources", json=body(**inner(**over)), headers=org["headers"])
+    assert r.status_code == 422, r.text
+    assert any(e.startswith(error) for e in r.json()["errors"]), r.text
+    assert (worker.pairs, worker.fields) == ([], [])
+
+
+@pytest.mark.parametrize(
+    "ssh",
+    [
+        {"mode": "tunnel"},
+        {"mode": "tunnel", "host": "ssh.shop.example"},
+        {"mode": "direct", "host": "ssh.shop.example", "user": "dcs"},
+        {"mode": "direct", "host_key": HOST_KEY},
+        GATE | {"host": "ssh.shop.example -oProxyCommand=x"},
+        GATE | {"user": "dcs\n"},
+        GATE | {"port": 0},
+        GATE | {"password": "x"},
+    ],
+)
+async def test_an_ssh_server_is_named_in_full_and_plainly(
+    control: Any, org: dict[str, Any], worker: Worker, ssh: dict[str, Any]
+) -> None:
+    r = await control.client.post("/v1/sources", json=body(**inner(ssh=ssh)), headers=org["headers"])
+    assert r.status_code == 422 and worker.pairs == [], r.text
+
+
+async def test_the_host_key_is_shown_then_confirmed_and_stays_with_its_server(
+    control: Any, org: dict[str, Any], worker: Worker
+) -> None:
+    src = await connected(control, org, **inner())
+    url, seen = f"/v1/sources/{src['id']}/ssh-host-key", list[ServerCertificateInput]()
+    shows = [HOST_KEY, None, "ssh-rsa AAAA"]
+
+    async def show(inp: ServerCertificateInput) -> ServerCertificateResult:
+        seen.append(inp)
+        line = shows[len(seen) - 1]
+        if line is None:
+            return ServerCertificateResult(False, "ssh_unreachable")
+        return await sealed_answer(control, inp, line.encode())
+
+    fingerprint = parse_public_key(HOST_KEY).fingerprint
+    key = {"algorithm": "ssh-ed25519", "fingerprint": fingerprint, "key": HOST_KEY}
+    control.state.workflows.handlers[SERVER_CERTIFICATE_WORKFLOW] = show
+    try:
+        shown = [(await control.client.post(url, headers=org["headers"])).json() for _ in range(3)]
+    finally:
+        control.state.workflows.handlers.pop(SERVER_CERTIFICATE_WORKFLOW)
+    none = {"ok": False, "reason": "ssh_unreachable", "host_key": None}
+    assert shown == [{"ok": True, "reason": None, "host_key": key}, none, none]
+    assert {inp.of for inp in seen} == {"ssh"}
+    assert (await stored(control, src)).config["ssh"].get("host_key") is None  # nothing is trusted by looking
+
+    r = await patch(control, org, src, {"ssh": GATE | {"host_key": f"{HOST_KEY} root@gate"}})
+    assert r.status_code == 200 and r.json()["database"]["ssh"]["host_key"] == key, r.text
+    assert (await stored(control, src)).config["ssh"]["host_key"] == HOST_KEY  # without its comment
+    events = await audit_of(control, org["id"])
+    assert events[-1] == ("source.updated", {"ssh": "tunnel", "host_key": fingerprint})
+    assert [d for a, d in events if a == "source.host_key_read"] == [
+        {"ok": True, "reason": None, "host_key": fingerprint},
+        {"ok": False, "reason": "ssh_unreachable", "host_key": None},
+        {"ok": False, "reason": "ssh_unreachable", "host_key": None},
+    ]
+
+    # another user there: the same server, the same key pair
+    r = await patch(control, org, src, {"ssh": GATE | {"user": "tunnel"}})
+    assert (r.json()["database"]["ssh"]["user"], r.json()["database"]["ssh"]["host_key"]) == ("tunnel", key)
+    assert (await stored(control, src)).config.get("settings_at") is None and len(worker.pairs) == 1
+    # another port: perhaps another server, and another database behind it
+    await looked(control, org, src)
+    r = await patch(control, org, src, {"ssh": GATE | {"port": 22}})
+    assert r.status_code == 200 and r.json()["database"]["ssh"]["host_key"] is None, r.text
+    assert (await stored(control, src)).config["settings_at"] and await row_of(control, src) is None
+    assert r.json()["database"]["ssh"]["public_key"] == "PUBLIC1"  # DCS's own key goes along
+
+
+async def test_the_password_is_typed_again_for_another_way_to_the_database(
+    control: Any, org: dict[str, Any], worker: Worker
+) -> None:
+    """Which machine a host's name means is for the SSH server to say (ADR-0175)."""
+    again = ["/ssh/host: type the credential again too: DCS would send it to another host"]
+    direct = inner()
+    direct.pop("ssh")
+    src = await connected(control, org, **direct)
+    assert worker.pairs == [] and src["database"]["ssh"] is None
+    r = await control.client.post(f"/v1/sources/{src['id']}/key-pair", headers=org["headers"])
+    assert r.status_code == 409 and r.json()["type"].endswith("/no-key-pair")
+    r = await control.client.post(f"/v1/sources/{src['id']}/ssh-host-key", headers=org["headers"])
+    assert r.status_code == 409 and r.json()["type"].endswith("/no-ssh-server")
+
+    r = await patch(control, org, src, {"ssh": GATE})
+    assert r.status_code == 422 and r.json()["errors"] == again and worker.pairs == []
+    r = await patch(control, org, src, {"ssh": GATE | {"host_key": HOST_KEY}, "credentials": CREDENTIALS})
+    assert r.status_code == 200 and r.json()["database"]["ssh"]["public_key"] == "PUBLIC1", r.text
+    r = await patch(control, org, src, {"ssh": GATE | {"host": "SSH.shop.example."}})  # the same one
+    assert r.status_code == 200 and r.json()["database"]["ssh"]["host_key"] is not None, r.text
+
+    for elsewhere in (GATE | {"host": "ssh.elsewhere.example"}, {"mode": "direct"}):
+        r = await patch(control, org, src, {"ssh": elsewhere})
+        assert r.status_code == 422 and r.json()["errors"] == again
+    async with control.state.db.platform_tx() as s:  # nor under a sync
+        await s.execute(
+            insert(SyncRun).values(
+                org_id=uuid.UUID(org["id"]),
+                source_id=uuid.UUID(src["id"]),
+                trigger="manual",
+                status="running",
+                stats={},
+            )
+        )
+    r = await patch(control, org, src, {"ssh": {"mode": "direct"}, "credentials": CREDENTIALS})
+    assert r.status_code == 409 and r.json()["type"].endswith("/sync-running"), r.text
+    async with control.state.db.platform_tx() as s:
+        await s.execute(update(SyncRun).values(status="succeeded"))
+
+    r = await patch(control, org, src, {"ssh": {"mode": "direct"}, "credentials": CREDENTIALS})
+    assert r.status_code == 200 and r.json()["database"]["ssh"] is None, r.text
+    assert await kinds(control, src) == {SOURCE_AUTH_KIND}  # DCS's key to the server is gone with it
+    assert worker.hosts[-1] == '{"host": "db.shop.internal"}'
+    assert (await audit_of(control, org["id"]))[-1] == ("source.updated", {"ssh": "direct"})
+    r = await patch(control, org, src, {"settings": inner()["settings"] | {"host": "a b"}})
+    assert r.status_code == 422 and "/settings/host" in r.json()["errors"][0]
+
+
+async def test_a_key_that_was_not_made_changes_nothing(
+    control: Any, org: dict[str, Any], worker: Worker
+) -> None:
+    handlers = control.state.workflows.handlers
+    make = handlers.pop(MAKE_KEY_PAIR_WORKFLOW)
+    r = await control.client.post("/v1/sources", json=body(**inner()), headers=org["headers"])
+    assert r.status_code == 503 and r.json()["type"].endswith("/key-pair-not-made")
+    assert (await control.client.get("/v1/sources", headers=org["headers"])).json() == []
+    direct = inner()
+    direct.pop("ssh")
+    src = await connected(control, org, **direct)
+    r = await patch(control, org, src, {"ssh": GATE, "credentials": CREDENTIALS})
+    assert r.status_code == 503 and len(worker.fields) == 1  # nor was the password sent on for another way
+    assert "ssh" not in (await stored(control, src)).config
+    handlers[MAKE_KEY_PAIR_WORKFLOW] = make
+
+
+async def test_a_stopped_source_runs_again_once_its_new_host_key_is_confirmed(
+    control: Any, org: dict[str, Any], worker: Worker
+) -> None:
+    src = await connected(control, org, **inner(ssh=GATE | {"host_key": HOST_KEY}))
+    async with control.state.db.platform_tx() as s:
+        await s.execute(update(Source).where(Source.id == uuid.UUID(src["id"])).values(status="error"))
+    r = await patch(control, org, src, {"ssh": GATE | {"user": "tunnel"}})  # says nothing about the key
+    assert r.status_code == 409 and r.json()["type"].endswith("/source-not-editable")
+    r = await control.client.post(f"/v1/sources/{src['id']}/key-pair", headers=org["headers"])
+    assert r.status_code == 200 and r.json()["status"] == "error"  # DCS's own key is not the server's
+    r = await patch(control, org, src, {"ssh": GATE | {"host_key": OTHER_KEY}})
+    assert r.status_code == 200 and r.json()["status"] == "active", r.text
+    assert (await audit_of(control, org["id"]))[-1] == (
+        "source.updated",
+        {"status": "active", "ssh": "tunnel", "host_key": parse_public_key(OTHER_KEY).fingerprint},
+    )
+
+
 async def test_the_form_names_the_addresses_to_let_in(
     control: Any, org: dict[str, Any], worker: Worker
 ) -> None:
@@ -1045,6 +1306,7 @@ async def test_who_may_look_into_a_database_and_who_may_read_its_tables(
         ("POST", "/discover", "sources:read"),
         ("POST", "/certificate", "sources:write"),
         ("POST", "/key-pair", "sources:write"),
+        ("POST", "/ssh-host-key", "sources:write"),
         ("PATCH", "", "sources:write"),
     ):
         sent = {"tables": []} if method == "PATCH" else None
@@ -1073,7 +1335,9 @@ async def test_another_organisation_sees_nothing_of_a_database(
         ("POST", "/discover", None),
         ("POST", "/certificate", None),
         ("POST", "/key-pair", None),
+        ("POST", "/ssh-host-key", None),
         ("PATCH", "", {"tls": {"mode": "public"}}),
+        ("PATCH", "", {"ssh": {"mode": "direct"}}),
         ("POST", "/check", None),
         ("POST", "/sync", None),
     ):
@@ -1102,8 +1366,14 @@ async def test_only_a_database_has_tables(control: Any, org: dict[str, Any], wor
     assert r.status_code == 422 and r.json()["errors"] == [
         "/tls: only a database source has a server certificate to trust"
     ]
+    r = await control.client.patch(url, json={"ssh": {"mode": "direct"}}, headers=org["headers"])
+    assert r.status_code == 422 and r.json()["errors"] == [
+        "/ssh: only a database source is reached through an SSH server"
+    ]
     r = await control.client.post(f"{url}/certificate", headers=org["headers"])
     assert r.status_code == 409 and r.json()["type"].endswith("/not-a-database")
+    r = await control.client.post(f"{url}/ssh-host-key", headers=org["headers"])
+    assert r.status_code == 409 and r.json()["type"].endswith("/no-ssh-server")
     src = await connected(control, org)
     await looked(control, org, src)
     url = f"/v1/sources/{src['id']}"

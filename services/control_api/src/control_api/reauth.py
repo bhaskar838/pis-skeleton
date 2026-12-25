@@ -1,4 +1,6 @@
-"""An OAuth source that needs its owner to sign in again (P4-T5c, plan D5, ADR-0123): ``sources.needs_reauth``.
+"""A source that stopped until its owner acts: an OAuth source that needs them to sign in again (P4-T5c, plan D5,
+ADR-0123, ``sources.needs_reauth``), and a database whose SSH server showed another host key than the one they
+confirmed (P5-T2b, ADR-0175, ``sources.host_key_changed``).
 
 The source's ``TokenWorkflow`` (queue ``acquire``) asks the control worker for this activity when the vendor refuses
 the refresh token, or still refuses a freshly refreshed access token. In one transaction the source, if active (or in
@@ -7,6 +9,9 @@ the refresh token, or still refuses a freshly refreshed access token. In one tra
 told, in the app and by e-mail as each one's preferences say (``source.needs_reauth``). A source already waiting, paused
 or deleted is left as it is and nobody is told twice. The organisation's channel then carries ``source.status`` (IDs
 and the status only) so open pages refresh. A sign-in at the vendor makes it active again (``oauth.callback``).
+
+A sync that met another host key asks for ``sources.host_key_changed``, which does the same with ``error`` for an active
+source: no schedule runs it again until its owner has confirmed the key (``connectors.configure``).
 
 ``keep`` starts the source's ``TokenWorkflow``, or signals the one running, after a sign-in stored tokens; ``ensure``
 starts one for every OAuth source holding tokens at the control worker's start, so a source whose workflow ended or
@@ -34,11 +39,13 @@ from dcs_common import context
 from dcs_common.ids import workflow_id
 from dcs_contracts.workflows import (
     ACQUIRE_TASK_QUEUE,
+    HOST_KEY_CHANGED_ACTIVITY,
     NEEDS_REAUTH_ACTIVITY,
     OAUTH_TOKEN_KIND,
     READ_CHANNELS,
     TOKEN_STORED_SIGNAL,
     TOKEN_WORKFLOW,
+    HostKeyChangedInput,
     NeedsReauthInput,
     TokenInput,
 )
@@ -51,6 +58,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 EVENT: Final = "source.needs_reauth"
+HOST_KEY_EVENT: Final = "source.host_key_changed"
 WRITE: Final = "sources:write"
 MARKABLE: Final = frozenset({"active", "error"})
 REFUSED: Final = "NeedsReauthRefused"
@@ -113,11 +121,47 @@ class ReauthActivities:
     policy: Policy = field(default_factory=default_policy)
 
     def all(self) -> list[Any]:
-        return [self.needs_reauth]
+        return [self.needs_reauth, self.host_key_changed]
 
     @activity.defn(name=NEEDS_REAUTH_ACTIVITY)
     async def needs_reauth(self, inp: NeedsReauthInput) -> bool:
         """Marks the source ``needs_reauth``, audits it and tells its managers; whether it changed anything."""
+        return await self._stopped(
+            inp,
+            "needs_reauth",
+            MARKABLE,
+            audit.Actor.system("token"),
+            EVENT,
+            {"reason": inp.reason},
+            "{name} stopped accepting DCS's sign-in. Sign in to the app again to keep it syncing.",
+        )
+
+    @activity.defn(name=HOST_KEY_CHANGED_ACTIVITY)
+    async def host_key_changed(self, inp: HostKeyChangedInput) -> bool:
+        """The same for a source whose SSH server showed another host key: ``error``, once."""
+        return await self._stopped(
+            inp,
+            "error",
+            frozenset({"active"}),
+            audit.Actor.system("acquire"),
+            HOST_KEY_EVENT,
+            {},
+            "DCS stopped reading {name}: the SSH server it goes through showed another host key than the one you "
+            "confirmed. If the server was replaced, compare its new key in the source's Settings and confirm it. If "
+            "nobody replaced it, someone else may be answering in its place.",
+        )
+
+    async def _stopped(
+        self,
+        inp: NeedsReauthInput | HostKeyChangedInput,
+        status: str,
+        markable: frozenset[str],
+        actor: audit.Actor,
+        event: str,
+        details: dict[str, Any],
+        message: str,
+    ) -> bool:
+        """``event`` names the audit's action and the notification alike; ``message``: ``{name}`` is the source's."""
         context.tenant_id_var.set(inp.tenant_id)
         org_id, source_id = uuid.UUID(inp.org_id), uuid.UUID(inp.source_id)
         # the platform's scope: a notification is read back after its insert, which the org's scope alone refuses
@@ -132,19 +176,19 @@ class ReauthActivities:
                     select(Source).where(Source.id == source_id, Source.org_id == org_id).with_for_update()
                 )
             ).scalar_one_or_none()
-            if source is None or source.channel not in READ_CHANNELS or source.status not in MARKABLE:
+            if source is None or source.channel not in READ_CHANNELS or source.status not in markable:
                 return False
-            source.status = "needs_reauth"
+            source.status = status
             source.updated_at = _now()
             await s.flush()
             await audit.emit(
                 s,
-                actor=audit.Actor.system("token"),
-                action="source.needs_reauth",
+                actor=actor,
+                action=event,
                 org_id=org_id,
                 target_type="source",
                 target_id=str(source_id),
-                details={"reason": inp.reason},
+                details=details,
             )
             people = list(
                 (
@@ -165,18 +209,14 @@ class ReauthActivities:
                 self.mailer,
                 org_id=org_id,
                 user_ids=people,
-                event_type=EVENT,
-                payload={
-                    "message": f"{source.name} stopped accepting DCS's sign-in. Sign in to the app again to keep it "
-                    "syncing.",
-                    "source_id": str(source_id),
-                },
+                event_type=event,
+                payload={"message": message.replace("{name}", source.name), "source_id": str(source_id)},
                 link=f"/sources/{source_id}",
             )
         try:
             await self.publisher.publish(
                 org_channel(inp.tenant_id),
-                {"type": STATUS_EVENT, "source_id": str(source_id), "status": "needs_reauth"},
+                {"type": STATUS_EVENT, "source_id": str(source_id), "status": status},
             )
         except Exception:  # noqa: BLE001 - the database is the record; events only spare polling
             log.warning("could not publish the source's status")

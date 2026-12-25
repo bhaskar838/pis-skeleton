@@ -12,6 +12,7 @@ const SENT = [
   "toolkit.minutes_spent",
   "source.needs_reauth",
   "source.stale",
+  "source.host_key_changed",
   "bridge.offline",
   "bridge.revoked",
 ];

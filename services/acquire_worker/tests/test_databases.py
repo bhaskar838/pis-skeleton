@@ -27,7 +27,7 @@ from temporalio.exceptions import ApplicationError
 from temporalio.testing import ActivityEnvironment
 
 from acquire_worker.activities import Opened, SyncActivities
-from acquire_worker.connectors import ConnectorRegistry
+from acquire_worker.connectors import ConnectorRegistry, load_connectors
 from acquire_worker.contracts import (
     SYNC_REFUSED,
     BeginResult,
@@ -36,8 +36,10 @@ from acquire_worker.contracts import (
     ExtractInput,
     ExtractResult,
 )
+from acquire_worker.credentials import CredentialActivities
 from acquire_worker.databases import for_check, for_discovery, panel_limits, read_whole
 from acquire_worker.discovery import DiscoveryActivities
+from acquire_worker.ssh_testing import Bastion, bastion, line_of, new_host_key
 from control_api.audit import Actor
 from control_api.certificates_testing import issue, tls_server
 from control_api.config import ConfigRegistry
@@ -46,6 +48,7 @@ from control_api.keys import build_key_service
 from control_api.models import Credential, Source, SourceDiscovery, SyncRun, SyncState, TenantKey
 from control_api.realtime import MemoryPublisher
 from control_api.registry import RegistryActivities
+from control_api.ssh import USUAL_PORTS, authorized_key
 from dcs_connector_postgres import Postgres
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.sql.catalog import from_bytes
@@ -53,14 +56,16 @@ from dcs_connector_sdk.sql.connector import Limits, Target
 from dcs_connector_sdk.sql.testing import ORDERS, T0, Lite, build, change, nearby
 from dcs_connector_sdk.state import StreamState
 from dcs_connector_sdk.types import ResolvedConfig
-from dcs_contracts.connector_spec import CREDENTIAL_HOSTS, credential_hosts
+from dcs_contracts.connector_spec import CREDENTIAL_HOSTS, credential_hosts, takes_ssh
 from dcs_contracts.workflows import (
     SERVER_CERTIFICATE_PURPOSE,
     SOURCE_DISCOVERY_PURPOSE,
+    SSH_KEY_KIND,
     CheckSourceInput,
     CheckSourceResult,
     DiscoverSourceInput,
     DiscoverSourceResult,
+    MakeKeyPairInput,
     RegisterBatchInput,
     ServerCertificateInput,
     ServerCertificateResult,
@@ -77,12 +82,14 @@ KEY = "k" * 12
 
 # ------------------------------------------------------------------------------------------------- without a database
 def test_a_check_and_a_look_are_held_to_shorter_limits_than_a_sync() -> None:
-    panel = Limits(statement_timeout_s=300, lock_timeout_s=10, connect_timeout_s=20)
+    panel = Limits(statement_timeout_s=300, lock_timeout_s=10, connect_timeout_s=20, tunnel_timeout_s=20)
     check = for_check(panel)
     assert (check.connect_timeout_s, check.statement_timeout_s, check.lock_timeout_s) == (8, 8, 8)
+    # an SSH server in between, the database, one statement: all within the 25 seconds a check has
+    assert check.tunnel_timeout_s + check.connect_timeout_s + check.statement_timeout_s < 25
     assert for_discovery(panel) == dataclasses.replace(panel, statement_timeout_s=60)
     strict = Limits(
-        statement_timeout_s=5, lock_timeout_s=2, connect_timeout_s=3
+        statement_timeout_s=5, lock_timeout_s=2, connect_timeout_s=3, tunnel_timeout_s=5
     )  # never longer than the panel's
     assert for_check(strict) == strict == for_discovery(strict)
 
@@ -193,9 +200,9 @@ async def database_source(
         key = await s.get(TenantKey, org_id)
     tkey = VaultTenantKey(org["tenant_id"], key.kms_key_arn, bytes(key.wrapped_dek))
     aad = build_aad(org["tenant_id"], "source_auth", str(source_id))
-    sealed_for = (
-        credential_hosts(Postgres(nearby).spec(), config["settings"]) if catalog == "postgres" else None
-    )
+    through = (config.get("ssh") or {}).get("host")
+    spec = Postgres(nearby).spec()
+    sealed_for = credential_hosts(spec, config["settings"], through) if catalog == "postgres" else None
     held = (fields or {"key": KEY}) | ({CREDENTIAL_HOSTS: sealed_for} if sealed_for else {})
     plaintext = json.dumps(held).encode()
     sealed = await Vault(build_key_service(control.settings)).seal(tkey, plaintext, aad)
@@ -629,3 +636,80 @@ async def test_a_postgres_database_is_checked_looked_into_and_synced_behind_the_
     away = rig.acts(guarded=True, acquire_private_hosts=[postgres["host"], "127.0.0.2"])
     await refused_with(env(src).run(away.check_source, inp), "given for another host")
     await refused_with(synced(rig, control, src, away), "given for another host")
+
+
+@pytest.mark.integration
+async def test_a_postgres_database_is_read_through_its_owners_ssh_server(
+    rig: Rig, control: Any, s3_client: Any, postgres: dict[str, Any]
+) -> None:
+    """ADR-0175, from the host key it shows to the rows it leads to, with the key and the line DCS made."""
+    _, org = await control.signup("Behind A Gate Co", "IN")
+    name, port = "db.shop.internal", 5432  # as the SSH server knows it: nobody else can resolve it
+    config = {
+        "auth_type": "basic",
+        "settings": {"host": name, "port": port, "database": postgres["database"]},
+        "tables": [{"stream": "members", "cursor": "updated_at"}],
+        "ssh": {"host": "127.0.0.1", "port": 1, "user": "dcs"},
+    }
+    login = {k: postgres[k] for k in ("user", "password")}
+    src = await database_source(control, org, config, catalog="postgres", fields=login)
+    inp = CheckSourceInput(org["id"], src.tenant, src.id)
+    acts = rig.acts(guarded=True, acquire_private_hosts=["127.0.0.1"])
+    looks = DiscoveryActivities(acts)
+    pairs = CredentialActivities(rig.settings, rig.db, acts.vault, acts.connectors, None)
+    await refused_with(env(src).run(acts.check_source, inp), "no credential")  # without DCS's key
+    made = await env(src).run(
+        pairs.make_key_pair, MakeKeyPairInput(org["id"], src.tenant, src.id, SSH_KEY_KIND)
+    )
+    line = authorized_key("postgres", config["settings"], made.public_key)
+    assert line is not None
+
+    async def through(gate: Bastion, host_key: str | None) -> None:
+        ssh = {"host": "127.0.0.1", "port": gate.port, "user": "dcs", "host_key": host_key}
+        async with control.state.db.platform_tx() as s:
+            values = {"config": config | {"ssh": ssh}}
+            await s.execute(update(Source).where(Source.id == uuid.UUID(src.id)).values(**values))
+
+    with bastion(line, {(name, port): postgres["port"]}) as gate:
+        await through(gate, None)
+        assert (await env(src).run(acts.check_source, inp)).reason == "ssh_host_key_unconfirmed"
+        seen = await env(src).run(
+            looks.server_certificate, ServerCertificateInput(org["id"], src.tenant, src.id, "req1", "ssh")
+        )
+        async with control.state.db.platform_tx() as s:
+            key = await s.get(TenantKey, uuid.UUID(org["id"]))
+        aad = build_aad(src.tenant, SERVER_CERTIFICATE_PURPOSE, server_certificate_record(src.id, "req1"))
+        sealed = Sealed(base64.b64decode(seen.ciphertext), base64.b64decode(seen.nonce), aad)
+        tkey = VaultTenantKey(src.tenant, key.kms_key_arn, bytes(key.wrapped_dek))
+        shown = (await Vault(build_key_service(control.settings)).open(tkey, sealed)).decode()
+        assert shown == line_of(gate.host_keys[0]) and gate.signed_in == 0  # looked at, not signed in to
+
+        await through(gate, shown)
+        assert await env(src).run(acts.check_source, inp) == CheckSourceResult(True)
+        looked = await env(src).run(looks.discover_source, src.look)
+        assert looked == DiscoverSourceResult(True, None, 1, 0)
+        result = await synced(rig, control, src, acts)
+        assert outcomes(result) == {"members": ("read", 30)}
+        (members,) = manifest_of(s3_client, result.manifest_key)["streams"]
+        assert members["row_count"] == 30
+        assert set(gate.asked) == {(name, port)} and set(gate.users) == {"dcs"}
+
+        await through(gate, line_of(new_host_key()))  # the server is not the one its owner confirmed
+        before = gate.signed_in
+        assert (await env(src).run(acts.check_source, inp)).reason == "ssh_host_key_changed"
+        assert (await synced(rig, control, src, acts)).check == "ssh_host_key_changed"
+        assert gate.signed_in == before
+    outside = rig.acts(guarded=True)
+    assert (await env(src).run(outside.check_source, inp)).reason == "blocked_address"
+
+
+def test_the_port_the_line_names_is_the_one_the_connector_would_use() -> None:
+    """A spec that lets its owner leave the port out says so here too (``control_api.ssh``)."""
+    unnamed = {
+        name: shipped.cls.DEFAULT_PORT
+        for name in ("postgres", "mysql", "mariadb", "mongodb", "bigquery", "snowflake")
+        if (shipped := load_connectors().database(name)) is not None
+        and takes_ssh(shipped.spec)
+        and "port" not in shipped.spec["config_schema"].get("required", [])
+    }
+    assert unnamed == USUAL_PORTS

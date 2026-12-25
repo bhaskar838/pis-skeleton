@@ -26,10 +26,13 @@ both.
   only with the credential typed again, so the one DCS holds is never sent to a host its holder did not give it for;
   the hosts are sealed with it, and the acquire worker checks them at every use. A
   database's server is trusted by the public CAs, the owner's CA or the server's pinned certificate (``tls``).
+- **An SSH server in between** (ADR-0175, ``control_api.ssh``): DCS signs in to it with a key pair of the source's own,
+  made as a generated one is, and only once the owner has confirmed the host key it shows. Which server it is counts as
+  a host of the credential's, and as a setting: another one may lead to another database.
 - **Audit**: ``source.created`` (connector, version, auth type, how many streams), ``source.updated`` (what changed,
   never the name or a value), ``source.credential_stored`` (kind, how many fields, whether it replaced one),
-  ``source.discovered`` (how many tables a look into a database found), ``source.certificate_read`` and
-  ``source.deleted`` when a source is withdrawn.
+  ``source.discovered`` (how many tables a look into a database found), ``source.certificate_read``,
+  ``source.host_key_read`` and ``source.deleted`` when a source is withdrawn.
 """
 
 from __future__ import annotations
@@ -46,7 +49,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from control_api import audit, bridge_sources, databases, source_schedules
+from control_api import audit, bridge_sources, databases, source_schedules, ssh
 from control_api.bridge import unreadable
 from control_api.certificates import CertificateError, as_pem, trusted
 from control_api.config.catalog import SETTINGS_BY_KEY, egress_addresses_key
@@ -71,6 +74,7 @@ from control_api.schemas import (
     NewSource,
     RunOut,
     ServerCertificateOut,
+    ShownHostKeyOut,
     SourceCheckOut,
     SourceDiscoverOut,
     SourceOut,
@@ -113,6 +117,7 @@ from dcs_contracts.workflows import (
     MAKE_KEY_PAIR_WORKFLOW,
     READ_CHANNELS,
     SOURCE_AUTH_KIND,
+    SSH_KEY_KIND,
     STORE_CREDENTIAL_WORKFLOW,
     SYNC_SOURCE_WORKFLOW,
     SYNCED_CHANNELS,
@@ -221,14 +226,25 @@ def tls_config(tls: DatabaseTlsIn | None) -> dict[str, Any] | None:
     return kept if tls.mode == "pinned" else kept | {"check_name": tls.check_name}
 
 
-def sent_elsewhere(spec: ConnectorSpec, before: Mapping[str, Any], after: Mapping[str, Any]) -> list[str]:
+def sent_elsewhere(
+    spec: ConnectorSpec,
+    before: Mapping[str, Any],
+    after: Mapping[str, Any],
+    through: tuple[str | None, str | None] = (None, None),
+) -> list[str]:
     """The settings that name the host DCS signs in to, when they change without the credential (ADR-0166 §4): the one
-    DCS holds is never sent to a host its holder did not give it for."""
-    return [
-        f"/settings/{name}: type the credential again too: DCS would send it to another host"
+    DCS holds is never sent to a host its holder did not give it for. ``through``: the SSH servers before and after,
+    which say which machine a host's name means (ADR-0175)."""
+    again = "type the credential again too: DCS would send it to another host"
+    changed = [
+        f"/settings/{name}: {again}"
         for name in spec.get("hosts", [])
         if typed_host(before.get(name)) != typed_host(after.get(name))
     ]
+    was, now = through
+    if (was is None) != (now is None) or typed_host(was) != typed_host(now):
+        changed.append(f"/ssh/host: {again}")
+    return changed
 
 
 def credential_problems(spec: ConnectorSpec, auth_type: str, fields: dict[str, Any] | None) -> list[str]:
@@ -285,14 +301,17 @@ async def store_credential(
     return result
 
 
-async def _new_key_pair(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> MakeKeyPairResult:
-    """A pair made by the acquire worker, which keeps its private half (ADR-0174). Two who ask at once join one
-    workflow and get the same pair."""
+async def _new_key_pair(
+    state: AppState, ctx: OrgContext, source_id: uuid.UUID, kind: str = SOURCE_AUTH_KIND
+) -> MakeKeyPairResult:
+    """A pair made by the acquire worker, which keeps its private half (ADR-0174): the source's sign-in, or DCS's key to
+    the SSH server in between (``kind``). Two who ask at once join one workflow and get the same pair."""
+    name = "key-pair" if kind == SOURCE_AUTH_KIND else "ssh-key-pair"
     try:
         made = await state.workflows.join(
             MAKE_KEY_PAIR_WORKFLOW,
-            MakeKeyPairInput(str(ctx.org_id), ctx.tenant_id, str(source_id)),
-            workflow_id=workflow_id("key-pair", ctx.tenant_id, str(source_id)),
+            MakeKeyPairInput(str(ctx.org_id), ctx.tenant_id, str(source_id), kind),
+            workflow_id=workflow_id(name, ctx.tenant_id, str(source_id)),
             task_queue=ACQUIRE_TASK_QUEUE,
             result_type=MakeKeyPairResult,
             wait=CREDENTIAL_WAIT,
@@ -310,18 +329,23 @@ async def _new_key_pair(state: AppState, ctx: OrgContext, source_id: uuid.UUID) 
 
 
 async def _keep_public_key(
-    session: AsyncSession, ctx: OrgContext, source: Source, made: MakeKeyPairResult
+    session: AsyncSession,
+    ctx: OrgContext,
+    source: Source,
+    made: MakeKeyPairResult,
+    kind: str = SOURCE_AUTH_KIND,
 ) -> None:
-    """The pair's public half beside the source, unless a newer pair's is there. ``stored_at`` says whose it is: a
-    source shows it only while DCS holds that very pair (``sources.public_key_of``)."""
-    before = (source.config.get("key_pair") or {}).get("stored_at")
-    if before is None or datetime.fromisoformat(before) <= datetime.fromisoformat(made.stored_at):
-        source.config = source.config | {
-            "key_pair": {"public_key": made.public_key, "stored_at": made.stored_at}
-        }
-        source.updated_at = _now()
-        await session.flush()
-    await _audit_stored(session, ctx, source.id, StoreCredentialResult(True, rotated=made.rotated, fields=1))
+    """The pair's public half beside the source, or beside its SSH server, unless a newer pair's is there. ``stored_at``
+    says whose it is: a source shows it only while DCS holds that very pair (``sources.public_key_of``)."""
+    if kind == SOURCE_AUTH_KIND:
+        source.config = ssh.with_pair(source.config, made.public_key, made.stored_at)
+    elif source.config.get("ssh") is not None:  # still reached through one
+        server = ssh.with_pair(source.config["ssh"], made.public_key, made.stored_at)
+        source.config = source.config | {"ssh": server}
+    source.updated_at = _now()
+    await session.flush()
+    stored = StoreCredentialResult(True, rotated=made.rotated, fields=1)
+    await _audit_stored(session, ctx, source.id, stored, kind)
 
 
 async def _audit_stored(
@@ -381,12 +405,19 @@ async def create(state: AppState, ctx: OrgContext, body: NewSource) -> SourceOut
             problems = config_problems(spec, body.auth_type, body.settings, chosen.get("streams", []))
             problems += credential_problems(spec, body.auth_type, body.credentials or None)
             if isinstance(body, DatabaseSourceIn):
-                problems += tls_problems(spec, body.tls)
+                problems += tls_problems(spec, body.tls) + ssh.problems(spec, body.ssh)
+                if body.ssh is not None and body.ssh.mode == "tunnel":
+                    problems += ssh.unnamed(spec, body.settings)
             if problems:
                 raise invalid(problems)
             tls = tls_config(body.tls) if isinstance(body, DatabaseSourceIn) else None
             if tls is not None:
                 chosen["tls"] = tls
+            server = (
+                ssh.config_of(body.ssh, None) if isinstance(body, DatabaseSourceIn) and body.ssh else None
+            )
+            if server is not None:
+                chosen["ssh"] = server
             source = Source(
                 org_id=ctx.org_id,
                 catalog_id=body.connector,
@@ -412,7 +443,8 @@ async def create(state: AppState, ctx: OrgContext, body: NewSource) -> SourceOut
                     "version": version.version,
                     "auth_type": body.auth_type,
                     **({"tls": tls["mode"]} if tls is not None else {}),
-                    **{k: len(v) for k, v in chosen.items() if k != "tls"},
+                    **({"ssh": True} if server is not None else {}),
+                    **{k: len(v) for k, v in chosen.items() if k not in ("tls", "ssh")},
                 },
             )
             source_id = source.id
@@ -430,18 +462,22 @@ async def create(state: AppState, ctx: OrgContext, body: NewSource) -> SourceOut
             )[0]
         await source_schedules.ask(state.workflows, (ctx.org_id, ctx.tenant_id))  # its schedule (ADR-0125)
         return out
-    pair = result = None
+    pair = result = tunnel_pair = None
     try:
+        if server is not None:
+            tunnel_pair = await _new_key_pair(state, ctx, source_id, SSH_KEY_KIND)
         if generates(spec, body.auth_type):
             pair = await _new_key_pair(state, ctx, source_id)
         else:
-            hosts = credential_hosts(spec, body.settings)
+            hosts = credential_hosts(spec, body.settings, ssh.through(server))
             result = await store_credential(state, ctx, source_id, body.credentials, hosts=hosts)
     except ProblemError:
         await _withdraw(state, ctx, source_id)
         raise
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
         source = await _source(session, ctx, source_id, lock=True)
+        if tunnel_pair is not None:
+            await _keep_public_key(session, ctx, source, tunnel_pair, SSH_KEY_KIND)
         if pair is not None:
             await _keep_public_key(session, ctx, source, pair)
         elif result is not None:
@@ -500,6 +536,7 @@ HAVE: Final[Mapping[str, tuple[tuple[str, ...], str]]] = {
     "streams": (("api",), "only an API source has streams"),
     "tables": (("database",), "only a database source has tables"),
     "tls": (("database",), "only a database source has a server certificate to trust"),
+    "ssh": (("database",), "only a database source is reached through an SSH server"),
     "bridge": ((BRIDGE_CHANNEL,), "only a source on a paired computer has one"),
     "credentials": (READ_CHANNELS, "only an API or a database source has credentials"),
     "schedule": (SYNCED_CHANNELS, "only a source that syncs has a schedule"),
@@ -513,11 +550,12 @@ def _misplaced(channel: str, body: SourcePatch) -> list[str]:
 
 
 async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body: SourcePatch) -> SourceOut:
-    """A patch that changes a synced source's settings, streams or tables, what its server is trusted by, schedule or
-    credential (and perhaps its name and status). A host that changes needs the credential typed again. Settings of a
-    database that change may name another database: what DCS found in it is forgotten, and the next sync reads every
-    table whole (``databases.SETTINGS_AT``). So they do not change under a sync; nor does the machine that reads a
-    source, or the folder."""
+    """A patch that changes a synced source's settings, streams or tables, what its server is trusted by, the SSH server
+    in between, schedule or credential (and perhaps its name and status). A host that changes needs the credential typed
+    again. Settings of a database that change may name another database, as another SSH server may lead to one: what DCS
+    found in it is forgotten, and the next sync reads every table whole (``databases.SETTINGS_AT``). So they do not
+    change under a sync; nor does the machine that reads a source, or the folder. A source stopped because its SSH
+    server showed another host key runs again once its owner has confirmed one."""
     if body.credentials is not None:
         _active(ctx)
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
@@ -525,7 +563,7 @@ async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body
         if misplaced := _misplaced(source.channel, body):
             raise invalid(misplaced)
         tls = tls_config(body.tls)
-        if source.status not in EDITABLE and not (source.status in MENDABLE and body.credentials is not None):
+        if source.status not in EDITABLE and not _mends(source, body):
             raise _not_editable()
         hosts: str | None = None  # those a credential typed now is for
         problems: list[str] = []
@@ -545,7 +583,10 @@ async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body
             raise invalid(problems)
         if body.name is not None and not await _name_free(session, ctx, source_id, body.name):
             raise name_taken(None)
-        moved = source.channel == "database" and body.settings not in (None, source.config.get("settings"))
+        moved = source.channel == "database" and (
+            body.settings not in (None, source.config.get("settings"))
+            or (body.ssh is not None and ssh.moved(source.config.get("ssh"), _server(source, body)))
+        )
         if body.bridge is not None:
             moved = bridge_sources.moved(source.config, body.bridge) != source.config
         if moved and (busy := await _under_way(session, ctx, source_id)) is not None:
@@ -555,12 +596,16 @@ async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body
             raise invalid(["/tables: choose them after the settings have changed"])
         found = await databases.found_in(session, ctx, source) if body.tables else databases.Found()
         before = choices_of(source.config)
+        server = _server(source, body) if body.ssh is not None else None
+        needs_pair = server is not None and "key_pair" not in server  # one it did not go through before
     if body.tables and (problems := await databases.check_choices(state, found, before, body.tables)):
         raise invalid(problems)
 
+    # first: a key or a credential that is not stored changes nothing
+    pair = await _new_key_pair(state, ctx, source_id, SSH_KEY_KIND) if needs_pair else None
     stored = None
     schedule: dict[str, Any] | None = None  # the schedule's change, when it changed
-    if body.credentials is not None:  # first: a credential that is not stored changes nothing
+    if body.credentials is not None:
         stored = await store_credential(state, ctx, source_id, body.credentials, hosts=hosts)
         async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:  # on record whatever the rest meets
             await _audit_stored(session, ctx, source_id, stored)
@@ -568,7 +613,7 @@ async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body
         async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
             source = await _source(session, ctx, source_id, lock=True)
             changes: dict[str, Any] = {}
-            if source.status in MENDABLE and stored is not None:
+            if _mends(source, body):
                 source.status = "active"
                 changes["status"] = "active"
             elif source.status not in EDITABLE:
@@ -584,18 +629,34 @@ async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body
                 source.status = body.status
                 changes["status"] = body.status
             config = dict(source.config)
+            elsewhere = False  # perhaps another database
             if body.settings is not None and body.settings != config.get("settings"):
                 changes["settings"] = True  # that they changed, never what they are
                 config["settings"] = body.settings
-                if source.channel == "database":
-                    if (busy := await _under_way(session, ctx, source_id)) is not None:
-                        raise _running(busy)  # it began since: the lock held here keeps the next one waiting
-                    config[databases.SETTINGS_AT] = _now().isoformat()
+                elsewhere = source.channel == "database"
+            if body.ssh is not None and (server := _server(source, body)) != config.get("ssh"):
+                changes |= _ssh_changes(config.get("ssh"), server)
+                elsewhere = elsewhere or ssh.moved(config.get("ssh"), server)
+                config.pop("ssh", None)
+                if server is not None:
+                    config["ssh"] = server
+                else:  # DCS's key to it goes with it
                     await session.execute(
-                        delete(SourceDiscovery).where(
-                            SourceDiscovery.source_id == source_id, SourceDiscovery.org_id == ctx.org_id
+                        delete(Credential).where(
+                            Credential.org_id == ctx.org_id,
+                            Credential.source_id == source_id,
+                            Credential.kind == SSH_KEY_KIND,
                         )
                     )
+            if elsewhere:
+                if (busy := await _under_way(session, ctx, source_id)) is not None:
+                    raise _running(busy)  # it began since: the lock held here keeps the next one waiting
+                config[databases.SETTINGS_AT] = _now().isoformat()
+                await session.execute(
+                    delete(SourceDiscovery).where(
+                        SourceDiscovery.source_id == source_id, SourceDiscovery.org_id == ctx.org_id
+                    )
+                )
             if body.streams is not None and body.streams != config.get("streams"):
                 changes["streams"] = len(body.streams)
                 config["streams"] = body.streams
@@ -641,6 +702,8 @@ async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body
                     target_id=str(source.id),
                     details=changes,
                 )
+            if pair is not None:
+                await _keep_public_key(session, ctx, source, pair, SSH_KEY_KIND)
             out = (
                 await _summaries(
                     session, ctx.org_id, [source], policy, hook_base=state.settings.webhook_base_url
@@ -651,6 +714,30 @@ async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body
     if schedule is not None or "status" in changes:  # Temporal follows (ADR-0125)
         await source_schedules.ask(state.workflows, (ctx.org_id, ctx.tenant_id))
     return out
+
+
+def _server(source: Source, body: SourcePatch) -> dict[str, Any] | None:
+    """The SSH server the source is reached through once the patch is applied (``ssh.config_of``)."""
+    before = source.config.get("ssh")
+    return before if body.ssh is None else ssh.config_of(body.ssh, before)
+
+
+def _mends(source: Source, body: SourcePatch) -> bool:
+    """Whether the patch lets a stopped source run again: a credential, or, for one whose SSH server showed another host
+    key, the key its owner confirms."""
+    if source.status not in MENDABLE:
+        return False
+    confirmed = body.ssh is not None and body.ssh.host_key is not None
+    return body.credentials is not None or (source.status == "error" and confirmed)
+
+
+def _ssh_changes(before: Mapping[str, Any] | None, after: Mapping[str, Any] | None) -> dict[str, Any]:
+    """For the audit: that the server changed, never which it is, and the fingerprint the owner confirmed."""
+    changes: dict[str, Any] = {"ssh": "tunnel" if after is not None else "direct"}
+    line = (after or {}).get("host_key")
+    if line is not None and line != (before or {}).get("host_key"):
+        changes["host_key"] = ssh.host_key_out(line).fingerprint
+    return changes
 
 
 async def _connector_problems(
@@ -665,11 +752,15 @@ async def _connector_problems(
     settings = body.settings if body.settings is not None else dict(source.config.get("settings") or {})
     streams = body.streams if body.streams is not None else list(source.config.get("streams") or [])
     problems = config_problems(spec, auth_type, settings, streams) + tls_problems(spec, body.tls)
+    unfit = ssh.problems(spec, body.ssh)
+    before = ssh.through(source.config.get("ssh"))
+    after = before if unfit else ssh.through(_server(source, body))
+    problems += unfit + (ssh.unnamed(spec, settings) if after is not None else [])
     if body.credentials is not None:
         problems += credential_problems(spec, auth_type, body.credentials)
-    elif body.settings is not None and auth_type != "oauth2":
-        problems += sent_elsewhere(spec, source.config.get("settings") or {}, settings)
-    return problems, credential_hosts(spec, settings)
+    elif auth_type != "oauth2":
+        problems += sent_elsewhere(spec, source.config.get("settings") or {}, settings, (before, after))
+    return problems, credential_hosts(spec, settings, after)
 
 
 async def set_files(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body: DriveFilesIn) -> SourceOut:
@@ -802,29 +893,32 @@ async def check(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> Sourc
 
 
 async def make_key_pair(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> SourceOut:
-    """A new key pair for a source that signs in with its own (ADR-0174), at once in place of the old one: DCS signs in
-    again once the owner has given their server the new public key. As a password sent again, it lets a source that
-    could not sign in run again."""
+    """A new key pair for a source that signs in with its own (ADR-0174), or for the SSH server its database is reached
+    through (ADR-0175), at once in place of the old one: DCS signs in again once the owner has given their server the
+    new public key. As a password sent again, a sign-in's lets a source that could not sign in run again."""
     _active(ctx)
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
         source = await _read_source(session, ctx, source_id)
         version = await released(session, source.catalog_id or "")
         if version is None:
             raise _not_shipped()
-        if not generates(cast(ConnectorSpec, version.spec), str(source.config.get("auth_type") or "")):
+        kind = SOURCE_AUTH_KIND if source.config.get("ssh") is None else SSH_KEY_KIND
+        if kind == SOURCE_AUTH_KIND and not generates(
+            cast(ConnectorSpec, version.spec), str(source.config.get("auth_type") or "")
+        ):
             raise ProblemError(
                 409, slug="no-key-pair", detail="This source does not sign in with a key DCS makes."
             )
         if source.status not in EDITABLE | MENDABLE:
             raise _not_editable()
-    made = await _new_key_pair(state, ctx, source_id)
+    made = await _new_key_pair(state, ctx, source_id, kind)
     policy = await source_schedules.policy_of(state.config)
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
         source = await _source(session, ctx, source_id, lock=True)
-        mended = source.status in MENDABLE
+        mended = source.status in MENDABLE and kind == SOURCE_AUTH_KIND
         if mended:
             source.status = "active"
-        await _keep_public_key(session, ctx, source, made)
+        await _keep_public_key(session, ctx, source, made, kind)
         if mended:
             await audit.emit(
                 session,
@@ -867,6 +961,33 @@ async def server_certificate(state: AppState, ctx: OrgContext, source_id: uuid.U
             target_type="source",
             target_id=str(source_id),
             details={"ok": shown.ok, "reason": shown.reason},
+        )
+    return shown
+
+
+async def ssh_host_key(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> ShownHostKeyOut:
+    """The host key the source's SSH server shows now (ADR-0175), audited by outcome; the owner confirms it with a
+    patch."""
+    _active(ctx)
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        source = await _source(session, ctx, source_id)
+        if source.channel != "database" or source.config.get("ssh") is None:
+            raise ProblemError(
+                409, slug="no-ssh-server", detail="This source is not reached through an SSH server."
+            )
+        if not await _holds_credential(session, ctx, source_id):
+            raise _no_credential()
+    shown = await databases.ssh_host_key(state, ctx, source_id)
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        fingerprint = None if shown.host_key is None else shown.host_key.fingerprint
+        await audit.emit(
+            session,
+            actor=ctx.actor,
+            action="source.host_key_read",
+            org_id=ctx.org_id,
+            target_type="source",
+            target_id=str(source_id),
+            details={"ok": shown.ok, "reason": shown.reason, "host_key": fingerprint},
         )
     return shown
 

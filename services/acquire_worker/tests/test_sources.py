@@ -13,7 +13,9 @@ from acquire_worker.activities import given_for
 from acquire_worker.sources import (
     SourceConfig,
     SourceConfigError,
+    SourceSsh,
     SourceTls,
+    Way,
     credential_aad,
     credential_fields,
     credential_kind,
@@ -61,6 +63,15 @@ def test_a_source_names_its_auth_type_settings_and_streams() -> None:
             {"auth_type": "basic", "tls": {"mode": "ca", "certificate": "x", "check_name": 0}},
             "no certificate",
         ),
+        # nor is an SSH server in between left out because DCS cannot read it (ADR-0175)
+        ({"auth_type": "basic", "ssh": "ssh.shop.example"}, "ssh is not a server"),
+        ({"auth_type": "basic", "ssh": {}}, "ssh is not a server"),
+        ({"auth_type": "basic", "ssh": {"host": "h", "port": "22", "user": "u"}}, "ssh is not a server"),
+        ({"auth_type": "basic", "ssh": {"host": "h", "port": 22, "user": ""}}, "ssh is not a server"),
+        (
+            {"auth_type": "basic", "ssh": {"host": "h", "port": 22, "user": "u", "host_key": 3}},
+            "ssh is not a server",
+        ),
     ],
 )
 def test_a_configuration_a_sync_cannot_use_is_refused(config: dict[str, Any], message: str) -> None:
@@ -78,6 +89,19 @@ def test_a_database_source_says_what_its_server_is_trusted_by() -> None:
     assert tls({"mode": "pinned", "certificate": "PEM"}) == SourceTls(
         "pinned", "PEM", False
     )  # it is the server's
+
+
+def test_a_database_source_names_the_ssh_server_it_is_reached_through() -> None:
+    entry = {"host": "ssh.shop.example", "port": 22, "user": "dcs"}
+    config = source_config(
+        {"auth_type": "basic", "ssh": entry | {"key_pair": {"public_key": "ssh-ed25519 A"}}}
+    )
+    assert config.ssh == SourceSsh("ssh.shop.example", 22, "dcs") and config.through == "ssh.shop.example"
+    confirmed = source_config({"auth_type": "basic", "ssh": entry | {"host_key": "ssh-ed25519 B"}})
+    assert confirmed.ssh is not None and confirmed.ssh.host_key == "ssh-ed25519 B"
+    direct = source_config({"auth_type": "basic"})
+    assert (direct.ssh, direct.through) == (None, None)
+    assert "secret" not in repr(Way(None, config.ssh, "secret"))
 
 
 def test_streams_are_read_in_the_specs_order_and_default_to_its_default_ones() -> None:
@@ -120,6 +144,12 @@ def test_a_credential_is_used_for_the_host_it_was_given_for_and_no_other() -> No
         with pytest.raises(ApplicationError, match="given for another host") as refused:
             given_for(spec, config, {"api_key": "k-123"} | fields)
         assert refused.value.non_retryable and "k-123" not in str(refused.value)
+    # behind an SSH server, the host's name means another machine (ADR-0175)
+    behind = SourceConfig("api_key", here.settings, (), ssh=SourceSsh("ssh.shop.example", 22, "dcs"))
+    with pytest.raises(ApplicationError, match="given for another host"):
+        given_for(spec, behind, {"api_key": "k-123"} | hosts)
+    through = {CREDENTIAL_HOSTS: credential_hosts(spec, here.settings, "ssh.shop.example") or ""}
+    assert given_for(spec, behind, {"api_key": "k-123"} | through) == {"api_key": "k-123"}
     # the vendor's own addresses, and a token its provider's file sends
     assert given_for(SHOP_SPEC, here, {"api_key": "k-123"}) == {"api_key": "k-123"}
     token = SourceConfig("oauth2", {"url": "https://shop.example"}, ())

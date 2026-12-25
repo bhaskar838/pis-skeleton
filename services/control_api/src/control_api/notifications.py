@@ -26,6 +26,8 @@ EVENT_TYPES: dict[str, str] = {
     "source.needs_reauth": "A data source needs you to sign in to its app again",
     # an API source whose last sync is older than its schedule allows (P4-T6a, ADR-0125), once per episode
     "source.stale": "A data source has not synced for longer than its schedule allows",
+    # the SSH server a database is reached through showed another host key (P5-T2b, ADR-0175)
+    "source.host_key_changed": "A data source stopped: its SSH server is not the one you confirmed",
     # a paired machine not heard for a day (P5-T3b, ADR-0158), once per episode
     "bridge.offline": "A computer with the DCS Bridge has been offline for a day",
     # DCS staff ended a machine's pairing (P5-T8d, ADR-0170)

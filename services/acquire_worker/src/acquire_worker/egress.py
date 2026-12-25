@@ -19,7 +19,8 @@ the environment are ignored and a proxy is refused, so nothing routes around the
 A database (``database_reach``, P5-T2a, ADR-0154) goes through the same check: the host the owner typed, resolved
 once, every address public, and the driver told to connect to a checked address while it verifies TLS for the name.
 No TLS only for a host the deployment names, as for http. What the driver trusts is the public CAs, or the CA or the one
-certificate the owner chose (P5-T2c, ADR-0166).
+certificate the owner chose (P5-T2c, ADR-0166). One behind an SSH server of its owner's is reached through that
+(``tunnel``, P5-T2b, ADR-0175), which goes through the same check.
 
 A source may name no port where its engine has a usual one. An engine whose clusters are known by a DNS service record
 (MongoDB's ``_mongodb._tcp``, ADR-0172) is then asked for at what the record says: each member must be under the
@@ -169,9 +170,10 @@ def policy_for(
 
 
 @contextlib.contextmanager
-def _trusting(tls: SourceTls | None, plain: bool) -> Iterator[Tls]:
+def trusting(tls: SourceTls | None, plain: bool) -> Iterator[Tls]:
     """The source's TLS as its driver takes it: the owner's certificate in a file while the connection is made.
-    ``plain``: a host this deployment names as its own (dev and CI), the only one ever reached without TLS."""
+    ``plain``: a host this deployment names as its own (dev and CI) or one inside an SSH tunnel, the only ones ever
+    reached without TLS."""
     if tls is None:
         yield Tls("none") if plain else Tls()
         return
@@ -231,7 +233,7 @@ def database_reach(
             place = found or (host, checked(name, port), port)
         except OSError:
             raise ConnectorError("unreachable") from None
-        with _trusting(tls, name in private) as trusted:
+        with trusting(tls, name in private) as trusted:
             yield Target(*place, trusted)
 
     return reach
