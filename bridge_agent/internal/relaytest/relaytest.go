@@ -193,7 +193,7 @@ func (r *Relay) serve(t testing.TB, listener net.Listener, config *tls.Config) {
 			go func() {
 				secure := tls.Server(conn, config)
 				if secure.HandshakeContext(context.Background()) != nil {
-					_ = conn.Close()
+					hangUp(conn)
 					return
 				}
 				to := web
@@ -216,6 +216,15 @@ func (r *Relay) serve(t testing.TB, listener net.Listener, config *tls.Config) {
 		server.Stop()
 		_ = fallback.Close()
 	})
+}
+
+// hangUp closes once the agent has heard why it was refused, as the relay does.
+func hangUp(conn net.Conn) {
+	defer conn.Close() //nolint:errcheck // it is over either way
+	half, can := conn.(interface{ CloseWrite() error })
+	if can && half.CloseWrite() == nil && conn.SetReadDeadline(time.Now().Add(time.Second)) == nil {
+		_, _ = io.Copy(io.Discard, conn)
+	}
 }
 
 // Pair is the gRPC call.

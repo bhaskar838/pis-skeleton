@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -186,6 +187,25 @@ func TestOnlyThisCAsAgentsConnect(t *testing.T) {
 	}
 	if status.Code(err) != codes.Unavailable { // the handshake failed
 		t.Errorf("another CA's certificate: %v", err)
+	}
+	// and it is told so, though it has begun to speak and goes on
+	conn, err := (&tls.Dialer{Config: &tls.Config{
+		RootCAs: b.roots, ServerName: "localhost", MinVersion: tls.VersionTLS13, NextProtos: []string{"h2"},
+		Certificates: []tls.Certificate{{Certificate: forged.ChainDER, PrivateKey: key}},
+	}}).DialContext(t.Context(), "tcp", b.address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close() //nolint:errcheck // a test's
+	for range 3 {
+		if _, err := conn.Write(make([]byte, 10_000)); err != nil {
+			t.Fatalf("hung up on: %v", err)
+		}
+		time.Sleep(30 * time.Millisecond)
+	}
+	var alert *net.OpError
+	if _, err := conn.Read(make([]byte, 1)); !errors.As(err, &alert) || alert.Op != "remote error" {
+		t.Errorf("it is not told why: %v", err)
 	}
 	// pairing with a certificate is allowed: a machine paired again has its old one
 	who := b.paired()

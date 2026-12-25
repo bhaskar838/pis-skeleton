@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -30,6 +31,8 @@ const (
 	maxHeaderBytes = 16 << 10
 	// maxPairBytes is more than any PairRequest is.
 	maxPairBytes = 64 << 10
+	// lastWords is how long a caller has to hear why it was refused.
+	lastWords = time.Second
 )
 
 // serverTLS: TLS 1.3 only. A client certificate is optional here, since pairing has none yet; one that is shown must be
@@ -149,13 +152,13 @@ func (r *Relay) Serve(ctx context.Context, listener net.Listener) error {
 	}
 }
 
-func (r *Relay) greet(ctx context.Context, conn net.Conn, calls, fallback *queue) {
+func (r *Relay) greet(ctx context.Context, conn *slotted, calls, fallback *queue) {
 	ctx, cancel := context.WithTimeout(ctx, r.timings.Handshake)
 	defer cancel()
 	secure := tls.Server(conn, r.tls)
 	if err := secure.HandshakeContext(ctx); err != nil {
 		r.log.DebugContext(ctx, "a handshake failed", slog.Any("error", err)) // anyone can cause one
-		_ = conn.Close()
+		conn.hangUp()
 		return
 	}
 	to := calls
@@ -176,6 +179,17 @@ type slotted struct {
 func (c *slotted) Close() error {
 	defer c.release()
 	return c.Conn.Close()
+}
+
+// hangUp closes once the caller has heard why it was refused. In TLS 1.3 it is told only after it has begun to speak, and
+// closing with that unread resets the connection: Windows then forgets what the caller has not read yet, and an agent
+// would not learn that it is its certificate.
+func (c *slotted) hangUp() {
+	defer c.Close() //nolint:errcheck // it is over either way
+	half, can := c.Conn.(interface{ CloseWrite() error })
+	if can && half.CloseWrite() == nil && c.SetReadDeadline(time.Now().Add(lastWords)) == nil {
+		_, _ = io.CopyN(io.Discard, c.Conn, maxPairBytes)
+	}
 }
 
 // queue is a net.Listener of connections that are already set up.
