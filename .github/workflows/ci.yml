@@ -259,7 +259,12 @@ jobs:
       - run: bash scripts/go.sh test
         env: {DCS_TEST_ODBC: "1"}
       - name: Jobs and answers the fuzzer makes up (an input that fails is in the log, to be kept beside the test)
-        run: bash scripts/go.sh fuzz 20s
+        id: fuzz
+        run: bash scripts/go.sh fuzz 20s 2>&1 | tee "$RUNNER_TEMP/fuzz.log"
+        shell: bash
+      - name: What the fuzzer found, as notes on the run
+        if: failure() && steps.fuzz.outcome == 'failure'
+        run: python3 scripts/ci/log_annotations.py "go fuzz" "$RUNNER_TEMP/fuzz.log"
       - run: bash scripts/go.sh vuln
       - run: bash scripts/go.sh licences
       - run: bash scripts/go.sh agent "$RUNNER_TEMP/agent"  # as the installers get it, the 32-bit helper inside

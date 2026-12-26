@@ -168,7 +168,11 @@ fuzz() {
      grep -rl --include='*_test.go' '^func Fuzz' . | LC_ALL=C sort | while read -r file; do
        for target in $(sed -n 's/^func \(Fuzz[A-Za-z0-9_]*\)(.*/\1/p' "$file"); do
          echo "== $(dirname "$file") $target"
-         go test "$(dirname "$file")" -run '^$' -fuzz "^$target\$" -fuzztime "$1" < /dev/null
+         go test "$(dirname "$file")" -run '^$' -fuzz "^$target\$" -fuzztime "$1" < /dev/null || {
+           # go test names the file it kept the input in, which a machine of CI's takes with it
+           tail -n +1 "$(dirname "$file")/testdata/fuzz/$target"/* 2>/dev/null | cut -c1-2000
+           exit 1
+         }
        done
      done)
   done
