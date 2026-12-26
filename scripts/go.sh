@@ -5,6 +5,7 @@
 #   scripts/go.sh check       the generated code is current; the contract's lint, format and compatibility; tidy modules
 #   scripts/go.sh lint        golangci-lint over every module
 #   scripts/go.sh test        every module's tests with the race detector
+#   scripts/go.sh fuzz [20s]  every fuzz test for that long, on inputs it makes up (`test` runs their examples alone)
 #   scripts/go.sh vuln        govulncheck: known vulnerabilities in what our code calls (reads vuln.go.dev)
 #   scripts/go.sh licences    every dependency's licence is one we may ship
 #   scripts/go.sh agent DIR   build the agent's programs into DIR, for Windows (with its 32-bit ODBC helper) and Linux,
@@ -160,12 +161,26 @@ packages() {
   done
 }
 
+fuzz() {
+  local dir file target
+  for dir in $(modules); do
+    (cd "$dir"
+     grep -rl --include='*_test.go' '^func Fuzz' . | LC_ALL=C sort | while read -r file; do
+       for target in $(sed -n 's/^func \(Fuzz[A-Za-z0-9_]*\)(.*/\1/p' "$file"); do
+         echo "== $(dirname "$file") $target"
+         go test "$(dirname "$file")" -run '^$' -fuzz "^$target\$" -fuzztime "$1" < /dev/null
+       done
+     done)
+  done
+}
+
 case "${1:-}" in
   tools) tools ;;
   codegen) codegen ;;
   check) check ;;
   lint) lint ;;
   test) each go test -race -count=1 ./... ;;
+  fuzz) fuzz "${2:-20s}" ;;
   vuln) tools; each "$BIN/govulncheck" ./...; on_windows "$BIN/govulncheck" ./... ;;
   licences)
     tools
@@ -175,5 +190,5 @@ case "${1:-}" in
   agent) agent "${2:?where to put them}" ;;
   packages) packages "${2:?where the programs are}" "${3:?where to put them}" ;;
   baseline) tools; "$BIN/buf" build --path contracts/bridge --exclude-source-info -o "$BASELINE" ;;
-  *) sed -n '2,20p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,22p' "$0" >&2; exit 2 ;;
 esac

@@ -258,6 +258,8 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends unixodbc libsqliteodbc
       - run: bash scripts/go.sh test
         env: {DCS_TEST_ODBC: "1"}
+      - name: Jobs and answers the fuzzer makes up (an input that fails is in the log, to be kept beside the test)
+        run: bash scripts/go.sh fuzz 20s
       - run: bash scripts/go.sh vuln
       - run: bash scripts/go.sh licences
       - run: bash scripts/go.sh agent "$RUNNER_TEMP/agent"  # as the installers get it, the 32-bit helper inside

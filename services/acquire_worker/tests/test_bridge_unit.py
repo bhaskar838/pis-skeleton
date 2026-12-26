@@ -15,6 +15,8 @@ from typing import Any
 
 import pyarrow as pa
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 from temporalio.exceptions import ApplicationError
 
 from acquire_worker.bridge import (
@@ -123,6 +125,40 @@ def test_a_small_piece_never_unpacks_into_more_than_it_may() -> None:
     with pytest.raises(BrokenAnswerError, match="larger than it says"):
         blocks.extend(len(b) for b in unpacked(bomb, "zstd", 5_000_000))
     assert 0 < sum(blocks) <= 5_000_000
+
+
+SENT = st.binary(max_size=200) | st.sampled_from([LEDGERS, bytes(1 << 20), b""])
+PIECE = st.tuples(
+    SENT | SENT.map(lambda d: pa.compress(d, "zstd", asbytes=True)), st.sampled_from(["zstd", "none"])
+)
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    pieces=st.lists(PIECE, max_size=5),
+    first=st.integers(0, 3),
+    count=st.integers(0, 6),
+    size=st.integers(0, 5000),
+    honest=st.booleans(),
+)
+def test_whatever_a_machine_sends_is_what_it_says_or_no_file(
+    pieces: Pieces, first: int, count: int, size: int, honest: bool
+) -> None:
+    """A computer DCS does not trust: whoever has it may send any pieces, and say anything about them."""
+    whole = b"".join(d for d, how in pieces[first : first + count] if how == "none")
+    part = pb.Part(first_chunk=first, chunk_count=count, size_bytes=size, sha256=b"x" * 32)
+    if honest:
+        part.size_bytes, part.sha256 = len(whole), hashlib.sha256(whole).digest()
+    out = io.BytesIO()
+    try:
+        join(part, kept(pieces), lambda i: pieces[i][0], out, GO)
+    except BrokenAnswerError:
+        assert len(out.getvalue()) <= part.size_bytes  # never more than was reckoned with
+    else:
+        assert (len(out.getvalue()), hashlib.sha256(out.getvalue()).digest()) == (
+            part.size_bytes,
+            part.sha256,
+        )
 
 
 def test_joining_stops_when_the_activity_does() -> None:

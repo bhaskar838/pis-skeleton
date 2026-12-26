@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from bridge_programs import Machine, relay, until
+from bridge_programs import Machine, hush, relay, until
 from sqlalchemy import select
 
 from control_api.models import BridgeJob
@@ -27,6 +27,7 @@ async def test_a_machine_from_its_code_to_its_end(
     headers = control.auth(token, org["id"])
     made = await control.client.post("/v1/bridge/pairing-codes", headers=headers)
     code: str = made.json()["code"]
+    hush(code)
 
     async def agents() -> list[dict[str, Any]]:
         listed: list[dict[str, Any]] = (await control.client.get("/v1/bridge/agents", headers=headers)).json()

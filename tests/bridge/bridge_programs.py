@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import pytest
 from sqlalchemy import select
@@ -30,6 +31,18 @@ REPO = Path(__file__).parents[2]
 ODBC_STAND_IN = (
     "odbcstandin"  # the agent, whose Access files are SQLite's: Access' own driver is Windows' alone
 )
+# What a program was told in secret, in every test of this folder: none of it may be in what one says (ADR-0161 §5).
+HUSHED: set[str] = set()
+
+
+def hush(*secrets: str) -> None:
+    HUSHED.update(secret for secret in secrets if len(secret) >= 6)  # a shorter one is found in many a word
+
+
+def keeps_quiet(log: Path) -> None:
+    said = log.read_text(errors="replace") if log.exists() else ""
+    told = sum(secret in said for secret in {*HUSHED, "-----BEGIN"})
+    assert not told, f"{log.name} holds {told} of the secrets its program was told"
 
 
 @cache
@@ -66,7 +79,7 @@ def free_port() -> int:
 def process(
     command: list[str], log: Path, env: dict[str, str] | None = None
 ) -> Iterator[subprocess.Popen[bytes]]:
-    """A program until the block ends, then asked to stop. What it said is in ``log``."""
+    """A program until the block ends, then asked to stop. What it said is in ``log``, and holds no secret."""
     with log.open("ab") as said:
         running = subprocess.Popen(  # noqa: S603 - built above
             command, env={**os.environ, **(env or {})}, stdout=said, stderr=said, stdin=subprocess.DEVNULL
@@ -80,6 +93,7 @@ def process(
             except subprocess.TimeoutExpired:
                 running.kill()
                 running.wait()
+    keeps_quiet(log)
 
 
 @contextmanager
@@ -100,6 +114,7 @@ def relay(cluster: Any, s3: dict[str, str], folder: Path) -> Iterator[int]:
         "DCS_S3_ACCESS_KEY": s3["access_key"],
         "DCS_S3_SECRET_KEY": s3["secret_key"],
     }
+    hush(BRIDGE_PAIRING_KEY, s3["secret_key"], urlsplit(env["DCS_CONTROL_DB_URL"]).password or "")
     program = built("services/bridge_relay", "./cmd/bridge-relay")
     with process([str(program)], folder / "relay.log", env):
         for _ in range(100):
@@ -164,22 +179,28 @@ class Machine:
 
     def leave_code(self, code: str) -> None:
         """As a silent install does (PAIRING_CODE)."""
+        hush(code.strip())
         (self.data / "pairing-code").write_text(code)
 
-    def on(self) -> Any:
+    @contextmanager
+    def on(self) -> Iterator[subprocess.Popen[bytes]]:
         """The machine switched on: the agent runs until the block ends."""
         # as in an office without a proxy, whatever this server's environment says
         env = {"HTTPS_PROXY": "", "https_proxy": "", "NO_PROXY": "*"}
-        return process(
-            [str(self.program), "run", "--config", str(self.config)], self.folder / "output.log", env
-        )
+        command = [str(self.program), "run", "--config", str(self.config)]
+        with process(command, self.folder / "output.log", env) as running:
+            yield running
+        for log in self.logs.glob("*"):  # those of days before too
+            keeps_quiet(log)
 
     def allows(self, adapter: str, label: str, **values: str) -> None:
         """Its owner lets DCS read something, on the agent's local page."""
+        key = (self.data / "page.key").read_text().strip()
+        hush(key, *(value for name, value in values.items() if name == "password"))
         asked = urllib.request.Request(
             f"http://{self.page}/api/resources",
             data=json.dumps({"adapter": adapter, "label": label, "values": values}).encode(),
-            headers={"Authorization": "Bearer " + (self.data / "page.key").read_text().strip()},
+            headers={"Authorization": "Bearer " + key},
         )
         with urllib.request.urlopen(asked, timeout=10) as answer:  # noqa: S310
             assert answer.status == 201
@@ -227,6 +248,7 @@ class Office:
     async def pairing_code(self) -> str:
         made = await self.control.client.post("/v1/bridge/pairing-codes", headers=self.headers)
         code: str = made.json()["code"]
+        hush(code)
         return code
 
     async def machine(self, resource_is: str | None = None) -> dict[str, Any] | None:
