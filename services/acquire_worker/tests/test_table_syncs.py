@@ -465,13 +465,14 @@ async def test_a_machine_that_goes_away_is_given_up_with_the_run(rig: Rig) -> No
     first, *asked = await rig.once_asked(3, reading)
     assert [j.status for j in asked] == ["waiting", "waiting"] and not reading.done()
     assert {(j.send_by, j.deadline) for j in asked} == {(first.deadline, first.deadline)}
+    # away before the time is up: the worker looks all the while, and a computer that is there is "busy"
+    await rig.relay.run(
+        "UPDATE bridge_agent SET last_seen_at = now() - interval '23 hours' WHERE id = $1", rig.agent
+    )
     await rig.admin.execute(
         "UPDATE bridge_job SET send_by = now() - interval '2 seconds', deadline = now() - interval '1 second' "
         "WHERE sync_run_id = $1 AND status = 'waiting'",
         uuid.UUID(sync.sync_run_id),
-    )
-    await rig.relay.run(
-        "UPDATE bridge_agent SET last_seen_at = now() - interval '23 hours' WHERE id = $1", rig.agent
     )
     assert await reading == BridgeTables([StreamOutcome("customers", "failed", reason="agent_offline")])
 
