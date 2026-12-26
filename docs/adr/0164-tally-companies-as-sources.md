@@ -66,6 +66,9 @@ some of whose data lives on its own computer. Apps in a browser connect without 
   name and a first day, makes the source and starts its first sync.
 - **Pair a computer:** the steps, and a code shown once and kept in the page's memory only.
 - **Remove a computer** says what stops, asks once more, and disconnects it at once.
+- The page looks again every five seconds while somebody looks at it. What an owner allows, pauses or switches off on a
+  computer comes with no event, and the relay's own events are passed on once a minute: Phase 5's journey (P5-T13) once
+  waited for ever on a computer that had been ready all along.
 - The installers are not there yet, and the page says so (P5-T4c, P5-T6 bring them, with their SHA-256).
 - Kinds of software an agent can offer and DCS cannot read yet are listed as such.
 

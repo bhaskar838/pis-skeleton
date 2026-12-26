@@ -596,7 +596,7 @@ function FreshnessFact({ source }: { source: Source }) {
   const view = freshnessView(source);
   const since = source.freshness?.stale_since;
   return (
-    <span className="flex flex-col gap-1">
+    <span className="flex flex-col items-start gap-1">
       {view.tone === "neutral" ? view.label : <Badge tone={view.tone}>{view.label}</Badge>}
       {since ? <span className="text-xs font-normal text-muted-foreground">Since {relativeTime(since)}</span> : null}
       {view.detail ? <span className="text-xs font-normal text-muted-foreground">{view.detail}</span> : null}

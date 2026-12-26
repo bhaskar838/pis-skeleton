@@ -9,7 +9,7 @@ PNPM ?= pnpm
 COMPOSE ?= docker compose
 PYTEST := $(UV) run pytest -p no:cacheprovider
 
-.PHONY: help env install dev up down reset seed tools logs ps test test-unit test-integration test-isolation test-e2e test-perf \
+.PHONY: help env install dev up office down reset seed tools logs ps test test-unit test-integration test-isolation test-e2e test-perf \
         test-web test-go lint lint-go fmt typecheck codegen gate sbom scan model
 
 help: ## Show targets
@@ -34,6 +34,8 @@ up: dev ## Alias of dev
 dev-heavy: dev ## Also the heavy services: the parse-docs sandbox and its worker (documents, ADR-0028; ~3 GB image)
 	$(COMPOSE) --profile heavy up -d --build --wait parse-docs parse-docs-worker
 
+office: ## Beside the stack: a computer with Tally and DCS Bridge, and a shop's database behind an SSH server (tests/e2e/office)
+	$(COMPOSE) -f docker-compose.yml -f tests/e2e/office/compose.yml up -d --build --wait office-pc office-door acquire-worker
 
 down: ## Stop the stack (keeps data)
 	$(COMPOSE) down
@@ -147,7 +149,7 @@ test-web: ## Frontend unit tests
 test-go: ## Go tests with the race detector (the Bridge Protocol, relay and agent; ADR-0157)
 	bash scripts/go.sh test
 
-test-e2e: ## Playwright against a fresh compose stack (`make reset dev-heavy` first: the staff journey is a first login, PDFs need parse-docs)
+test-e2e: ## Playwright against a fresh compose stack (`make reset dev-heavy office` first: the staff journey is a first login, PDFs need parse-docs)
 	set -a; . ./.env; set +a; E2E_STAFF_PASSWORD="$$DCS_KC_STAFF_PASSWORD" $(PNPM) --filter @dcs/e2e e2e
 
 test-perf: ## P1-T15 timings and resumable 2 GiB upload, P2-T16 the live dry run, against the compose stack (run beside it; writes tests/perf/results/)

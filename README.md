@@ -35,7 +35,9 @@ Dev notes:
 - Identities persist in Postgres (database `keycloak`). Keycloak imports `infra/keycloak/realms/*.json` only when a
   realm does not exist yet, so after changing realm JSON run `make reset && make dev`.
 - `make test-e2e` expects a fresh stack: the staff journey performs the staff user's first login (password change +
-  TOTP enrolment).
+  TOTP enrolment). Phase 5's journey also needs `make office`: beside the stack, a computer with DCS Bridge and a
+  stand-in for Tally, and a shop's database behind an SSH server. The computer uses the host's network, so this needs
+  Linux, or Docker Desktop with host networking switched on.
 - Phase 0 gate evidence: [`docs/phases/PHASE_0_GATE.md`](docs/phases/PHASE_0_GATE.md).
 
 ## Repository map
@@ -63,7 +65,8 @@ docs/                  SPEC, ADRs, phase plans and gates, open questions
 ```bash
 make test             # lint + types + unit + integration + isolation + web tests
 make test-integration # needs Docker (testcontainers: Postgres + S3)
-make test-e2e         # Playwright against `make dev`
+make office           # beside the stack: a client's office, for Phase 5's journey
+make test-e2e         # Playwright against `make dev-heavy office`
 make codegen          # OpenAPI → TypeScript client
 make reset            # stop and DELETE local data
 ```

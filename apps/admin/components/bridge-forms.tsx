@@ -13,7 +13,7 @@ export function ImportReleaseForm() {
   return (
     <form action={action} className="flex flex-col gap-3">
       <Field label="release.json" htmlFor="release-file" hint="As scripts/bridge_release.py writes it. Its programs are uploaded to the downloads address apart.">
-        <Input id="release-file" name="file" type="file" accept=".json,application/json" required />
+        <Input id="release-file" name="file" type="file" accept=".json,application/json" required className="py-1.5" />
       </Field>
       <FormMessage state={state} />
       <SubmitButton>Take the release</SubmitButton>

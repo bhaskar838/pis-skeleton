@@ -118,6 +118,25 @@ export async function acceptDpa(page: Page): Promise<void> {
   await expect(page).not.toHaveURL(/\/onboarding\/consent$/, { timeout: 30_000 });
 }
 
+/** O-02: a system found in the catalog and put on the list. */
+export async function addFromCatalog(page: Page, name: string): Promise<void> {
+  await page.getByLabel("Find a tool").fill(name);
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  const add = page.getByRole("list", { name: "Found" }).getByRole("button", { name: `Add ${name}`, exact: true });
+  await expect(add).toBeVisible({ timeout: 15_000 });
+  await add.click();
+}
+
+/** The source's sync history shows a finished sync ("Done"), read again until it does. */
+export async function synced(page: Page, sourceUrl: string): Promise<void> {
+  await expect(async () => {
+    await page.goto(`${sourceUrl}?tab=history`);
+    await expect(page.getByRole("table", { name: "Sync history" }).getByText("Done", { exact: true }).first()).toBeVisible({
+      timeout: 3_000,
+    });
+  }).toPass({ timeout: 6 * 60_000, intervals: [5_000] });
+}
+
 /** Choose files in the upload centre once React has hydrated its input (a change before that is lost). */
 export async function chooseFile(page: Page, file: string | string[]): Promise<void> {
   const input = page.getByLabel("Choose files to upload");

@@ -125,6 +125,13 @@ class Rig:
             query = select(BridgeJob).where(BridgeJob.org_id == uuid.UUID(self.org["id"]))
             return list(await s.scalars(query.order_by(BridgeJob.created_at, BridgeJob.id)))
 
+    async def once_asked(self, count: int, by: asyncio.Task[Any]) -> list[BridgeJob]:
+        """The jobs once there are so many, however long a busy computer takes; those there are if `by` ends first."""
+        async with asyncio.timeout(60):
+            while len(jobs := await self.jobs()) < count and not by.done():
+                await asyncio.sleep(0.02)
+        return jobs
+
     async def states(self) -> dict[str, Any]:
         async with self.control.state.db.platform_tx() as s:
             rows = await s.scalars(select(SyncState).where(SyncState.source_id == self.source))
@@ -444,8 +451,7 @@ async def test_a_machine_that_goes_away_is_given_up_with_the_run(rig: Rig) -> No
     async with rig.at_work():
         inp = await rig.begun(sync)
     reading = asyncio.create_task(env_of().run(rig.acts.read_tables, inp))
-    await asyncio.sleep(0.3)
-    first, *asked = await rig.jobs()
+    first, *asked = await rig.once_asked(3, reading)
     assert [j.status for j in asked] == ["waiting", "waiting"] and not reading.done()
     assert {(j.send_by, j.deadline) for j in asked} == {(first.deadline, first.deadline)}
     await rig.admin.execute(
@@ -510,7 +516,7 @@ async def test_a_run_that_ends_ends_every_job_of_its_own(rig: Rig) -> None:
     finished, pieces = rig.office.answer(pb.Job.FromString(bytes((await rig.jobs())[1].spec)))
     await rig.relay.answer(asked.job_id, finished, pieces)
     reading = asyncio.create_task(env_of().run(rig.acts.read_tables, inp))
-    await asyncio.sleep(0.3)
+    await rig.once_asked(4, reading)  # the other run's, this one's first and its two tables
     assert await env_of().run(rig.acts.bridge.drop, inp.job) == len(pieces)
     assert (await reading).failed[0].reason == "run_ended"  # whoever still waits is told
     kept = {(str(j.sync_run_id) == sync.sync_run_id, j.status) for j in await rig.jobs()}

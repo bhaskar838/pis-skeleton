@@ -4,7 +4,7 @@
  * S-07 (P5-T8b, ADR-0164): the computers paired with DCS, the Tally companies open on one, the folders (P5-T5d,
  * ADR-0168) and databases (P5-T5b, ADR-0178) its owner offers, and a code to pair another.
  * DCS is told a name and a state for what a computer's owner allows, never an address or a password. A pairing code is
- * shown once and kept in memory until the person is done with it. Companies are asked for when somebody asks: Tally
+ * shown once and kept in memory until a computer used it or the person is done with it. Companies are asked for when somebody asks: Tally
  * names only the ones open at that moment.
  */
 import type {
@@ -124,18 +124,26 @@ function Install({ installers }: { installers?: BridgeInstallers }) {
   );
 }
 
-export function PairComputer({ create, installers }: { create: () => Promise<PairingResult>; installers?: BridgeInstallers }) {
-  const [made, setMade] = useState<BridgePairingCode>();
+export interface PairComputerProps {
+  create: () => Promise<PairingResult>;
+  installers?: BridgeInstallers;
+  /** The IDs of the computers there are: a new one has used the code. */
+  computers?: readonly string[];
+}
+
+export function PairComputer({ create, installers, computers = [] }: PairComputerProps) {
+  const [made, setMade] = useState<BridgePairingCode & { before: readonly string[] }>();
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
+  const used = made !== undefined && computers.some((id) => !made.before.includes(id));
 
   function make() {
     setError(undefined);
     setCopied(false);
     startTransition(async () => {
       const result = await create();
-      if (result.ok) setMade(result.code);
+      if (result.ok) setMade({ ...result.code, before: computers });
       else setError(result.error);
     });
   }
@@ -167,7 +175,8 @@ export function PairComputer({ create, installers }: { create: () => Promise<Pai
           ))}
         </ol>
         {error ? <Notice tone="danger">{error}</Notice> : null}
-        {made ? (
+        {used ? <Notice tone="success">The computer is paired, and listed above. Another one needs a new code.</Notice> : null}
+        {made && !used ? (
           <Notice tone="warning">
             <p className="font-medium">Type this code on the computer. DCS shows it only now.</p>
             <div className="mt-2 flex flex-wrap items-center gap-2">

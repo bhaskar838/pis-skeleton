@@ -99,6 +99,16 @@ class Rig:
         assert row is not None
         return row
 
+    async def once_asked(self, job_id: str, by: asyncio.Task[Any]) -> BridgeJob:
+        """The job once `by` has written it, however long a busy computer takes."""
+        async with asyncio.timeout(60):
+            while not by.done():
+                async with self.control.state.db.platform_tx() as s:
+                    if await s.get(BridgeJob, uuid.UUID(job_id)) is not None:
+                        break
+                await asyncio.sleep(0.02)
+        return await self.job(job_id)
+
     async def as_relay(self, sql: str, *args: Any) -> None:
         await self.wire.run(sql, *args)
 
@@ -271,8 +281,7 @@ async def test_the_companies_open_on_a_machine_are_asked_for(rig: Rig) -> None:
     inp = ListCompaniesInput(rig.org["id"], rig.org["tenant_id"], str(rig.agent), rig.resource)
     job_id, before = str(bridge_job_id(env.info.workflow_run_id)), datetime.now(UTC)
     asking = asyncio.create_task(env.run(rig.acts.companies, inp))
-    await asyncio.sleep(0.3)
-    row = await rig.job(job_id)
+    row = await rig.once_asked(job_id, asking)
     assert (row.kind, row.source_id, row.sync_run_id, str(row.resource_id)) == (
         "list_tally_companies",
         None,
@@ -291,9 +300,10 @@ async def test_the_companies_open_on_a_machine_are_asked_for(rig: Rig) -> None:
 
     env = companies_env()
     asking = asyncio.create_task(env.run(rig.acts.companies, inp))
-    await asyncio.sleep(0.3)
+    job_id = str(bridge_job_id(env.info.workflow_run_id))
+    await rig.once_asked(job_id, asking)
     unreachable = pb.JobFinished(outcome=pb.JOB_OUTCOME_FAILED, reason=pb.JOB_REASON_UNREACHABLE)
-    await rig.answer(str(bridge_job_id(env.info.workflow_run_id)), unreachable, [])
+    await rig.answer(job_id, unreachable, [])
     assert await asking == ListCompaniesResult(None, "unreachable")
 
 
@@ -315,8 +325,8 @@ async def test_companies_are_asked_only_of_a_machine_that_may_answer(rig: Rig) -
     asking = asyncio.create_task(
         env.run(rig.acts.companies, ListCompaniesInput(org, tenant, str(rig.agent), rig.resource))
     )
-    await asyncio.sleep(0.3)
     job_id = bridge_job_id(env.info.workflow_run_id)
+    await rig.once_asked(str(job_id), asking)
     await rig.admin.execute(
         "UPDATE bridge_job SET send_by = now() - interval '1 second' WHERE id = $1", job_id
     )

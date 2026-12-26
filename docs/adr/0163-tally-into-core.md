@@ -36,8 +36,10 @@ amounts, because all of them come again. A line taken away at the end stays in c
 ### 3. What a ledger is
 A ledger hangs from a group, often one the business made (*Hotels* under *Sundry Debtors*). What it is follows from the
 nearest of Tally's own 28 groups above it, which `_group` names in English whatever the business renamed it to
-(`RESERVEDNAME`). It needs the groups of the same read. If they did not come, the reader leaves the ledgers of that read out:
-read alone, every customer of the business would stop being one.
+(`RESERVEDNAME`). It needs the groups of the same read. If Tally could not give them, the reader leaves the ledgers of that
+read out, and asks for all of it again: read alone, every customer of the business would stop being one. If Tally says there are
+none, the ledgers come, since they are then under Tally's own groups. (At first they were left out then too, and the sync said
+that all was well: found by Phase 5's journey.)
 
 ### 4. Templates (`dcs_cbm/templates/tally.py`)
 | Template | Maps to |

@@ -78,6 +78,23 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
   }
+  /* a browser's own bar is dark grey where nothing is done yet, which reads as full */
+  progress {
+    appearance: none;
+    overflow: hidden;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--color-muted);
+  }
+  progress::-webkit-progress-bar {
+    background: var(--color-muted);
+  }
+  progress::-webkit-progress-value {
+    background: var(--color-primary);
+  }
+  progress::-moz-progress-bar {
+    background: var(--color-primary);
+  }
   :focus-visible {
     outline: 2px solid var(--color-ring);
     outline-offset: 2px;

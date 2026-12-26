@@ -296,7 +296,7 @@ jobs:
   bridge-installers:
     strategy:
       fail-fast: false
-      matrix: {os: [ubuntu-24.04, windows-2025]}
+      matrix: {os: [ubuntu-24.04, windows-2022, windows-2025]}  # P5-Q4; Windows 10, 11 and Server 2016 by hand
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -434,6 +434,8 @@ jobs:
   e2e-smoke:
     runs-on: ubuntu-24.04
     needs: [images]
+    env:  # the stack, and the office Phase 5's journey connects: a computer with Tally, and a shop's database
+      COMPOSE_FILE: docker-compose.yml:tests/e2e/office/compose.yml
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

@@ -125,13 +125,29 @@ export function ProvisioningSteps({ orgId, realtimeUrl }: { orgId: string; realt
   );
 }
 
+interface LiveRefreshProps {
+  orgId: string;
+  events: string[];
+  datasetId?: string;
+  everySeconds?: number;
+  realtimeUrl?: string;
+}
+
 /**
  * Refreshes the server-rendered page when one of `events` arrives (D-01, D-02). With `datasetId`, only events about
  * that dataset count. Also once when the subscription starts: an event published between rendering the page and
  * subscribing (a profile finished a moment after the list was read) would otherwise leave the page stale.
+ * With `everySeconds` also by the clock, while the page is looked at: for what changes without an event.
  */
-export function LiveRefresh({ orgId, events, datasetId, realtimeUrl }: { orgId: string; events: string[]; datasetId?: string; realtimeUrl?: string }) {
+export function LiveRefresh({ orgId, events, datasetId, everySeconds, realtimeUrl }: LiveRefreshProps) {
   const router = useRouter();
+  useEffect(() => {
+    if (!everySeconds) return;
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") router.refresh();
+    }, everySeconds * 1000);
+    return () => clearInterval(id);
+  }, [router, everySeconds]);
   useLiveEvents(
     orgId,
     (e) => {

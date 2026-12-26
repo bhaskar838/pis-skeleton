@@ -218,12 +218,17 @@ def test_an_answer_is_one_file_its_groups_before_its_ledgers() -> None:
     assert [m.part for m in bundle.members] == list(finished.parts)
 
 
-def test_ledgers_without_their_groups_are_left_out() -> None:
-    ledgers = part(masters=pb.TALLY_MASTER_LEDGERS)
-    assert READER.files(pb.JobFinished(parts=[ledgers])) == []
-    (bundle,) = READER.files(pb.JobFinished(parts=[ledgers, part(masters=pb.TALLY_MASTER_UNITS)]))
-    assert [m.name for m in bundle.members] == ["masters-units.xml"]
-    assert READER.files(pb.JobFinished()) == []
+def test_ledgers_are_left_out_where_tally_could_not_give_their_groups() -> None:
+    ledgers, units = part(masters=pb.TALLY_MASTER_LEDGERS), part(masters=pb.TALLY_MASTER_UNITS)
+
+    def names(outcome: pb.JobOutcome, *parts: pb.Part) -> list[str]:
+        return [m.name for b in READER.files(pb.JobFinished(outcome=outcome, parts=parts)) for m in b.members]
+
+    assert names(pb.JOB_OUTCOME_PARTIAL, ledgers) == []
+    assert names(pb.JOB_OUTCOME_PARTIAL, ledgers, units) == ["masters-units.xml"]
+    # it gave everything it has: a company without a group of its own, whose ledgers are under Tally's
+    assert names(pb.JOB_OUTCOME_SUCCEEDED, ledgers, units) == ["masters-ledgers.xml", "masters-units.xml"]
+    assert names(pb.JOB_OUTCOME_SUCCEEDED) == []
 
 
 def test_a_part_of_another_kind_is_no_answer() -> None:

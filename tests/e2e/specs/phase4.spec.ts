@@ -10,36 +10,18 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 
-import { acceptDpa, setBooksCurrency, signUpCustomer } from "./helpers";
+import { acceptDpa, addFromCatalog, setBooksCurrency, signUpCustomer, synced } from "./helpers";
 
 const STATE = "test-results/.auth/phase4.json";
 const UNKNOWN = "Dukaan Billing";
 
 test.describe.configure({ mode: "serial" });
 
-async function addFromCatalog(page: Page, name: string): Promise<void> {
-  await page.getByLabel("Find a tool").fill(name);
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  const add = page.getByRole("list", { name: "Found" }).getByRole("button", { name: `Add ${name}`, exact: true });
-  await expect(add).toBeVisible({ timeout: 15_000 });
-  await add.click();
-}
-
 /** Sync now: the page goes on to the run's own (S-09) once the sync is under way; the source's address, from the run's. */
 async function syncNow(page: Page): Promise<string> {
   await page.getByRole("button", { name: "Sync now" }).click();
   await expect(page).toHaveURL(/\/sources\/[0-9a-f-]{36}\/runs\/[0-9a-f-]{36}$/, { timeout: 60_000 });
   return page.url().replace(/\/runs\/[^/]+$/, "");
-}
-
-/** The source's sync history shows a finished sync ("Done"), read again until it does. */
-async function synced(page: Page, sourceUrl: string): Promise<void> {
-  await expect(async () => {
-    await page.goto(`${sourceUrl}?tab=history`);
-    await expect(page.getByRole("table", { name: "Sync history" }).getByText("Done", { exact: true }).first()).toBeVisible({
-      timeout: 3_000,
-    });
-  }).toPass({ timeout: 6 * 60_000, intervals: [5_000] });
 }
 
 test("a new customer signs up, keeps its books in rupees, accepts the DPA and is asked what it uses", async ({ page }) => {

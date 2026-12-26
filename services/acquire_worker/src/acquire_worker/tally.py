@@ -18,8 +18,9 @@ A source's settings::
     {"company": {"guid": "...", "name": "..."}, "from_day": "2024-04-01", "year_starts": 4}
 
 An answer is one file (``tally-bundle``): every export of the job, for the parser to read as one. A ledger says what it
-is by its groups, so ledgers that come without them (Tally answered one and not the other) are left out: read alone,
-every customer of the business would stop being one.
+is by its groups. Where Tally could not give those, its ledgers are left out until it can: read alone, every customer
+under a group of the business's own would stop being one. Where it says there are none, they come: they are then under
+Tally's own groups, which the parser knows by name.
 """
 
 from __future__ import annotations
@@ -236,7 +237,7 @@ class TallyReader:
                 case _:
                     raise ValueError("a part is no export of Tally's")
         came = {name for _, name in members}
-        if "masters-groups.xml" not in came:
+        if finished.outcome == pb.JOB_OUTCOME_PARTIAL and "masters-groups.xml" not in came:
             members = [(part, name) for part, name in members if name != "masters-ledgers.xml"]
         if not members:
             return []

@@ -203,6 +203,9 @@ def test_a_ledgers_group_is_the_nearest_of_tallys_own(tmp_path: Path) -> None:
         None,
     ]
     assert len(RESERVED_GROUPS) == 28
+    # a company that says it has no groups has Tally's own, and they need nobody to tell of them
+    alone = tables(tmp_path, bundle({"masters-ledgers.xml": ledgers}))
+    assert [r.get("_group") for r in alone["ledgers"]][2:4] == ["Sundry Debtors", "Bank Accounts"]
 
 
 def centre(name: str, more: str = "") -> str:

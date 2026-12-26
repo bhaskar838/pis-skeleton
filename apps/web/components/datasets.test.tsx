@@ -256,4 +256,26 @@ describe("live refresh", () => {
     send({ type: "ready", org_id: "org-1" });
     expect(refresh).toHaveBeenCalledTimes(1);
   });
+
+  it("refreshes by the clock where a page asks for it, and only while it is looked at", () => {
+    vi.useFakeTimers();
+    const seen = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    try {
+      const { unmount } = render(<LiveRefresh orgId="org-1" events={[]} everySeconds={5} />);
+      vi.advanceTimersByTime(4_999);
+      expect(refresh).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(5_001);
+      expect(refresh).toHaveBeenCalledTimes(2);
+      seen.mockReturnValue("hidden");
+      vi.advanceTimersByTime(60_000);
+      expect(refresh).toHaveBeenCalledTimes(2);
+      seen.mockReturnValue("visible");
+      unmount();
+      vi.advanceTimersByTime(60_000);
+      expect(refresh).toHaveBeenCalledTimes(2);
+    } finally {
+      seen.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });

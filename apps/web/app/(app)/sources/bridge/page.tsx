@@ -43,7 +43,13 @@ export default async function BridgePage({
         title="DCS Bridge"
         description="For data that lives on a computer in your office: Tally, an Access file or another database, or a folder your software saves reports in."
       />
-      <LiveRefresh orgId={membership.org_id} events={["bridge.agent", "source.status"]} realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL} />
+      {/* by the clock too: what an owner allows on a computer, pauses or switches off comes with no event */}
+      <LiveRefresh
+        orgId={membership.org_id}
+        events={["bridge.agent", "source.status"]}
+        everySeconds={5}
+        realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL}
+      />
       <div className="flex max-w-3xl flex-col gap-6">
         <p className="text-sm text-muted-foreground">
           You need this only if some of your data lives on your own computer. Apps you open in a browser connect without
@@ -64,7 +70,13 @@ export default async function BridgePage({
           connect={plan ? connectPlannedOnComputer.bind(null, plan) : connectOnComputer}
           revoke={revokeAgent}
         />
-        {canWrite ? <PairComputer create={createPairingCode} installers={installers?.ok ? installers.data : undefined} /> : null}
+        {canWrite ? (
+          <PairComputer
+            create={createPairingCode}
+            installers={installers?.ok ? installers.data : undefined}
+            computers={agents.data.map((a) => a.id)}
+          />
+        ) : null}
       </div>
     </>
   );

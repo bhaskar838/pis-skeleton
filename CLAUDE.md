@@ -749,7 +749,9 @@ Commit format: conventional commits.
   `staffContext`. CI and the build server run Playwright in its own image (`mcr.microsoft.com/playwright`, tag kept
   with the locked version). Phase 3's journey imports the tools `scripts/push_tools.sh` pushed (`E2E_TOOLS_FILE`) and
   snapshots each T-05 block by `data-block` from `tools/showcase`, the contract's example (ADR-0115): a renderer
-  change re-records its image with `--update-snapshots`
+  change re-records its image with `--update-snapshots`. Phase 5's journey needs an office beside the stack
+  (`office/compose.yml`, `make office`): a computer with DCS Bridge and the Tally simulator, and a shop's database
+  behind an SSH server; `office/hands.ts` is what its owner does there
 - `infra/keycloak` — realm-as-code; `infra/` compose support files
 
 ## Windows notes

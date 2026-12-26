@@ -1,0 +1,68 @@
+# An office beside the stack, for Phase 5's journey and demo (P5-T13):
+#   docker compose -f docker-compose.yml -f tests/e2e/office/compose.yml up -d --build --wait
+#
+# * `office-pc`: the computer the books are on, with DCS Bridge and a stand-in for TallyPrime with two companies open.
+#   Its local page is http://127.0.0.1:18473/#office-page-key, on this machine as it would be on that one.
+# * `office-db`: the web shop's PostgreSQL, on a network of its own. Nothing of DCS can reach it.
+# * `office-door`: the shop's SSH server, the one machine that is on both networks; and, on 127.0.0.1:8022, what the
+#   shop's owner does by hand there (`door.py`).
+# (Paths are from the repository's root, as in every file added to docker-compose.yml.)
+services:
+  office-pc:
+    build:
+      context: .
+      dockerfile: tests/e2e/office/pc.Dockerfile
+    image: dcs-pis/office-pc:local
+    network_mode: host
+    tmpfs: ["/office:uid=10001,gid=10001,mode=0700"]  # switched off, it is a new computer
+    volumes:
+      - bridge-ca:/relay:ro
+      - ./fixtures/corpus/c_arjun_traders:/exports:ro
+    depends_on:
+      bridge-relay: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "dcs-bridge", "status", "--config", "/office/agent.json"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  office-db:
+    image: pgvector/pgvector:pg16  # the stack's own PostgreSQL
+    environment:
+      POSTGRES_DB: shop
+      POSTGRES_PASSWORD: office-shop-owner
+    volumes:
+      - ./tests/connector_templates/shop.sql:/docker-entrypoint-initdb.d/shop.sql:ro
+    networks: [office]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "shop"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  office-door:
+    image: dcs-pis/acquire-worker:local  # it has an SSH library and PostgreSQL's driver
+    command: ["python", "/door.py"]
+    environment:
+      SHOP_DATABASE: postgresql://postgres:office-shop-owner@office-db:5432/shop
+    volumes:
+      - ./tests/e2e/office/door.py:/door.py:ro
+    networks: [default, office]
+    ports: ["127.0.0.1:8022:8022"]
+    depends_on:
+      acquire-worker: {condition: service_started}
+      office-db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8022), 3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # In a deployment an SSH server is at a public address: DCS refuses every other but those named here.
+  acquire-worker:
+    environment:
+      DCS_ACQUIRE_PRIVATE_HOSTS: '["vendor-sim", "office-door"]'
+
+networks:
+  office:
+    internal: true

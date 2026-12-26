@@ -64,6 +64,22 @@ describe("PairComputer (S-07)", () => {
     expect(create).toHaveBeenCalledTimes(1);
   });
 
+  it("puts a code away once a new computer has used it", async () => {
+    const code = { id: "c1", code: "ABCD2345", expires_at: "2026-12-24T09:15:00Z" };
+    const create = vi.fn().mockResolvedValue({ ok: true, code });
+    const { rerender } = render(<PairComputer create={create} computers={["a1", "a2"]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Make a pairing code" }));
+    await screen.findByTestId("pairing-code");
+    rerender(<PairComputer create={create} computers={["a2"]} />); // one was removed meanwhile
+    expect(screen.getByTestId("pairing-code")).toBeInTheDocument();
+    rerender(<PairComputer create={create} computers={["a3", "a2"]} />);
+    expect(screen.queryByTestId("pairing-code")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("The computer is paired, and listed above. Another one needs a new code.");
+    fireEvent.click(screen.getByRole("button", { name: "Make a pairing code" }));
+    expect(await screen.findByTestId("pairing-code")).toBeInTheDocument();
+    expect(screen.queryByText(/The computer is paired/)).toBeNull();
+  });
+
   it("offers the installers of the newest release, Windows' first, each with its SHA-256", () => {
     const file = (kind: BridgeInstaller["kind"], architecture: BridgeInstaller["architecture"] = "amd64"): BridgeInstaller => ({
       name: `DCS-Bridge-1.1.0-${architecture}.${kind}`,
