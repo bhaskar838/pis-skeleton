@@ -1,5 +1,5 @@
 # Phase 5 Gate — Floor 1c: Databases, Bridge Agent, Legacy
-Date: 2026-12-26 | Commits: d20f94f (the plan) to P5-T14 | Tag: at GO | Reviewer: founder
+Date: 2026-12-26 | Commits: d20f94f (the plan) to 11bb1d0 (P5-T14) | Tag: v0.5.0 | Reviewer: founder
 
 Plan: `docs/phases/PHASE_5_PLAN.md`, approved 2026-12-24 ("phase 5 go", then "ok app is approved along with phase 5
 plan"). Its decisions:
@@ -18,7 +18,7 @@ and 2025, where the installers and Microsoft Access' own drivers are.
 
 | # | Criterion | Status | Evidence |
 |---|---|---|---|
-| 1 | An owner installs the agent on Windows 10/11 or Server 2016+ in under 5 minutes, pairs it and sees the Tally companies | 🟡 on Server 2022 and 2025; Windows 10, 11 and Server 2016 by hand (P5-Q4) | `bridge_agent/internal/installed` (ADR-0183), CI's `bridge-installers`: on a computer of its own, the MSI installs, the service runs, the computer is paired with a code, a Tally stand-in is offered and read, the next release is installed over it with the pairing kept, and removing leaves nothing behind. On Windows all of it, building two releases included, took 4 min 42 s. The deb does the same on Ubuntu, the rpm is built and looked into |
+| 1 | An owner installs the agent on Windows 10/11 or Server 2016+ in under 5 minutes, pairs it and sees the Tally companies | 🟡 on Server 2022 and 2025; Windows 10, 11 and Server 2016 by hand, put off at GO (P5-Q4) | `bridge_agent/internal/installed` (ADR-0183), CI's `bridge-installers`: on a computer of its own, the MSI installs, the service runs, the computer is paired with a code, a Tally stand-in is offered and read, the next release is installed over it with the pairing kept, and removing leaves nothing behind. On Windows all of it, building two releases included, took 4 min 42 s. The deb does the same on Ubuntu, the rpm is built and looked into |
 | 2 | Tally ledgers and vouchers for 3 financial years land in core via the template | ✅ | `tests/bridge/test_tally_core.py`: two companies with the same books (the corpus' three years) go through the real agent, relay and every worker; core has every voucher and ledger of both once. The journey does it again through S-07: D-07 counts 180 journal entries, 26 ledger accounts and the 26 parties they are, 90 vouchers and 13 ledgers of each company. The Tally is DCS's stand-in, fed with synthetic exports: a real TallyPrime is not checked yet (P5-Q3) |
 | 3 | Zero inbound ports needed (documented with a network test) | ✅ | `listens` in `installed_linux_test.go` and `installed_windows_test.go`: with the installed service running and connected, the system's own list of listening sockets holds one of `dcs-bridge`'s, its page on 127.0.0.1. The agent dials out to one address over TLS (the relay's, 443 in a deployment as the spec says, 8443 in dev), by gRPC or a WebSocket through the office's proxy |
 | 4 | A DB connector against a 10M-row table runs without degrading the source (respects the chunk size and statement timeout) | ✅ | `connectors/postgres/tests/test_large_table.py`, in CI and on the build server: see *Performance*. One connection, pages of 50,000 rows at the most, no statement near its limit, the owner's programs changing rows meanwhile without waiting. It showed that an owner could not alter a table while DCS read it: since ADR-0192 a table is held for one page, on every engine |
@@ -31,7 +31,7 @@ and 2025, where the installers and Microsoft Access' own drivers are.
 | Databases: a real server per engine with seeded schemas and awkward types; a 10M-row table; DDL and writes impossible | `connectors/{postgres,mysql,mariadb,mongodb,oracle,mssql}/tests`, each calling the database contract suite (`sql/contract_test.py`, ADR-0153): `guards` tries to create, insert, update and delete as a user who may, and nothing it tried lasts. BigQuery and Snowflake against stand-ins (P5-Q14). A property test over every dialect: the statement builder writes one `SELECT` and nothing else | ✅ 8 engines. SQLite has no server: its file is uploaded, or read from a folder in the office |
 | The agent reads what the connector reads | `tests/bridge/test_{databases,mysql_databases,oracle_databases,mssql_databases,odbc_databases}.py`: every table, column, key and value compared; `contracts/examples/bridge/*_plans.json` hold both to the same statements | ✅ |
 | Bridge: agent and relay together in CI (Linux); a Windows job for the MSI and the service | CI's `bridge`, `agent-windows` and `bridge-installers` (Windows and Ubuntu) | ✅ |
-| Tally: a simulator, and a manual check against a real TallyPrime | The simulator `tally-sim` (ADR-0162). **The manual check is open** (P5-Q3): it needs TallyPrime on a Windows computer of the founder's | 🟡 |
+| Tally: a simulator, and a manual check against a real TallyPrime | The simulator `tally-sim` (ADR-0162). **The manual check was put off at GO**, to before the first Tally client (P5-Q3): it needs TallyPrime on a Windows computer of the founder's | 🟡 |
 | Security: no untyped job; revoked certificates refused; an update with a bad signature refused; relay isolation between tenants | ADR-0191 names the test of each: `FuzzJob` and `FuzzReadTable`, `test_agent.py`, `internal/update` and `test_update.py`, `tests/isolation/test_bridge_role.py` | ✅ |
 | Chaos: agent offline mid-job → spool → resume on reconnect | `tests/bridge/test_chaos.py`: the line breaks and the computer reads on; a relay dies and another goes on; the computer is switched off. 300,000 rows arrive once each time | ✅ |
 | Isolation: every new route attacked with another tenant's IDs | `tests/isolation`: 15 new routes, each classified | ✅ 363 passed |
@@ -65,8 +65,8 @@ services 4491 ✓, 1 skipped, coverage 95 % · databases 84 ✓ · bridge 65 ✓
 dsl 468 ✓ · tool SDK 6 ✓ · reference tools 71 ✓ · tool fixtures 1 ✓ · connector templates 5 ✓ · transform 113 ✓ ·
 isolation 363 ✓
 SQL Server runs on x86 only: its 21 tests and the 7 of the bridge skipped here run on GitHub's machines. GitHub CI is
-green on P5-T13's commit in all 15 jobs, among them the installers on Windows Server 2022 and 2025 and this phase's
-journey beside its office.
+green on P5-T14's commit (11bb1d0) in all 15 jobs, among them the installers on Windows Server 2022 and 2025 and this
+phase's journey beside its office.
 E2E, a fresh system on the build server: on P5-T14's tree Phases 2, 3 and 5 with the staff's first login 21 ✓; on
 P5-T13's Phases 3 and 5 together 16 ✓, Phases 0, 2, 3 and 4 with the staff's first login 25 ✓, Phase 5 alone 6 ✓, the
 demo 6 ✓
@@ -151,19 +151,19 @@ rows (ADR-0165). OpenAPI grows:
 | Item | Detail |
 |---|---|
 | A real TallyPrime | Every Tally test reads DCS's stand-in, whose answers follow Tally's documentation and synthetic exports. A manual check on the founder's computer comes before the first Tally client (P5-Q3, P5-Q13) |
-| Windows 10, 11 and Server 2016 | CI installs on Server 2022 and 2025 only. A check by hand on Windows 11 is open (P5-Q4) |
+| Windows 10, 11 and Server 2016 | CI installs on Server 2022 and 2025 only. A check by hand on the others comes before the first client installs DCS Bridge (P5-Q4) |
 | "Unknown publisher" | The MSI is signed with a test certificate, so Windows warns whoever installs it. The founder buys the certificate before the first client installs (P5-Q1) |
 | BigQuery and Snowflake | Tested against stand-ins only; a small real project and a trial account come before the first such client (P5-Q14). The nightly live job names what it cannot reach yet |
 | Other ODBC drivers | Tried on Access', SQLite's and PostgreSQL's own drivers. FoxPro, Firebird, Informix, Sybase and others are offered and checked with the first client of each (P5-Q15) |
 | Older servers | MySQL before 8.4, MariaDB before 11.8, Oracle before 23ai and SQL Server before 2025 are held to their documentation by stand-ins or not at all. Oracle's own network encryption and Azure SQL are untried |
 | Offices' proxies | A name and password only (Basic); a proxy that asks for a Windows sign-in is said so on the agent's page (P5-Q11) |
-| Links between tables | A database's own foreign keys link its tables (P5-T14, ADR-0193). Where a database declares none, as Access through its driver, a person adds the link in the Workbench, or Phase 7 finds it. Tally's journal lines are not linked to their voucher and ledger yet (P5-Q18, proposed) |
+| Links between tables | A database's own foreign keys link its tables (P5-T14, ADR-0193). Where a database declares none, as Access through its driver, a person adds the link in the Workbench, or Phase 7 finds it. Tally's journal lines are not linked to their voucher and ledger yet: Phase 7's first task (P5-Q18) |
 | Deleted records | A voucher deleted in Tally, or a row deleted in a database, stays in core until Phase 7 (P4-Q5, P5-Q12) |
 | One very large row | A page ends at its size in bytes, but one row is held whole (P5-Q17) |
 | Browser recipes | Phase 6. O-03 names them where nothing else reads a tool |
 | Dev stack: Object-Locked test data | Objects that the journeys and the demo wrote stay locked for 30 days; a reset removes the volumes rather than the objects |
 
-## Go / No-Go: ☐ GO ☐ NO-GO   — signed:
+## Go / No-Go: ☒ GO ☐ NO-GO   — signed: founder (BHASKAR2411), 2026-12-26 ("yes, close Phase 5 and push the tag", given in the build chat after green CI: run 51910850040 on 11bb1d0; recorded by the builder)
 
 Builder's assessment: four of the five acceptance criteria are met in full with test evidence. The first is met on Windows
 Server 2022 and 2025, where CI installs, pairs, updates and removes DCS Bridge in under five minutes; Windows 10, 11 and
@@ -175,5 +175,12 @@ The runs found faults that the unit tests had missed, all fixed: an owner could 
 (ADR-0192), a company's ledgers were left out without a word, and S-07 could wait for ever on a computer that was ready.
 
 What remains is outside the build: a TallyPrime and a Windows 11 computer, the signing certificate (P5-Q1), and accounts
-at BigQuery and Snowflake. Recommendation: GO once GitHub CI is green on P5-T14's commit too, and the founder has made the
-two checks by hand or put them off.
+at BigQuery and Snowflake. Recommendation: GO once the founder has made the two checks by hand or put them off.
+
+At GO: CI run 51910850040 on 11bb1d0 is green in all 15 jobs. The founder put off both checks by hand, each with a limit:
+- **A real TallyPrime** (P5-Q3, and with it whether payroll's people come, P5-Q13): before the first Tally client.
+- **DCS Bridge on Windows 10, 11 and Server 2016** (P5-Q4): before the first client installs it, as the bought
+  certificate is (P5-Q1).
+
+P5-Q1 to P5-Q18 are decided (`docs/OPEN_QUESTIONS.md`): P5-Q18, Tally's records linked to each other, is Phase 7's first
+task.
