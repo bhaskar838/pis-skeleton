@@ -322,6 +322,42 @@ async def test_a_databases_chosen_tables_sync_whole_and_then_by_their_changes(
 
 
 @pytest.mark.integration
+async def test_a_batch_names_the_foreign_keys_between_its_owners_tables(
+    rig: Rig, control: Any, shop: Path
+) -> None:
+    """ADR-0193: from what the last look found, which only a look at the database it is now can say."""
+    _, org = await control.signup("Linked Co", "IN")
+    lines = {"stream": "order_lines", "cursor": "modified"}
+    config = lite_config(shop, lines, {"stream": "orders", "cursor": "updated_at"})
+    src = await database_source(control, org, config)
+    acts = rig.acts()
+
+    async def links(*full_refresh: str) -> tuple[str, dict[str, Any]]:
+        doc = manifest_of(rig.s3, (await synced(rig, control, src, acts, full_refresh)).manifest_key)
+        return doc["manifest_version"], {s["stream"]: s.get("foreign_keys") for s in doc["streams"]}
+
+    assert await links() == ("1.0", {"order_lines": None, "orders": None})  # nobody has looked
+    looked = await env(src).run(DiscoveryActivities(acts).discover_source, src.look)
+    assert looked.ok
+    named = [{"columns": ["order_id"], "stream": "orders", "referred_columns": ["id"]}]
+    assert await links("order_lines", "orders") == ("2.0", {"order_lines": named, "orders": None})
+
+    async def configured(config: dict[str, Any]) -> None:
+        async with control.state.db.platform_tx() as s:
+            await s.execute(update(Source).where(Source.id == uuid.UUID(src.id)).values(config=config))
+
+    await configured(lite_config(shop, lines))  # the orders are not read: there is nothing to refer to
+    assert await links("order_lines") == ("1.0", {"order_lines": None})
+    await configured(config | {"settings_at": datetime.now(UTC).isoformat()})  # another database, maybe
+    assert (await links())[0] == "1.0"
+    await configured(config)
+    async with acts.db.org_tx(uuid.UUID(org["id"]), None) as s:  # control-api may not write one
+        row = await s.get(SourceDiscovery, uuid.UUID(src.id))
+        row.ciphertext = row.ciphertext[:-1] + bytes([row.ciphertext[-1] ^ 1])
+    assert (await links("orders"))[0] == "1.0"  # what cannot be read stops no sync
+
+
+@pytest.mark.integration
 async def test_changed_settings_read_every_table_whole_again(rig: Rig, control: Any, shop: Path) -> None:
     """The settings may name another database now: a cursor kept before they changed is not one of its values."""
     _, org = await control.signup("Moved Co", "IN")

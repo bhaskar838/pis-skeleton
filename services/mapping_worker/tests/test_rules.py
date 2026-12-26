@@ -14,7 +14,7 @@ from dcs_dsl.formats import TIME_ZONES
 from dcs_dsl.sql import DUCKDB
 from dcs_dsl.types import DslType
 from mapping_worker.classify import DATE_ONLY, DAY_OF, Recall, classify
-from mapping_worker.facts import COUNTRY_ZONES, Column, Dataset, Locale
+from mapping_worker.facts import COUNTRY_ZONES, Column, Dataset, ForeignKey, Link, Locale
 from mapping_worker.proposal import UNPIVOTED, Proposal, call, col, columns_read
 from mapping_worker.rules import (
     HASHED_KEY,
@@ -493,3 +493,32 @@ def test_a_column_a_field_reads_names_no_parent(
     assert proposal.target == "bank_transaction"
     assert exprs(proposal, "bank_transaction")["counterparty"] == 'trim(col("Payee"))'
     assert "party" not in proposal.fields
+
+
+def test_a_row_that_names_another_tables_record(
+    make: Any, entities: dict[str, EntityDef], india: Locale
+) -> None:
+    """ADR-0193: the source's foreign keys go before a name in the row: no party is made of a customer's number, nor
+    of the name beside it."""
+    data = dataclasses.replace(
+        make(
+            Column("order_no", "text", 0, 400),
+            Column("customer", "text", 0, 90),
+            Column("customer_name", "text", 0, 90),
+            Column("ordered_at", "datetime", format="ISO 8601"),
+            Column("total", "decimal"),
+            name="orders",
+        ),
+        foreign=(ForeignKey(("customer",), "customers", ("code",)),),
+    )
+    unlinked = rule_draft(data, entities, india)  # the customers have no mapping yet
+    assert unlinked.target == "order"
+    assert exprs(unlinked, "party") == {"name": 'trim(col("customer_name"))'}  # never the key
+    link = Link("customers", ("customer",), ("party",), 'trim(col("customer"))')
+    linked = rule_draft(dataclasses.replace(data, links=(link,)), entities, india)
+    assert exprs(linked, "order")["party_id"] == 'ref_of(party, "customers", trim(col("customer")))'
+    assert "party" not in linked.fields
+    assert (
+        "order.party_id: the row of 'customers' that 'customer' names, by the source's foreign key"
+        in linked.notes
+    )

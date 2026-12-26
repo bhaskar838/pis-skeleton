@@ -30,7 +30,7 @@ from dcs_cbm import CBM_VERSION
 from dcs_cbm.model import EntityDef
 from dcs_common.tenant import TenantContext
 from dcs_contracts.llm import LlmMode
-from dcs_contracts.mapping_spec import mapping_spec_errors
+from dcs_contracts.mapping_spec import LIVE, mapping_spec_errors
 from dcs_contracts.workflows import (
     MAPPING_REFUSED,
     DecideInput,
@@ -50,7 +50,7 @@ from dcs_model_gateway.testing import FixedPolicy, ListMeter
 from dcs_transform import TransformError, carry
 from dcs_vault import TenantKey as VaultTenantKey
 from mapping_worker import activities as acts_module
-from mapping_worker import store
+from mapping_worker import relink, store
 from mapping_worker.activities import (
     ACCEPTED_EVENT,
     ASIDE,
@@ -70,12 +70,13 @@ from mapping_worker.activities import (
     REVIEW_EVENT,
     SAMPLE_VALUES,
     UNMAPPED_EVENT,
+    WAITING,
     ControlFacts,
     MappingActivities,
 )
 from mapping_worker.calibration import AGREES, DIFFERS, EDGES, RULES, SIMILARITY, Calibration, Table
 from mapping_worker.classify import DISAGREE
-from mapping_worker.facts import Column, Dataset, Locale
+from mapping_worker.facts import Column, Dataset, ForeignKey, Locale
 from mapping_worker.memory import EMBEDDING_MODEL, RECALL_MIN
 from mapping_worker.prompting import echo_draft
 from mapping_worker.workflows import MAP_ATTEMPTS
@@ -96,8 +97,26 @@ def row_of(dataset: Dataset) -> dict[str, Any]:
         "parser": f"{dataset.parser}/1" if dataset.parser else None,
         "row_count": dataset.row_count,
         "profile": json.dumps({"scanned_rows": dataset.scanned_rows, "counts_over": "scanned_rows"}),
-        "key": json.dumps(list(dataset.key)) if dataset.key else None,  # in the source's own names
+        "entry": json.dumps(entry_of(dataset)),
     }
+
+
+def entry_of(dataset: Dataset) -> dict[str, Any]:
+    """The stream's entry in its batch's manifest: its keys in the source's own names."""
+    names = {c.name: c.original_name or c.name for c in dataset.columns}
+    entry: dict[str, Any] = {"stream": dataset.stream}
+    if dataset.key:
+        entry["primary_key"] = [names[c] for c in dataset.key]
+    if dataset.foreign:
+        entry["foreign_keys"] = [
+            {
+                "columns": [names[c] for c in k.columns],
+                "stream": k.stream,
+                "referred_columns": list(k.referred),
+            }
+            for k in dataset.foreign
+        ]
+    return entry
 
 
 def columns_of(dataset: Dataset) -> list[dict[str, Any]]:
@@ -127,6 +146,7 @@ def columns_of(dataset: Dataset) -> list[dict[str, Any]]:
 
 
 BATCH = uuid.UUID("5b0f8e2a-7c3d-4e1f-9a2b-6c7d8e9f0a1b")  # the dataset's batch
+EARLIER = uuid.UUID("0a1b2c3d-7c3d-4e1f-9a2b-6c7d8e9f0a1b")  # and that of the tables that refer to it
 
 
 class FakeConn:
@@ -135,6 +155,11 @@ class FakeConn:
     def __init__(self, dataset: Dataset | None) -> None:
         self.dataset = row_of(dataset) if dataset else None
         self.columns = columns_of(dataset) if dataset else []
+        self.stream = dataset.stream if dataset else ""
+        self.main = uuid.UUID(dataset.dataset_id) if dataset else None
+        self.tables: dict[uuid.UUID, Dataset] = {}  # the source's other tables, by dataset ID
+        self.batch_keys: list[tuple[str, str]] = []  # the batch's foreign keys: (from, to)
+        self.unmapped: set[str] = set()  # the streams still to be mapped
         self.specs: list[dict[str, Any]] = []
         self.events: list[tuple[Any, ...]] = []
         self.reviews: dict[uuid.UUID, dict[str, Any]] = {}
@@ -144,6 +169,10 @@ class FakeConn:
         )
 
     async def fetchrow(self, sql: str, *args: Any) -> dict[str, Any] | None:
+        if (
+            "SELECT d.source_id, d.stream, d.batch_id, b.extracted_at FROM mapping.mapping_spec s" in sql
+        ):  # relink
+            return {"source_id": "src_files", "stream": self.stream, "batch_id": BATCH, "extracted_at": 2}
         if "FROM me, mapping.mapping_spec s" in sql:  # carry.root: what the test made the stream's mapping
             return self.root
         if "LEFT JOIN mapping.mapping_spec r ON r.id = s.carried_from WHERE s.id = $1 FOR UPDATE OF s" in sql:
@@ -184,7 +213,35 @@ class FakeConn:
                 }
             return newest
         assert "FROM raw_registry.raw_dataset" in sql and "b.status = 'committed'" in sql
-        return self.dataset
+        return row_of(self.tables[args[0]]) if args[0] in self.tables else self.dataset
+
+    def _known(self, spec: dict[str, Any]) -> bool:
+        waits = any(
+            r["dataset_id"] == spec["dataset_id"] and r["kind"] == store.SPEC_REVIEW and r["status"] == "open"
+            for r in self.reviews.values()
+        )
+        return spec["status"] in LIVE or bool(spec["auto_acceptable"] and not waits)
+
+    def _parents(self, streams: list[str]) -> list[dict[str, Any]]:
+        """``store.parents``: the newest version of each stream, a live one first."""
+        found = []
+        held = {d: t.stream for d, t in self.tables.items()}
+        if self.main is not None:
+            held[self.main] = self.stream
+        for stream in streams:
+            mine = [s for s in self.specs if held.get(s["dataset_id"]) == stream]
+            mine = [s for s in mine if s["status"] in (*LIVE, "DRAFT")]
+            if mine:
+                best = max(mine, key=lambda s: (s["status"] in LIVE, s["version"]))
+                found.append(
+                    {
+                        "stream": stream,
+                        "dataset_id": best["dataset_id"],
+                        "spec": json.dumps(best["spec"]),
+                        "known": self._known(best),
+                    }
+                )
+        return found
 
     async def fetch(self, sql: str, *args: Any) -> list[dict[str, Any]]:
         if "WHERE carried_from = $1 AND status = ANY($2::text[])" in sql:  # carry.follow: what was carried
@@ -193,8 +250,33 @@ class FakeConn:
         if "FROM raw_registry.review_item WHERE dataset_id = $1 AND status = 'open'" in sql:
             mine = [r for r in self.reviews.values() if r["dataset_id"] == args[0] and r["status"] == "open"]
             return [{"kind": r["kind"], "payload": json.dumps(r["payload"])} for r in reversed(mine)]
+        if sql.startswith("SELECT DISTINCT s.entry ->> 'stream' AS stream, f.key ->> 'stream' AS parent"):
+            return [{"stream": a, "parent": b} for a, b in self.batch_keys]
+        if sql.startswith("SELECT DISTINCT d.stream FROM raw_registry.raw_dataset d"):  # unmapped_yet
+            return [{"stream": s} for s in args[1] if s in self.unmapped]
+        if sql.startswith("SELECT DISTINCT ON (d.stream) d.stream, d.id AS dataset_id, s.spec"):
+            return self._parents(args[1])
+        if sql.startswith("SELECT dataset_id, name, original_name FROM raw_registry.column_profile"):
+            columns = {d: columns_of(t) for d, t in self.tables.items()} | {self.main: self.columns}
+            return [c | {"dataset_id": d} for d in args[0] for c in columns[d]]
+        if sql.startswith(
+            "SELECT s.id, s.dataset_id, s.status, s.spec, d.batch_id, b.extracted_at"
+        ):  # relink
+            assert args == ("src_files", self.stream, list(LIVE))
+            return [
+                {k: s[k] for k in ("id", "dataset_id", "status")}
+                | {"spec": json.dumps(s["spec"]), "batch_id": EARLIER, "extracted_at": 1}
+                for s in list(self.specs)
+                if s["dataset_id"] in self.tables
+                and s["status"] in LIVE
+                and s.get("carried_from") is None
+                and (
+                    "ref_of(" in json.dumps(s["spec"])
+                    or self.stream in {k.stream for k in self.tables[s["dataset_id"]].foreign}
+                )
+            ]
         assert "ORDER BY ordinal" in sql
-        return self.columns
+        return columns_of(self.tables[args[0]]) if args[0] in self.tables else self.columns
 
     async def fetchval(self, sql: str, *args: Any) -> Any:
         if sql.startswith(
@@ -208,6 +290,10 @@ class FakeConn:
         if sql.startswith("SELECT spec FROM mapping.mapping_spec WHERE dataset_id = $1 AND version = $2"):
             found = [s["spec"] for s in self.specs if (s["dataset_id"], s["version"]) == args]
             return json.dumps(found[0]) if found else None
+        if sql == "SELECT spec FROM mapping.mapping_spec WHERE id = $1":
+            return next(json.dumps(s["spec"]) for s in self.specs if s["id"] == args[0])
+        if sql.startswith("SELECT details FROM audit_local.event"):  # relink.before
+            return next((e[5] for e in reversed(self.events) if (e[2], e[4]) == args), None)
         if sql.startswith("SELECT version FROM mapping.mapping_spec WHERE id = $1"):
             return next((s["version"] for s in self.specs if s["id"] == args[0]), None)
         if sql.startswith("SELECT max(version) FROM mapping.mapping_spec WHERE dataset_id = $1"):
@@ -268,6 +354,15 @@ class FakeConn:
             [spec] = [s for s in self.specs if s["id"] == args[0]]
             spec |= {"status": "SUPERSEDED", "spec": spec["spec"] | {"status": "SUPERSEDED"}}
             return "UPDATE 1"
+        if sql.startswith("SELECT pg_advisory_xact_lock("):
+            return "SELECT 1"
+        if sql.startswith("INSERT INTO mapping.mapping_spec") and len(args) == 9:  # relink: the next version
+            keys = ("id", "dataset_id", "version", "status", "target_entity", "spec", "cbm_version")
+            row = dict(zip((*keys, "proposed_by", "decided_by"), args, strict=True))
+            doc = json.loads(row["spec"])
+            assert "decided_at, decided_by) VALUES" in sql and "true, now(), $9)" in sql
+            self.specs.append(row | {"spec": doc, "auto_acceptable": True, "dry_run": None})
+            return "INSERT 0 1"
         if sql.startswith("INSERT INTO mapping.mapping_spec"):  # carry.carry: a live version, carried
             spec_id, dataset_id, version, status, target, doc, cbm, proposer, root, _, actor = args
             self.specs.append(
@@ -943,7 +1038,7 @@ async def test_a_table_whose_key_changed_is_mapped_afresh_for_review(h: Harness,
 async def test_a_dataset_is_keyed_as_its_manifest_says(h: Harness, members: Dataset) -> None:
     assert h.conn.dataset is not None
     names = {c.name: c.original_name or c.name for c in members.columns}  # as the source writes them
-    h.conn.dataset["key"] = json.dumps([names["mobile_no"], names["member_id"]])
+    h.conn.dataset["entry"] = json.dumps({"primary_key": [names["mobile_no"], names["member_id"]]})
     result = await h.run(h.inp(members.dataset_id))
     assert h.conn.specs[-1]["spec"]["source_pk"] == 'hash_id(col("mobile_no"), col("member_id"))'
     assert not any(n.startswith("source key:") for n in result.notes)
@@ -954,6 +1049,19 @@ def test_a_declared_key_is_read_in_bronzes_names() -> None:
     assert store.declared_key(["Order ID", "id"], columns) == ("Order_ID", "id")
     for names in (None, [], ["Order ID", "gone"], ["Order_ID"], [3], "id"):  # none, or not all of it
         assert store.declared_key(names, columns) == ()
+
+
+def test_declared_foreign_keys_are_read_in_bronzes_names() -> None:
+    columns = [Column("id", "integer"), Column("Order_ID", "integer", original_name="Order ID")]
+    key = {"columns": ["Order ID"], "stream": "orders", "referred_columns": ["ID"]}
+    broken = [
+        key | {"columns": ["gone"]},
+        key | {"referred_columns": ["a", "b"]},
+        key | {"referred_columns": None},
+    ]
+    assert store.declared_links([key, *broken], columns) == (ForeignKey(("Order_ID",), "orders", ("ID",)),)
+    for nothing in (None, [], "orders"):
+        assert store.declared_links(nothing, columns) == ()
 
 
 async def decide(h: Harness, spec_id: str) -> str:
@@ -1206,7 +1314,7 @@ async def test_an_accepted_version_replaces_the_live_one(h: Harness, members: Da
     when a retry finds the decision made."""
     spec_id, spec = await drafted(h, members)
     live_id = uuid.uuid4()
-    live = {"id": live_id, "dataset_id": uuid.UUID(members.dataset_id), "status": "ACCEPTED", "version": 7}
+    live = spec | {"id": live_id, "status": "ACCEPTED", "version": 7}
     h.conn.specs.append(live)
     result = await record(h, spec_id, "accept")
     assert result == DecisionResult(
@@ -1843,3 +1951,230 @@ async def test_a_dataset_that_is_not_the_tenants_is_not_found(
     with pytest.raises(ApplicationError) as caught:
         await ask(gone, "not-a-uuid")
     assert caught.value.type == MAPPING_REFUSED
+
+
+# Tables that refer to each other (ADR-0193) ------------------------------------------------------------------
+
+CUSTOMERS, ORDERS, LINES = (str(uuid.UUID(int=n + (1 << 100))) for n in (1, 2, 3))
+FILLED = 'ref_of(party, "customers", trim(col("customer_id")))'
+PLACED = 'parse_datetime(col("ordered_at"), "ISO 8601", "Asia/Kolkata")'
+
+
+def shop_table(dataset_id: str, name: str, key: str, foreign: str, *columns: Column) -> Dataset:
+    """``foreign``: ``<column> <table>``, that table's ``id``."""
+    return Dataset(
+        dataset_id=dataset_id,
+        name=name,
+        source_id="src_files",
+        stream=name,
+        row_count=400,
+        scanned_rows=400,
+        columns=(Column("id", "integer", 0, 400), *columns),
+        key=(key,),
+        foreign=tuple(ForeignKey((f.split()[0],), f.split()[1], ("id",)) for f in [foreign] if f),
+    )
+
+
+def shop() -> dict[str, Dataset]:
+    return {
+        "customers": shop_table(
+            CUSTOMERS,
+            "customers",
+            "id",
+            "",
+            Column("full_name", "text", 0, 390, semantic="person_name", pii="pii"),
+            Column("phone", "text", 0, 390, semantic="phone", pii="pii"),
+        ),
+        "orders": shop_table(
+            ORDERS,
+            "orders",
+            "id",
+            "customer_id customers",
+            Column("customer_id", "integer", 0, 200),
+            Column("order_number", "text", 0, 400),
+            Column("ordered_at", "datetime", 0, 390, format="ISO 8601"),
+            Column("total_amount", "decimal", 0, 300),
+        ),
+        "order_items": shop_table(
+            LINES,
+            "order_items",
+            "id",
+            "order_id orders",
+            Column("order_id", "integer", 0, 200),
+            Column("sku", "text", 0, 40),
+            Column("quantity", "integer", 0, 9),
+            Column("unit_price", "decimal", 0, 90),
+        ),
+    }
+
+
+def stored(
+    conn: FakeConn, dataset_id: str, target: str, status: str = "AUTO_ACCEPTED", **fields: str
+) -> dict[str, Any]:
+    """A version of a table, written before the test."""
+    version = 1 + sum(s["dataset_id"] == uuid.UUID(dataset_id) for s in conn.specs)
+    doc = {
+        "mapping_spec_version": "3.0" if any("ref_of(" in x for x in fields.values()) else "1.0",
+        "dataset_id": dataset_id,
+        "version": version,
+        "status": status,
+        "target_entity": target,
+        "source_pk": 'trim(col("id"))',
+        "fields": {n: {"expr": x, "confidence": 1.0} for n, x in fields.items()},
+        "confidence": 0.9,
+        "provenance": {"proposer": "rules:names@1"},
+    }
+    spec = {
+        "id": uuid.uuid4(),
+        "dataset_id": uuid.UUID(dataset_id),
+        "version": version,
+        "status": status,
+        "target_entity": target,
+        "spec": doc,
+        "confidence": 0.9,
+        "cbm_version": "1.0",
+        "proposed_by": "rules:names@1",
+        "auto_acceptable": status != "DRAFT",
+        "dry_run": None,
+        "decided_by": None,
+    }
+    conn.specs.append(spec)
+    return spec
+
+
+@pytest.fixture
+def linked(entities: dict[str, EntityDef], dictionary: dict[str, Any]) -> Any:
+    """The harness for one of the shop's tables, the others beside it."""
+
+    def build(name: str) -> Harness:
+        tables = shop()
+        h = harness(tables[name], entities, dictionary)
+        h.conn.tables = {uuid.UUID(t.dataset_id): t for n, t in tables.items() if n != name}
+        h.conn.batch_keys = [("orders", "customers"), ("order_items", "orders")]
+        return h
+
+    return build
+
+
+async def test_a_line_refers_to_the_order_that_its_source_says(
+    linked: Any, dictionary: dict[str, Any]
+) -> None:
+    h = linked("order_items")
+    stored(h.conn, ORDERS, "order")
+    inp = dataclasses.replace(h.inp(LINES), wait=True)
+    result = await h.run(inp)
+    spec = h.conn.specs[-1]
+    assert (result.status, result.spec_id, spec["target_entity"]) == ("DRAFT", inp.spec_id, "order_line")
+    assert spec["spec"]["mapping_spec_version"] == "3.0"
+    assert spec["spec"]["fields"]["order_id"] == {
+        "expr": 'ref_of(order, "orders", trim(col("order_id")))',
+        "confidence": 1.0,
+    }
+    assert mapping_spec_errors(spec["spec"], dictionary) == []
+    assert (
+        "order_line.order_id: the row of 'orders' that 'order_id' names, by the source's foreign key"
+        in result.notes
+    )
+
+
+async def test_a_table_waits_for_those_it_refers_to(linked: Any) -> None:
+    """While the orders are still to be mapped, nothing is proposed, stored or asked of a model; once the workflow
+    waits no longer, the table is mapped without the link, and the note says why."""
+    h = linked("order_items")
+    h.conn.unmapped = {"orders"}
+    inp = h.inp(LINES)
+    waiting = await h.run(dataclasses.replace(inp, wait=True))
+    assert waiting == MappingResult(LINES, WAITING)
+    assert (h.conn.specs, h.conn.events, published(h), h.provider.requests) == ([], [], [], [])
+    result = await h.run(inp)
+    assert result.status == "DRAFT" and h.provider.requests
+    assert "'order_id': refers to 'orders', which has no mapping to link to" in result.notes
+    assert "order_id" not in h.conn.specs[-1]["spec"]["fields"]
+
+
+async def test_a_table_does_not_wait_for_one_that_waits_for_it(linked: Any) -> None:
+    h = linked("orders")
+    h.conn.batch_keys = [("orders", "customers"), ("customers", "orders")]
+    h.conn.unmapped = {"customers"}
+    assert (await h.run(dataclasses.replace(h.inp(ORDERS), wait=True))).status == WAITING  # the later name
+    h.conn.batch_keys = [("orders", "zones"), ("zones", "orders")]
+    assert (await h.run(dataclasses.replace(h.inp(ORDERS), wait=True))).status == "DRAFT"
+
+
+async def test_a_persons_decision_reaches_the_tables_that_refer_to_it(
+    linked: Any, dictionary: dict[str, Any]
+) -> None:
+    """The orders were accepted while the customers waited: the person says that they are parties, each order gets its
+    customer in the same transaction, what was carried from it follows, and core is rebuilt from the first batch
+    that holds orders."""
+    h = linked("customers")
+    draft = stored(h.conn, CUSTOMERS, "party", "DRAFT", name='trim(col("full_name"))')
+    orders = stored(h.conn, ORDERS, "order", ordered_at=PLACED)
+    later = stored(h.conn, str(uuid.uuid4()), "order", ordered_at=PLACED)
+    later["carried_from"] = orders["id"]
+    lines = stored(h.conn, LINES, "order_line", order_id='ref_of(order, "orders", trim(col("order_id")))')
+    result = await record(h, str(draft["id"]), "accept")
+    assert result == DecisionResult(
+        str(draft["id"]), "decided", "ACCEPTED", CUSTOMERS, 1, "", str(BATCH), str(EARLIER)
+    )
+    [new] = [s for s in h.conn.specs if s["dataset_id"] == uuid.UUID(ORDERS) and s["status"] in LIVE]
+    assert (orders["status"], lines["status"]) == ("SUPERSEDED", "AUTO_ACCEPTED")  # lines name no customer
+    assert (new["version"], new["proposed_by"], new["decided_by"]) == (2, relink.PROPOSER, store.ACTOR)
+    assert new["spec"]["fields"] == {
+        "ordered_at": {"expr": PLACED, "confidence": 1.0},
+        "party_id": {"expr": FILLED, "confidence": 1.0},
+    }
+    assert mapping_spec_errors(new["spec"], dictionary) == []
+    copies = [s for s in h.conn.specs if s.get("carried_from") == new["id"]]
+    assert [(s["dataset_id"], s["status"]) for s in copies] == [(later["dataset_id"], "AUTO_ACCEPTED")]
+    assert later["status"] == "SUPERSEDED"
+    [followed] = [e for e in h.conn.events if e[2] == relink.ACTION]
+    assert (followed[0], followed[1], followed[4]) == ("user", str(PERSON), str(draft["id"]))
+    assert json.loads(followed[5]) == {"batch_id": str(EARLIER), "tables": 1, "versions": [str(new["id"])]}
+    assert published(h)[-1] == {
+        "type": ACCEPTED_EVENT,
+        "dataset_id": ORDERS,
+        "spec_id": str(new["id"]),
+        "version": 2,
+        "status": "AUTO_ACCEPTED",
+    }
+    assert len(h.recorded) == 1  # one TPS version for all of it
+    written, sent = len(h.conn.specs), len(published(h))
+    assert await record(h, str(draft["id"]), "accept") == result  # a retry: the same answer, nothing written
+    assert (len(h.conn.specs), len(published(h)), len(h.recorded)) == (written, sent, 1)
+
+
+async def test_what_a_person_accepted_is_theirs(linked: Any) -> None:
+    """Its reference no longer holds: the rows are loaded again, so that they say so (``compiler.broken``), and the
+    mapping itself waits for the person."""
+    h = linked("customers")
+    live = stored(h.conn, CUSTOMERS, "party", "ACCEPTED", name='trim(col("full_name"))')
+    orders = stored(h.conn, ORDERS, "order", "ACCEPTED", ordered_at=PLACED, party_id=FILLED)
+    people = stored(h.conn, CUSTOMERS, "person", "DRAFT", full_name='trim(col("full_name"))')
+    result = await record(h, str(people["id"]), "accept")
+    assert (result.superseded, result.rebuild_from) == (str(live["id"]), str(EARLIER))
+    assert (orders["status"], len(h.conn.specs)) == ("ACCEPTED", 3)
+    [followed] = [e for e in h.conn.events if e[2] == relink.ACTION]
+    assert json.loads(followed[5]) == {"batch_id": str(EARLIER), "tables": 1, "versions": []}
+
+
+async def test_a_decision_that_changes_no_reference_reaches_nothing(linked: Any) -> None:
+    h = linked("customers")
+    stored(h.conn, CUSTOMERS, "party", "ACCEPTED", name='trim(col("full_name"))')
+    stored(h.conn, ORDERS, "order", ordered_at=PLACED, party_id=FILLED)
+    renamed = stored(h.conn, CUSTOMERS, "party", "DRAFT", name='trim(col("phone"))')
+    result = await record(h, str(renamed["id"]), "accept")
+    assert result.rebuild_from == "" and len(h.conn.specs) == 3
+    assert not [e for e in h.conn.events if e[2] == relink.ACTION]
+    assert await record(h, str(renamed["id"]), "accept") == result
+
+
+async def test_a_version_that_would_not_compile_is_not_written(
+    linked: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    h = linked("customers")
+    draft = stored(h.conn, CUSTOMERS, "party", "DRAFT", name='trim(col("full_name"))')
+    orders = stored(h.conn, ORDERS, "order", ordered_at=PLACED)
+    monkeypatch.setattr(relink.spec, "dry_run", lambda *_, **__: ("/fields/party_id: no",))
+    result = await record(h, str(draft["id"]), "accept")
+    assert (result.status, result.rebuild_from, orders["status"]) == ("ACCEPTED", "", "AUTO_ACCEPTED")

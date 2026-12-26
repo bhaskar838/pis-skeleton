@@ -9,7 +9,7 @@ and a credit as a positive one. ``ISDEEMEDPOSITIVE`` only says on which side of 
 discount typed on the credit side of a sale is a negative amount there, and a debit (version 3; versions 1 and 2 went
 by the flag). The line's debit or credit is the amount without its sign, and the other side is 0. An amount in
 another currency ends in what it is in the books' (``-$ 500.00 @ 82.50/$ = -41250.00``), which is the one read. The
-voucher and the ledger are references to other streams' records, which a spec cannot write (P5-Q10). A line read over
+voucher and the ledger are references to other streams' records, which no template writes yet (P5-Q18). A line read over
 the Bridge has a key of its own; in a file nothing tells it apart from another line of its voucher, so the rules key
 it by a hash of its values, and a person checks it.
 

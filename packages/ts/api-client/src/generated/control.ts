@@ -3685,6 +3685,12 @@ export interface components {
              */
             dataset_id: string;
             /**
+             * Relinked
+             * @description Whether rows of other tables that refer to this one's are loaded again, as the records they refer to are made otherwise than before.
+             * @default false
+             */
+            relinked: boolean;
+            /**
              * Spec Id
              * Format: uuid
              */
@@ -3850,7 +3856,7 @@ export interface components {
         };
         /**
          * EditableSpec
-         * @description What a person writes in the Workbench (contracts/mapping_spec.v2.json, without the dataset, version, status,
+         * @description What a person writes in the Workbench (contracts/mapping_spec.v3.json, without the dataset, version, status,
          *     provenance and confidences, which the worker sets). The worker checks the rest as the compiler will.
          */
         EditableSpec: {

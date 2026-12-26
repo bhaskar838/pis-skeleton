@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import secrets
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -42,6 +42,7 @@ from dcs_contracts.workflows import (
     DecideInput,
     DryRunInput,
     MapDatasetInput,
+    MappingResult,
     ProfileBatchInput,
     RegisterBatchInput,
     TransformInput,
@@ -50,7 +51,7 @@ from dcs_model_gateway import ModelGateway
 from dcs_model_gateway.providers.fake import FakeProvider
 from dcs_vault import Vault
 from mapping_worker import embeddings
-from mapping_worker.activities import ControlFacts, MappingActivities
+from mapping_worker.activities import WAITING, ControlFacts, MappingActivities
 from mapping_worker.calibration import Calibration
 from mapping_worker.prompting import echo_draft
 from mapping_worker.similarity import EntityIndex
@@ -58,6 +59,10 @@ from ref_tools import manifest, tool_ids
 from transform_worker.activities import TransformActivities
 
 PROFILE = {"industry": "retail.d2c", "business_model": "product_sales", "goals": ["sales_growth"]}
+LINES_HELD = (  # an order's lines, and those whose order is not in core
+    "SELECT count(*), count(*) FILTER (WHERE o.id IS NULL), count(DISTINCT l.order_id) FROM core.order_line l "
+    'LEFT JOIN core."order" o ON o.id = l.order_id'
+)
 
 
 @dataclass(frozen=True)
@@ -180,6 +185,24 @@ class Table:
     notes: list[str]
 
 
+async def in_turn(
+    dataset_ids: Iterable[str], mapped: Callable[[str], Awaitable[MappingResult]]
+) -> AsyncIterator[tuple[str, MappingResult]]:
+    """Each dataset with its mapping, as the ``MappingWorkflow``s of a batch come to them: one that refers to a table
+    still to be mapped is asked for again (ADR-0193)."""
+    left = list(dataset_ids)
+    while left:
+        waiting = []
+        for dataset_id in left:
+            result = await mapped(dataset_id)
+            if result.status == WAITING:
+                waiting.append(dataset_id)
+            else:
+                yield dataset_id, result
+        assert len(waiting) < len(left), "tables wait for each other"
+        left = waiting
+
+
 async def synced(w: Workers, o: Owner, source_id: str) -> dict[str, Table]:
     """A sync the owner asks for, as ``SyncSourceWorkflow``, ``MappingWorkflow`` and ``TransformWorkflow`` run it."""
     await o.call("POST", f"/v1/sources/{source_id}/sync", 202)
@@ -200,10 +223,13 @@ async def synced(w: Workers, o: Owner, source_id: str) -> dict[str, Table]:
     await run.run(w.sync.finish, FinishInput(inp, "succeeded", None, {"batch_id": batch.batch_id}))
     profiled = await run.run(w.registry.profile_batch, ProfileBatchInput(o.id, o.tenant, batch.batch_id))
 
+    async def map_one(dataset_id: str) -> MappingResult:
+        inp = MapDatasetInput(o.id, o.tenant, dataset_id, str(uuid.uuid4()), wait=True)
+        result: MappingResult = await run.run(w.mapper.map_dataset, inp)
+        return result
+
     found: dict[str, Table] = {}
-    for dataset_id in profiled.dataset_ids:
-        spec_id = str(uuid.uuid4())
-        mapped = await run.run(w.mapper.map_dataset, MapDatasetInput(o.id, o.tenant, dataset_id, spec_id))
+    async for dataset_id, mapped in in_turn(profiled.dataset_ids, map_one):
         status = mapped.status
         if mapped.spec_id is not None:
             dry = await run.run(w.loader.dry_run_spec, DryRunInput(o.id, o.tenant, mapped.spec_id))

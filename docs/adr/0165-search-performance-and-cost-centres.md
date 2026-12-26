@@ -27,7 +27,7 @@ migration, the views, the dictionary and the TypeScript types are generated.
 - **`query` is not personal data** in the CBM. Google leaves out queries that few people made, to protect who made them,
   and what is left is what tools need to read. The profiler still masks a value that looks personal before any prompt.
 - **`parent_name`** is what the source says; **`parent_cost_centre_id`** waits for links between rows, as a ledger's
-  parent does (P5-Q10).
+  parent does (P5-Q10; since ADR-0193 a template could write it: P5-Q18).
 - A journal line's split over cost centres stays in Bronze until Phase 7 (P5-Q6).
 
 ### 2. Search Console's template, and the country's code

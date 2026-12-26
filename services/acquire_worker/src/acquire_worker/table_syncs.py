@@ -377,7 +377,15 @@ class TableSyncActivities:
         place = {c.name: n for n, c in enumerate(run.chosen)}
         outcomes.sort(key=lambda o: place.get(o.stream, len(place)))  # as the owner has them
         return await self.sync.close_tables(
-            batch, run.spec, chosen, run.states, outcomes, run.started, run.consent, inp.workflow_id
+            batch,
+            run.spec,
+            chosen,
+            run.states,
+            outcomes,
+            run.started,
+            run.consent,
+            inp.workflow_id,
+            list(run.found.values()),
         )
 
     @staticmethod

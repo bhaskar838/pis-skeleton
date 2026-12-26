@@ -3,11 +3,12 @@
 ``parse`` reads an expression, ``check`` types it against a dataset's columns and a CBM field, and
 ``compile_expr`` turns it into DuckDB or Postgres SQL whose values are bound parameters. ``install`` gives the
 statements that create the ``dsl_*`` helpers the SQL calls. ``FUNCTIONS`` names every function (ADR-0043, ADR-0064).
-``lookup`` reads another dataset through ``lookup_table`` and ``with_lookups`` (ADR-0065). Nothing in an expression
-is evaluated by Python.
+``lookup`` reads another dataset through ``lookup_table`` and ``with_lookups`` (ADR-0065). ``reference`` reads what a
+field that refers to another record is written as (ADR-0193). Nothing in an expression is evaluated by Python.
 """
 
 from dcs_dsl.checker import FUNCTIONS, MAX_WEIGHT, Lookup, Typed, check
+from dcs_dsl.references import Reference, key_shape, over, ref_of, reference
 from dcs_dsl.sql import (
     DUCKDB,
     Compiled,
@@ -39,16 +40,21 @@ __all__ = [
     "Map",
     "Name",
     "Params",
+    "Reference",
     "Typed",
     "assignable",
     "check",
     "compile_expr",
     "for_field",
     "install",
+    "key_shape",
     "lookup_relation",
     "lookup_table",
+    "over",
     "parse",
     "postgres",
+    "ref_of",
+    "reference",
     "to_sql",
     "unparse",
     "with_lookups",

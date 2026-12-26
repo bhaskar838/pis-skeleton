@@ -7,6 +7,10 @@ the CBM field it fills. Whatever the whole spec must also satisfy (keys, enum va
 entities the spec creates) is checked when the version is saved or dry-run. Nothing in the expression is evaluated:
 it is parsed and typed, and the completions only read the text before the cursor.
 
+A field that refers to a record takes a reference: ``ref(entity)``, the record this row makes, or ``ref_of(entity,
+"stream", key)``, the one a row of another table makes (ADR-0193), whose key is typed like any expression. Whether that
+table's mapping makes such a record is the dry run's to say.
+
 The datasets are looked up in the tenant's own database as ``<tenant>_ro``; another organisation's dataset is not
 found. The route reads only, so it is a POST for its body's sake.
 
@@ -28,7 +32,7 @@ from data_api.deps import StateDep, TenantDep
 from dcs_cbm.entities import CBM
 from dcs_cbm.model import FieldType
 from dcs_common.problem import PROBLEM_RESPONSES, ProblemError, not_found
-from dcs_dsl import MAX_WEIGHT, Call, DslError, DslType, Name, check, for_field, parse
+from dcs_dsl import MAX_WEIGHT, DslError, DslType, Reference, check, for_field, parse, reference
 from dcs_dsl.catalog import complete
 
 router = APIRouter(prefix="/v1/dsl", tags=["dsl"], responses=PROBLEM_RESPONSES)
@@ -132,20 +136,14 @@ def _target(entity: str | None, field: str | None) -> tuple[DslType | None, str 
     return for_field(spec.type), spec.spec.ref if spec.type is FieldType.REF else None
 
 
-def _ref(expr: str) -> str | None:
-    """``ref(entity)``: the entity (a ref field's whole expression); anything else: None."""
+def _ref(expr: str) -> Reference | None:
+    """The reference that the whole expression is; None for any other. ``DslError`` for a ``ref_of`` that is not
+    written as one."""
     try:
         tree = parse(expr)
     except DslError:
-        return None
-    if (
-        isinstance(tree, Call)
-        and tree.name == "ref"
-        and len(tree.args) == 1
-        and isinstance(tree.args[0], Name)
-    ):
-        return tree.args[0].name
-    return None
+        return None  # ``check`` says what is wrong with it
+    return reference(tree)
 
 
 @router.post(
@@ -188,22 +186,23 @@ async def validate(body: ValidateIn, t: TenantDep, s: StateDep) -> ValidateOut:
                 for c in offered.items
             ],
         )
-    ref = _ref(body.expr)
-    if ref is not None:  # a ref field: the row the spec creates for that entity
-        fits = ref_to is not None and ref == ref_to
-        problem = (
-            None if fits else ExprProblem(message=f"ref({ref}) does not fit this field", line=1, column=1)
-        )
-        return ValidateOut(
-            valid=fits,
-            type=str(DslType.UUID) if fits else None,
-            expected=expected,
-            weight=None,
-            max_weight=MAX_WEIGHT,
-            problem=problem,
-            completions=completions,
-        )
     try:
+        ref = _ref(body.expr)
+        if ref is not None:  # the ID of a record: the compiler makes it, not an expression
+            if ref.entity != ref_to:
+                said = f"ref({ref.entity})" if ref.stream is None else f"ref_of({ref.entity}, ...)"
+                raise DslError(f"{said} does not fit this field", 1, 1)
+            if ref.key is not None:
+                check(ref.key, dict.fromkeys(columns, DslType.TEXT), DslType.TEXT, lookups)
+            return ValidateOut(
+                valid=True,
+                type=str(DslType.UUID),
+                expected=expected,
+                weight=None,
+                max_weight=MAX_WEIGHT,
+                problem=None,
+                completions=completions,
+            )
         typed = check(body.expr, dict.fromkeys(columns, DslType.TEXT), target, lookups)
     except DslError as exc:
         return ValidateOut(

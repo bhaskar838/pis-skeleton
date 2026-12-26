@@ -78,6 +78,28 @@ class Unpivot:
 
 
 @dataclass(frozen=True)
+class ForeignKey:
+    """A foreign key the source declares between two of its streams, as the batch's manifest names it (ADR-0193)."""
+
+    columns: tuple[str, ...]  # of this dataset, as Bronze names them
+    stream: str  # the stream they refer to: another of the source's, or this one
+    referred: tuple[
+        str, ...
+    ]  # the columns of that stream's key, in the same order and in the source's own names
+
+
+@dataclass(frozen=True)
+class Link:
+    """A foreign key and what the mapping of the stream it refers to makes: enough to write a reference."""
+
+    stream: str
+    columns: tuple[str, ...]  # of this dataset
+    entities: tuple[str, ...]  # what a row of the stream creates
+    key: str  # that stream's source key, read from these columns (Transform DSL)
+    sure: bool = True  # False: a person has yet to decide what the stream's rows are
+
+
+@dataclass(frozen=True)
 class Dataset:
     dataset_id: str
     name: str  # the stream (sheet or table name): a hint of what its rows are
@@ -91,6 +113,8 @@ class Dataset:
     parser: str | None = None  # the parser family it came from (``tally``): templates bound to one read it
     # the columns the source itself says tell its rows apart (a database table's key, an API record's), if it does
     key: tuple[str, ...] = ()
+    foreign: tuple[ForeignKey, ...] = ()  # the foreign keys the source declares for it
+    links: tuple[Link, ...] = ()  # those to other streams whose mapping is known (``links.resolved``)
 
     @property
     def source_columns(self) -> tuple[str, ...]:

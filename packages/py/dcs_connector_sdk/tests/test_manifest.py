@@ -11,6 +11,7 @@ import pytest
 
 from dcs_connector_sdk.bronze import BronzeTable, BronzeWriter
 from dcs_connector_sdk.manifest import StoredTable, api_manifest, database_manifest, timestamp
+from dcs_connector_sdk.sql.nested import keyed
 from dcs_connector_sdk.sql.testing import SPEC
 from dcs_connector_sdk.state import StreamState
 from dcs_contracts.manifest import ManifestError
@@ -100,7 +101,7 @@ def test_a_table_of_another_connectors_stream_is_refused(tmp_path: Path, acme_cl
         _manifest(acme_cls, _stored_any(writer.finish(out)))
 
 
-def _database(stored: list[StoredTable], states: dict[str, StreamState]) -> Any:
+def _database(stored: list[StoredTable], states: dict[str, StreamState], links: Any = None) -> Any:
     return database_manifest(
         batch_id=BATCH,
         tenant_id=TENANT,
@@ -112,6 +113,7 @@ def _database(stored: list[StoredTable], states: dict[str, StreamState]) -> Any:
         states=states,
         producer=PRODUCER,  # type: ignore[arg-type]
         consent_record_id=None,
+        links=links,
     )
 
 
@@ -138,6 +140,39 @@ def test_a_database_batchs_tables_take_their_key_and_cursor_from_their_states(tm
     assert "primary_key" not in by_name["audit_log-tags"]
     with pytest.raises(ValueError, match="does not have"):  # a table that was read always has a state
         _database(stored, {"orders": states["orders"]})
+
+
+def test_a_database_batch_says_whose_rows_a_tables_rows_belong_to(tmp_path: Path) -> None:
+    """ADR-0193: the tables' foreign keys, and whose list an item of a document is in."""
+    (work := tmp_path / "w").mkdir()
+    (out := tmp_path / "o").mkdir()
+    writer = BronzeWriter(work, parser="lite/1.0.0")
+    order = {"id": 1, "lines": [{"sku": "a", "taxes": [{"rate": 9}]}]}
+    writer.add("orders", [keyed(order, ("id",))], page=1)
+    writer.add("visits", [keyed({"day": "2026-12-01", "no": 1, "tags": ["a"]}, ("day", "no"))], page=1)
+    writer.add("payments", [{"id": 7, "order_id": 1}], page=1)
+    stored = _stored_any(writer.finish(out))
+    states = {
+        "orders": StreamState(key=("id",)),
+        "visits": StreamState(key=("day", "no")),
+        "payments": StreamState(key=("id",)),
+    }
+    paid = {"columns": ["order_id"], "stream": "orders", "referred_columns": ["id"]}
+    doc = _database(stored, states, {"payments": [paid]})
+    assert doc["manifest_version"] == "2.0"
+    assert {s["stream"]: s.get("foreign_keys") for s in doc["streams"]} == {
+        "orders": None,
+        "orders-lines": [{"columns": ["_parent_key"], "stream": "orders", "referred_columns": ["id"]}],
+        "orders-lines-taxes": [
+            {"columns": ["_parent_key"], "stream": "orders-lines", "referred_columns": ["_key"]}
+        ],
+        "visits": None,
+        "visits-tags": None,  # its owner's key is two columns, in one text
+        "payments": [paid],
+    }
+    # an older reader is not asked to read what a batch does not say
+    alone = [t for t in stored if t.table.stream == "payments"]
+    assert _database(alone, {"payments": states["payments"]})["manifest_version"] == "1.0"
 
 
 def test_two_tables_of_one_dataset_name_are_refused(tmp_path: Path, acme_cls: Any) -> None:

@@ -1,4 +1,4 @@
-"""Ingestion Manifest v1: the schema accepts what §17.1 describes and nothing else (P1-T10, ADR-0017)."""
+"""Ingestion Manifest: the schemas accept what §17.1 describes and nothing else (P1-T10, ADR-0017; v2, ADR-0193)."""
 
 from __future__ import annotations
 
@@ -86,14 +86,62 @@ def file_manifest() -> dict[str, Any]:
     }
 
 
-def test_the_package_ships_the_contract_unchanged() -> None:
-    shipped = Path(m.__file__).parent / "schemas" / m.SCHEMA_FILE
-    assert shipped.read_bytes() == (ROOT / "contracts" / m.SCHEMA_FILE).read_bytes(), "run make codegen"
+def database_manifest() -> dict[str, Any]:
+    """An order's lines, whose database declares which order each belongs to."""
+    doc = api_manifest() | {"manifest_version": "2.0", "channel": "DATABASE"}
+    doc["connector"] = {"id": "postgres", "version": "1.0.0"}
+    doc["streams"][0] |= {
+        "stream": "order_items",
+        "primary_key": ["order_id", "line_no"],
+        "foreign_keys": [{"columns": ["order_id"], "stream": "orders", "referred_columns": ["id"]}],
+    }
+    return doc
+
+
+def test_the_package_ships_the_contracts_unchanged() -> None:
+    for version, name in m.VERSIONS.items():
+        shipped = Path(m.__file__).parent / "schemas" / name
+        assert shipped.read_bytes() == (ROOT / "contracts" / name).read_bytes(), "run make codegen"
+        assert m.schema(version)["properties"]["manifest_version"] == {"const": version}
     assert m.schema()["$id"] == m.SCHEMA_ID
-    assert m.schema()["properties"]["manifest_version"] == {"const": m.MANIFEST_VERSION}
+    assert list(m.VERSIONS)[-1] == m.LATEST
 
 
-@pytest.mark.parametrize("build", [api_manifest, file_manifest])
+def test_v2_is_v1_with_the_foreign_keys_of_a_stream() -> None:
+    v1, v2 = m.schema("1.0"), m.schema("2.0")
+    for name, rule in v1["properties"].items():
+        assert name == "manifest_version" or v2["properties"][name] == rule, name
+    assert set(v2["properties"]) == set(v1["properties"]) and v2["required"] == v1["required"]
+    assert set(v2["$defs"]) - set(v1["$defs"]) == {"foreign_key"}
+    stream = dict(v2["$defs"]["stream"]["properties"])
+    assert stream.pop("foreign_keys") and stream == v1["$defs"]["stream"]["properties"]
+    assert v2["$defs"]["stream"]["required"] == v1["$defs"]["stream"]["required"]
+
+
+def test_only_what_says_a_foreign_key_is_written_as_v2() -> None:
+    doc = database_manifest()
+    assert m.version_for(doc["streams"]) == "2.0"
+    assert m.version_for(api_manifest()["streams"]) == m.version_for([]) == "1.0"
+    assert m.manifest_errors(doc | {"manifest_version": "1.0"}) == ["/streams/0: additionalProperties"]
+
+
+@pytest.mark.parametrize(
+    ("key", "error"),
+    [
+        ({"stream": "Orders"}, "/streams/0/foreign_keys/0/stream: pattern"),
+        ({"columns": []}, "/streams/0/foreign_keys/0/columns: minItems"),
+        ({"columns": ["a", "a"]}, "/streams/0/foreign_keys/0/columns: uniqueItems"),
+        ({"referred_columns": [""]}, "/streams/0/foreign_keys/0/referred_columns/0: minLength"),
+        ({"on_delete": "cascade"}, "/streams/0/foreign_keys/0: additionalProperties"),
+    ],
+)
+def test_a_foreign_key_that_is_none_is_refused(key: dict[str, Any], error: str) -> None:
+    doc = database_manifest()
+    doc["streams"][0]["foreign_keys"][0] |= key
+    assert m.manifest_errors(doc) == [error]
+
+
+@pytest.mark.parametrize("build", [api_manifest, file_manifest, database_manifest])
 def test_valid_manifests_pass(build: Any) -> None:
     doc = build()
     assert m.manifest_errors(doc) == []

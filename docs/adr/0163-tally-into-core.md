@@ -99,7 +99,8 @@ day once the owner sets an earlier one. The numbers do not count as read until i
 
 ## Consequences
 - A line's voucher and ledger, and a voucher's party, are not linked yet: a mapping writes references only to what it creates
-  (P5-Q10, which this makes more pressing). Their names and keys are in `attributes` and Bronze.
+  (P5-Q10, which this makes more pressing). Their names and keys are in `attributes` and Bronze. *A mapping can refer to
+  another table's records since ADR-0193; Tally's templates do not yet: P5-Q18.*
 - A voucher deleted in Tally stays in core (P5-Q12), as a deleted record of an API does (P4-Q5).
 - TallyPrime 3 and later write addresses and GST registrations in lists with dates. They are in Bronze as tables of their own,
   not in the party's address yet: they too need a link from one table to another.

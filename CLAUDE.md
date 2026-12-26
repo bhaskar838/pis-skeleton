@@ -36,7 +36,8 @@ Commit format: conventional commits.
   SQL with `dsl_*` helpers (`install()`); every function needs cases in `examples.py`, which both engines run, and a
   place in `test_properties.py`'s generator. Patterns go through `regex.py`'s subset, which both engines read alike.
   Tenant DBs get the helpers from a tenant migration, and a released helper never changes its body: a new body gets a
-  new name (ADR-0044)
+  new name (ADR-0044). `references.py` (ADR-0193): `ref(entity)` and `ref_of(entity, "stream", key)`, a field's whole
+  expression and no functions; `key_shape` says whether two keys write the same text
 - `packages/py/dcs_transform` — compiles an accepted Mapping Spec (one DuckDB query per entity) and loads Bronze
   parts into `core` and `core_quarantine` (ADR-0046); core IDs are UUIDv8 over the source record's identity, pinned
   by a golden test (ADR-0045). Dimensions keep SCD-2 versions; facts are one row per record, updated in place, and
@@ -45,6 +46,9 @@ Commit format: conventional commits.
   values, may leave the process. Mapping Spec v2 (ADR-0065) adds `unpivot` (wide columns become rows first) and
   `lookups`: other committed datasets, pinned by ID, made into DuckDB tables by `CompiledSpec.stage_lookups` before
   the entity queries; each lookup's value is computed once per row (`dcs_dsl.with_lookups`), never inside a helper.
+  v3 (ADR-0193) adds `ref_of`: the core ID another stream of the same source gives a row, computed and never looked up;
+  `links.py` says whether that stream's live mapping still makes it (`ParentSpec`), and a load leaves a reference that
+  no longer holds empty (`broken_links` in the audit).
   `tps` keeps the tenant's Tenant Pipeline Spec versions (`mapping.tps_version`: a semver and a hash of what
   the live specs compute; a new version whenever they change, in the same transaction; `restore` writes
   forward), and `replay` rebuilds core from Bronze with one, in one transaction: a rewind, then the ordinary
@@ -119,7 +123,8 @@ Commit format: conventional commits.
   server's after the engine's `before_tls`, and `PINS_ANY` says whether its driver can pin one a CA signed. An engine
   may read its own catalog (`catalogue`, `reflect`) and say what a key is ordered by (`ordered`);
   `discovery.identifies`: which unique index may serve as a key (never a partial one or one over an expression)
-  (ADR-0171). `sql/dictionary.py` (ADR-0185) is such a catalog for every engine that reads its own: `Asked` puts the
+  (ADR-0171). `sql/links.py` (ADR-0193): the foreign keys between the owner's tables that a manifest (v2) names, only
+  where both sides write a value alike (`written_as`: a new engine's type names go there). `sql/dictionary.py` (ADR-0185) is such a catalog for every engine that reads its own: `Asked` puts the
   rows of its queries together (`index_name`, `place` ...), and `Declared` is a column's type in the server's words,
   with how it is asked for and bound. `SELECTS_ONLY`: the session refuses to send anything but a `SELECT` (the engine's
   own words in `own_statements`), where a read-only transaction is not enough; `release` and `between_pages`: a
@@ -216,6 +221,12 @@ Commit format: conventional commits.
   truth for research data: never `FULL` without `verified_source` and `verified_at`; an entry without them is a
   hypothesis. `docs/research/connector_coverage.md` is written from them (`scripts/catalog_coverage.py`, `make
   codegen`; a test fails when it differs)
+- `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
+  (catalog entry v1; internal data, not a contract) and against each other (the ID is the file's name; no name for
+  two systems), shipped in the image (`DCS_CATALOG_DIR`) and loaded by bootstrap at every deploy. The seeds are the
+  truth for research data: never `FULL` without `verified_source` and `verified_at`; an entry without them is a
+  hypothesis. `docs/research/connector_coverage.md` is written from them (`scripts/catalog_coverage.py`, `make
+  codegen`; a test fails when it differs)
 - `engine/reference_tools` — the reference tools (§7.7, ADR-0084), deliberately trivial: `ref_tools.<name>` holds a
   tool's `@run` handler and `ref_tools/manifests/ref.<name>.json` its manifest, checked against the CBM by
   `test_manifests.py`. One `Dockerfile` builds an image per tool (`--build-arg TOOL=<name>`); `smoke.sh` runs one as
@@ -246,7 +257,8 @@ Commit format: conventional commits.
     Type `networks` (ADR-0166): public addresses or small ranges; `wheels.egress_addresses_<region>` are those S-04 asks
     owners to let in
   - `world.py` + `regions.py` — four-region world map and sign-up country rules (ADR-0012)
-  - `mappings.py` — a person's mapping decision (ADR-0063) and edit (ADR-0072): the API never opens a tenant DB,
+  - `mappings.py` — a person's mapping decision (ADR-0063; `relinked` when it reaches other tables, ADR-0193) and edit
+    (ADR-0072; tests seed a database's linked tables with `testing.seed_tables`): the API never opens a tenant DB,
     so it runs `MappingDecisionWorkflow` or `MappingEditWorkflow` on queue `mapping` and waits
     (`WorkflowStarter.execute`; tests give `InlineWorkflows.handlers` the answer); the Workbench's live dry run is
     `MappingTrialWorkflow` on queue `dry-run` (ADR-0073)
@@ -433,6 +445,12 @@ Commit format: conventional commits.
   - `run_files.py` (ADR-0151): `RunFilesWorkflow`, daily, deletes tool-run files older than the panel's
     `engine_bay.run_file_days`; `source_schedules.syncs_under_way` counts an org's API syncs against
     `wheels.max_concurrent_syncs` (the sync route's 409 `syncs-busy`, a firing's `org_busy`)
+  - `catalog.py` + `routers/catalog.py` — the connector catalog (ADR-0128, migration 0023): `read` checks the
+    seeds, `load` writes them as the owner in platform scope (a dropped entry stays, `in_release` false; `enabled`
+    is the operator's and never loaded); `GET /v1/catalog` matches `q` by trigram over each entry's `names` and text
+    search over its words, `GET /v1/catalog/{id}` names a connector only when an active `connector_version` ships
+    it. `catalog_candidate`: names the catalog did not know (P4-T3 writes them). The test cluster loads the
+    release's seeds (`testing.bootstrap_cluster(catalog=...)`)
   - `keys.py` (`build_key_service`) and `consent_records.py` (`record_at`) import no route or workflow code, so
     workers that may not reach `tenant_rw` (the acquire worker) use them
 - `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`. The Model explorer's
@@ -574,7 +592,10 @@ Commit format: conventional commits.
   model` fetches it for tests). Then the model through the gateway (`prompting`, metadata only; it breaks the
   classifier's ties; each field it writes is typed, and mended from the rules when it does not fit, ADR-0080), then
   `spec` compiles and decides (τ_auto), after `customers` gives a row that creates a person and a membership its
-  party, the customer (ADR-0101). Confidence is calibrated (`calibration.json`, ADR-0061); what only the
+  party, the customer (ADR-0101). `links` (ADR-0193) writes a table's declared foreign keys as `ref_of`, above what the
+  rules and the model say; such a table is mapped after those it refers to (`WAITING`, asked again by the workflow), and
+  a person's acceptance moves the references of the tables DCS accepted itself (`relink`, then a replay from the first
+  batch concerned). Confidence is calibrated (`calibration.json`, ADR-0061); what only the
   model proposed is capped below τ_auto. `tests/mapping_benchmark` measures classification and field F1 and
   replays the step on the corpus, its look-alike traps (`f_lookalikes`) included, against
   `fixtures/corpus/labels.json` and a recorded model run (ADR-0059, ADR-0061, ADR-0080): keep its floors; it fails

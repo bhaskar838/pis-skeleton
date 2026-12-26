@@ -98,6 +98,7 @@ function actions(extra: Partial<WorkbenchActions> = {}): WorkbenchActions {
         version: 2,
         status: decision === "accept" ? ("ACCEPTED" as const) : ("REJECTED" as const),
         superseded: decision === "accept" ? "spec-1" : null,
+        relinked: false,
       },
     })),
     replay: vi.fn(async (v: string | null) => ({ ok: true as const, started: { workflow_id: "wf:replay:t:x", tps_version: v } })),
@@ -134,6 +135,14 @@ describe("the Workbench", () => {
     fireEvent.click(screen.getByRole("button", { name: "Accept version 2" }));
     await waitFor(() => expect(screen.getByText(/replaces the live version/)).toBeInTheDocument());
     expect(props.actions.decide).toHaveBeenCalledWith(DATASET.id, "spec-2", "accept");
+  });
+
+  it("says when the tables that refer to an accepted one are loaded again (ADR-0193)", async () => {
+    const decided = { spec_id: "spec-2", dataset_id: DATASET.id, version: 2, status: "ACCEPTED" as const };
+    const decide = vi.fn(async () => ({ ok: true as const, decided: { ...decided, superseded: null, relinked: true } }));
+    bench({ actions: actions({ decide }) });
+    fireEvent.click(screen.getByRole("button", { name: "Accept version 2" }));
+    expect(await screen.findByText(/loaded into the business model now\. The tables that refer to it are/)).toBeInTheDocument();
   });
 
   it("saves an edit as a new version on top of the latest", async () => {

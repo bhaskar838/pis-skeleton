@@ -47,7 +47,8 @@ engine says nothing of what a table holds. Templates for known products' databas
   fails the dry run, as it does for a sheet, and a person says once what it means. Later syncs carry the answer.
 - **A row that names its parent in another table waits.** An order's lines need their order, which is another table's
   row, and a spec writes references only to records it creates. This is the corpus' own limit (P2-Q10) and Phase 7's
-  work, but a database declares its foreign keys, which would make the reference exact: P5-Q10.
+  work, but a database declares its foreign keys, which would make the reference exact: P5-Q10. *Since ADR-0193 such a
+  table is linked by its foreign keys and loads.*
 - A customer list the rules and the similarity disagree on waits for a person, as a sheet does.
 - Core IDs of datasets mapped before this decision do not change: their mappings stand and are carried.
 

@@ -623,3 +623,85 @@ async def test_carried_versions_follow_the_mapping_they_copy(
     assert [(p.dataset_id, p.spec_id) for p in begun.plan] == [(first, a3), (second, c5)]
     kabir = core_id(t.id, "person", members.source, members.stream, "M5")
     assert [p[1] for p in await pipe.people() if p[0] == kabir] == ["Kabir"]
+
+
+ORDER: dict[str, Any] = {
+    "mapping_spec_version": "3.0",
+    "dataset_id": "0b9e6c1a-4f2d-4c1e-9a7b-3d5e8f1a2b3c",
+    "target_entity": "order",
+    "version": 1,
+    "status": "AUTO_ACCEPTED",
+    "source_pk": 'trim(col("id"))',
+    "fields": {
+        "number": {"expr": 'col("id")'},
+        "ordered_at": {"expr": 'parse_datetime(col("at"), "%Y-%m-%d %H:%M:%S", "UTC")'},
+    },
+    "provenance": {"proposer": "rules:v1"},
+}
+ORDER_LINE: dict[str, Any] = ORDER | {
+    "target_entity": "order_line",
+    "fields": {
+        "order_id": {"expr": 'ref_of(order, "orders", trim(col("order_id")))'},
+        "quantity": {"expr": 'cast(col("qty"), decimal)'},
+    },
+}
+
+
+async def test_a_line_refers_to_its_order_whatever_loads_first(pipe: Pipeline, members: Any) -> None:
+    """References between two tables of one source (ADR-0193): found without a look at core, and left empty, with a
+    word in the audit, once a person maps the orders so that no line can name them."""
+    t = pipe.t
+    orders = replace(members, stream="orders", columns=["id", "at"])
+    items = replace(members, stream="order_items", columns=["id", "order_id", "qty"])
+    lines = await pipe.dataset(
+        items, [("1", "5001", "2"), ("2", "5002", "1"), ("3", None, "1")], T1, "DATABASE"
+    )
+    line_spec = await pipe.spec(ORDER_LINE, lines)
+    await pipe.load(line_spec)  # the orders have neither a mapping nor a row yet
+    head = await pipe.dataset(orders, [("5001", "2026-11-01 09:00:00")], T1, "DATABASE")
+    order_spec = await pipe.spec(ORDER, head)
+    await pipe.load(order_spec)
+
+    async def joined() -> list[tuple[Any, ...]]:
+        rows = await t.rw.fetch(
+            "SELECT l.quantity, l.attributes, l.order_id IS NOT NULL AS refers, o.number FROM core.order_line l "
+            'LEFT JOIN core."order" o ON o.id = l.order_id ORDER BY l.source_refs'
+        )
+        return [(int(r["quantity"]), json.loads(r["attributes"]), r["refers"], r["number"]) for r in rows]
+
+    # the second line's order has not come: its ID says which it will be, and its key stays readable
+    known = [(2, {"order_id": "5001"}, True, "5001"), (1, {"order_id": "5002"}, True, None)]
+    assert await joined() == known
+    waiting = "SELECT source_pk, reasons, field_values FROM core_quarantine.order_line ORDER BY source_pk"
+    (third,) = await t.rw.fetch(waiting)
+    assert third["source_pk"] == "3" and json.loads(third["reasons"]) == [
+        {"code": "required", "field": "order_id"}
+    ]
+    # another organisation's or another source's orders are never what a line refers to
+    assert core_id(t.id, "order", members.source, "orders", "5001") in {
+        r["order_id"] for r in await t.rw.fetch("SELECT order_id FROM core.order_line")
+    }
+
+    await tps.record(t.rw, reason="shop", actor="mapping-worker", cbm_version="0.9")
+    await pipe.supersede(order_spec)
+    other = ORDER | {"source_pk": 'concat("SO-", trim(col("id")))'}
+    await pipe.spec(other, head, version=2, status="ACCEPTED")
+    with pytest.raises(TransformError, match="the mapping of orders makes no order with a key like this one"):
+        await prepare(t.rw, t.id, line_spec, trial=True)
+    await pipe.replay()
+    assert await joined() == []  # an order line belongs to an order: all of them wait in quarantine
+    held = await t.rw.fetch(waiting)
+    assert [(r["source_pk"], json.loads(r["field_values"]).get("order_id")) for r in held] == [
+        ("1", "5001"),
+        ("2", "5002"),
+        ("3", None),
+    ]
+    details = await t.rw.fetchval(
+        "SELECT details FROM audit_local.event WHERE action = 'core.dataset_loaded' AND target_id = $1 "
+        "ORDER BY id DESC LIMIT 1",
+        str(lines),
+    )
+    assert json.loads(details)["broken_links"] == ["/fields/order_id"]
+    # the older mapping back, and with it the lines
+    await pipe.replay(version="1.0.0")
+    assert await joined() == known

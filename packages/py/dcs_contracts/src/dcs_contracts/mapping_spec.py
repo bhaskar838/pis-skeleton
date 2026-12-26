@@ -1,8 +1,9 @@
-"""Mapping Spec v1 and v2 (SPEC §6.4, §17.2; ``contracts/mapping_spec.v1.json`` and ``.v2.json``; ADR-0044,
-ADR-0065).
+"""Mapping Spec v1, v2 and v3 (SPEC §6.4, §17.2; ``contracts/mapping_spec.v1.json`` to ``.v3.json``; ADR-0044,
+ADR-0065, ADR-0193).
 
 A document is checked against the version its ``mapping_spec_version`` names; v2 adds ``unpivot`` and ``lookups``
-to v1, and a document of any other version is checked against the latest. The schema fixes the document's shape.
+to v1, v3 the reference ``ref_of(entity, "stream", key)`` to v2's expressions (which only the compiler reads), and a
+document of any other version is checked against the latest. The schema fixes the document's shape.
 ``mapping_spec_errors`` adds what it cannot say: child mappings match ``also_creates``, an unpivot's new columns are
 not among the columns it turns into rows, and, given the CBM field dictionary (ADR-0042), that every entity and field
 exists and that a live spec maps every required field. Whether each expression type-checks, and whether the columns
@@ -21,10 +22,15 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from jsonschema import Draft202012Validator
 
-VERSIONS = {"1.0": "mapping_spec.v1.json", "2.0": "mapping_spec.v2.json"}  # the latest last
-LATEST = "2.0"
+VERSIONS = {  # the latest last
+    "1.0": "mapping_spec.v1.json",
+    "2.0": "mapping_spec.v2.json",
+    "3.0": "mapping_spec.v3.json",
+}
+LATEST = "3.0"
+WITH_LINKS = "3.0"  # the first version whose references may name another stream's record (ADR-0193)
 SCHEMA_FILE = VERSIONS[LATEST]
-SCHEMA_ID = "urn:dcs-pis:contract:mapping_spec:v2"
+SCHEMA_ID = "urn:dcs-pis:contract:mapping_spec:v3"
 MAX_ERRORS = 20
 STATUSES = ("DRAFT", "AUTO_ACCEPTED", "ACCEPTED", "REJECTED", "SUPERSEDED")
 LIVE = ("AUTO_ACCEPTED", "ACCEPTED")  # what the transform loads
@@ -51,7 +57,7 @@ class MappingSpecError(ValueError):
 
 @cache
 def schema(version: str = LATEST) -> dict[str, Any]:
-    """The schema of ``version`` (``"1.0"`` or ``"2.0"``)."""
+    """The schema of ``version`` (one of ``VERSIONS``)."""
     text = resources.files("dcs_contracts").joinpath("schemas", VERSIONS[version]).read_text(encoding="utf-8")
     loaded: dict[str, Any] = json.loads(text)
     return loaded

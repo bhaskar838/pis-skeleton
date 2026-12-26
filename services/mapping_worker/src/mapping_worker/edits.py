@@ -22,7 +22,7 @@ from typing import Any
 
 from dcs_contracts.mapping_spec import EDITABLE, LATEST
 
-SPEC_VERSION = LATEST  # v2 holds everything v1 does, and unpivot and lookups (ADR-0065)
+SPEC_VERSION = LATEST  # holds what older versions do, lookups (ADR-0065) and ref_of (ADR-0193)
 KEPT = ("expr", "confidence", "decided_by")  # what a field keeps from the base version when it is unchanged
 
 

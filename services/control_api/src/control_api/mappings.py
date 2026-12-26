@@ -81,10 +81,15 @@ class DecisionOut(BaseModel):
     superseded: uuid.UUID | None = Field(
         None, description="The live version this one replaced; core is rebuilt from the dataset's batch on."
     )
+    relinked: bool = Field(
+        False,
+        description="Whether rows of other tables that refer to this one's are loaded again, as the records they "
+        "refer to are made otherwise than before.",
+    )
 
 
 class EditableSpec(BaseModel):
-    """What a person writes in the Workbench (contracts/mapping_spec.v2.json, without the dataset, version, status,
+    """What a person writes in the Workbench (contracts/mapping_spec.v3.json, without the dataset, version, status,
     provenance and confidences, which the worker sets). The worker checks the rest as the compiler will."""
 
     model_config = ConfigDict(extra="forbid")
@@ -163,6 +168,7 @@ async def decide(state: AppState, ctx: OrgContext, spec_id: uuid.UUID, body: Dec
         version=result.version,
         status=result.status,  # type: ignore[arg-type]  # decided: ACCEPTED or REJECTED
         superseded=uuid.UUID(result.superseded) if result.superseded else None,
+        relinked=bool(result.rebuild_from),
     )
 
 

@@ -191,3 +191,15 @@ def test_first_seen_is_midnight_of_the_start(
     assert row is not None
     got = row[0]
     assert (got if got is None else got.astimezone(UTC)) == expected
+
+
+def test_a_member_whose_customer_is_in_another_table_is_that_customer(
+    rules: Proposal, entities: dict[str, EntityDef], columns: list[str]
+) -> None:
+    """The source declares it (``links``, ADR-0193): no second party, and the membership is sold to the same one."""
+    known = FieldProposal('ref_of(party, "customers", trim(col("customer_id")))', 1.0)
+    fields = {**rules.fields, "person": {**rules.fields["person"], "party_id": known}}
+    found = customers(dataclasses.replace(rules, fields=fields), entities, columns, ZONE)
+    assert found is not None and found.children == ("membership",)
+    assert found.fields["membership"] == {**rules.fields["membership"], "party_id": known}
+    assert found.fields["person"] == fields["person"]

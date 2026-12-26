@@ -9,9 +9,10 @@ but Temporal and the model (the dev model, which answers the rules' draft):
   (similarity, calibration), the transform worker dry-runs and loads what was accepted.
 
 What it shows: orders, invoices and payments load with no one's help, each keyed by the table's own primary key, and
-the reference catalog's Revenue by Month goes from locked to offered. A customer list the signals disagree on, and an
-order's lines, whose order is in another table (P7 links them), wait for a person. The next sync reads what changed,
-carries the mappings and updates the same records.
+the reference catalog's Revenue by Month goes from locked to offered. An order's lines load too, each of the order that
+the database's own foreign key names (ADR-0193), and so do an order's customer and a payment's invoice. A customer list
+the signals disagree on waits for a person, whose word reaches the orders. The next sync reads what changed, carries the
+mappings and updates the same records.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from typing import Any
 
 import pytest
 from owner_database import Workers, offered, owner, synced, workers_for
-from shop_database import LOADS, TABLES, Client, corner_shop
+from shop_database import LINES, LINKED, LOADS, TABLES, Client, corner_shop
 
 from control_api.assessment import Status
 from dcs_common.tenant import TenantContext
@@ -84,7 +85,7 @@ async def test_a_postgres_database_reaches_core_and_the_assessment_changes(
         "orders": 60,
         "payments": 60,
     }
-    assert {t for t in TABLES if first[t].status == "AUTO_ACCEPTED"} == set(LOADS), first
+    assert {t for t in TABLES if first[t].status == "AUTO_ACCEPTED"} == {*LOADS, LINES}, first
     ctx = TenantContext(uuid.UUID(o.id), o.tenant)
     async with w.registry.tenant_db(ctx) as conn:
         for table, entity in LOADS.items():
@@ -99,7 +100,11 @@ async def test_a_postgres_database_reaches_core_and_the_assessment_changes(
             "SELECT d.stream FROM raw_registry.review_item r JOIN raw_registry.raw_dataset d ON d.id = r.dataset_id "
             "WHERE r.status = 'open' ORDER BY d.stream"
         )
-    assert [r["stream"] for r in waiting] == ["customers", "order_items"]
+        assert tuple(await conn.fetchrow(LINKED)) == (0, 60, 0, 0)
+        # the order's customer has an ID already: the record's own, once a person has said what the customers are
+        named = await conn.fetchval('SELECT party_id FROM core."order" WHERE number = $1', "SO-1001")
+        assert named == core_id(o.tenant, "party", src["id"], "customers", "2")
+    assert [r["stream"] for r in waiting] == ["customers"]
     assert await offered(w, o) in (Status.PRIMARY, Status.SECONDARY)
 
     client.run(
@@ -110,8 +115,8 @@ async def test_a_postgres_database_reaches_core_and_the_assessment_changes(
     second = await synced(w, o, src["id"])
     # the changed row, the new one and those within the lookback of the cursor; an order's lines have no cursor
     assert second["payments"].rows == 3 and second["order_items"].rows == 120
-    assert {t for t in LOADS if second[t].status == "AUTO_ACCEPTED"} == set(LOADS)
-    assert all(second[t].notes[0].startswith("carried from") for t in LOADS), second
+    assert {t for t in TABLES if second[t].status == "AUTO_ACCEPTED"} == {*LOADS, LINES}
+    assert all(second[t].notes[0].startswith("carried from") for t in (*LOADS, LINES)), second
     async with w.registry.tenant_db(ctx) as conn:
         payments = await conn.fetch("SELECT id, status, amount_minor FROM core.payment")
         by_id = {r["id"]: r for r in payments}
@@ -120,6 +125,7 @@ async def test_a_postgres_database_reaches_core_and_the_assessment_changes(
             row = by_id[core_id(o.tenant, "payment", src["id"], "payments", str(n))]
             assert (row["status"], row["amount_minor"]) == ("captured", amount)
         assert await conn.fetchval("SELECT count(*) FROM core.invoice") == 60
+        assert await conn.fetchval("SELECT count(*) FROM core.order_line") == 120
         assert (
-            await conn.fetchval("SELECT count(*) FROM mapping.tps_version") == 3
+            await conn.fetchval("SELECT count(*) FROM mapping.tps_version") == 4
         )  # one per table, first sync

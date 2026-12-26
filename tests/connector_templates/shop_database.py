@@ -17,6 +17,15 @@ import psycopg
 SHOP = (Path(__file__).parent / "shop.sql").read_text(encoding="utf-8")
 TABLES = ("customers", "invoices", "order_items", "orders", "payments")
 LOADS = {"invoices": "invoice", "orders": "order", "payments": "payment"}  # with no one's help
+LINES = "order_items"  # loads too (ADR-0193): the owner's foreign key says which order each line is of
+LINKED = (  # what each record refers to: lines without their order, orders without their customer, payments without
+    # their invoice, and how many orders a line names
+    "SELECT count(*) FILTER (WHERE o.id IS NULL) AS loose_lines, count(DISTINCT l.order_id) AS orders, "
+    '(SELECT count(*) FROM core."order" WHERE party_id IS NULL) AS nameless, '
+    "(SELECT count(*) FROM core.payment p LEFT JOIN core.invoice i ON i.id = p.invoice_id WHERE i.id IS NULL "
+    'OR i.total_minor <> p.amount_minor) AS unpaired FROM core.order_line l LEFT JOIN core."order" o '
+    "ON o.id = l.order_id"
+)
 
 
 @dataclass(frozen=True)

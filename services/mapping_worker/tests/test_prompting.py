@@ -13,7 +13,7 @@ from dcs_cbm.model import EntityDef
 from dcs_model_gateway import ModelRequest, Samples, builtin
 from dcs_model_gateway.masking import SAMPLES, mask, scan
 from mapping_worker.classify import Classification, classify
-from mapping_worker.facts import Column, Dataset, Locale
+from mapping_worker.facts import Column, Dataset, Link, Locale
 from mapping_worker.prompting import (
     MODEL_ONLY,
     NO_FIT,
@@ -519,3 +519,40 @@ def test_a_reference_to_a_record_not_created_is_left_out(
         "expense.party_id: it refers to a record this mapping does not create, and is left out"
         in proposal.notes
     )
+
+
+def test_the_sources_links_stand_whatever_the_model_answers(
+    make: Any, entities: dict[str, EntityDef], india: Locale
+) -> None:
+    """ADR-0193: the source declared which order a line is of; the model only read names, and a reference to another
+    table's row that it writes itself fits no field."""
+    data = dataclasses.replace(
+        make(
+            Column("order_id", "integer", 0, 150),
+            Column("qty", "integer", 0, 9),
+            Column("price", "decimal", 0, 80),
+            Column("sku", "text", 0, 80),
+            name="order_items",
+        ),
+        links=(Link("orders", ("order_id",), ("order",), 'trim(col("order_id"))'),),
+    )
+    rules = draft(classify(data, entities), data, entities, india)
+    assert rules is not None and rules.target == "order_line"
+    kept = rules.fields["order_line"]["order_id"]
+    assert kept == FieldProposal('ref_of(order, "orders", trim(col("order_id")))', 1.0)
+    answer = answer_of(rules)
+    answer["fields"]["order_id"] = {"expr": 'trim(col("order_id"))', "confidence": 0.2}
+    answer["fields"]["product_id"] = {
+        "expr": 'ref_of(product, "products", trim(col("sku")))',
+        "confidence": 0.99,
+    }
+    proposal = reconcile(
+        answer, rules, model=MODEL, prompt="v4", dataset=data, entities=entities, locale=india
+    )
+    assert proposal.fields["order_line"]["order_id"] == kept
+    assert "product_id" not in proposal.fields["order_line"]
+    del answer["fields"]["order_id"]
+    left_out = reconcile(
+        answer, rules, model=MODEL, prompt="v4", dataset=data, entities=entities, locale=india
+    )
+    assert left_out.fields["order_line"]["order_id"] == kept

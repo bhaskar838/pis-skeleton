@@ -8,7 +8,8 @@ into a timestamp. A start read any other way (a spreadsheet's day number) leaves
 ``ref.customer_count`` falls back to when the source created the row. It is named as the person is when the proposal
 reads the person's name. The person and the membership name it (``person.party_id``,
 ``membership.party_id``), unless the proposal already links them elsewhere. Each row creates its own party, keyed like
-the person: entity resolution (P7) merges the rows that are one customer.
+the person: entity resolution (P7) merges the rows that are one customer. A member whose customer is another table's
+record (a link, ADR-0193) has one already, and the membership is sold to that one too.
 
 ``spec.choose`` applies it to the rules' proposal and the model's before either is decided, so whichever wins, the
 toolkit's customer tools (``ref.customer_count``) see a member as a customer. The model's prompt is not changed, and
@@ -23,6 +24,7 @@ from typing import Final
 
 from dcs_cbm.model import EntityDef
 from dcs_dsl import Call, DslError, DslType, Expr, Literal, Name, check, parse, unparse
+from mapping_worker.links import linked
 from mapping_worker.proposal import FieldProposal, Proposal, call, ref
 
 MEMBER: Final = "person"
@@ -71,6 +73,10 @@ def customers(
     ):
         return proposal
     person, membership = proposal.fields[MEMBER], proposal.fields.get(HELD, {})
+    known = person.get("party_id")
+    if known is not None and linked(known.expr):
+        held = {**membership, "party_id": membership.get("party_id", known)}
+        return replace(proposal, fields={**proposal.fields, HELD: held})
     party = {"type": FieldProposal(unparse(call("lit", "b2c")), 1.0)}
     start = membership.get("start_date")
     when = first_seen(start.expr, columns, zone) if start is not None else None

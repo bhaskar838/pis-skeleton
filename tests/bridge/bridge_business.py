@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from bridge_programs import Office
+from owner_database import in_turn
 from pydantic import SecretStr
 from sqlalchemy import insert, select
 from temporalio.testing import ActivityEnvironment
@@ -50,6 +51,7 @@ from dcs_contracts.workflows import (
     DryRunInput,
     IngestFileInput,
     MapDatasetInput,
+    MappingResult,
     ProfileBatchInput,
     RegisterBatchInput,
     SyncSourceInput,
@@ -317,11 +319,14 @@ class Business:
         """A registered batch's tables, profiled, mapped and loaded."""
         w, run, (org, tenant) = self.workers, ActivityEnvironment(), self.ids
         profiled = await run.run(w.registry.profile_batch, ProfileBatchInput(org, tenant, batch_id))
+
+        async def map_one(dataset_id: str) -> MappingResult:
+            asked = MapDatasetInput(org, tenant, dataset_id, str(uuid.uuid4()), wait=True)
+            result: MappingResult = await run.run(w.mapper.map_dataset, asked)
+            return result
+
         found: dict[str, Table] = {}
-        for dataset_id in profiled.dataset_ids:
-            mapped = await run.run(
-                w.mapper.map_dataset, MapDatasetInput(org, tenant, dataset_id, str(uuid.uuid4()))
-            )
+        async for dataset_id, mapped in in_turn(profiled.dataset_ids, map_one):
             status, spec = mapped.status, mapped.spec_id
             if spec is not None:
                 dry = await run.run(w.loader.dry_run_spec, DryRunInput(org, tenant, spec))

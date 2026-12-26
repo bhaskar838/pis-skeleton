@@ -1,5 +1,5 @@
 # Phase 5 Gate — Floor 1c: Databases, Bridge Agent, Legacy
-Date: 2026-12-26 | Commits: d20f94f (the plan) to P5-T13 | Tag: at GO | Reviewer: founder
+Date: 2026-12-26 | Commits: d20f94f (the plan) to P5-T14 | Tag: at GO | Reviewer: founder
 
 Plan: `docs/phases/PHASE_5_PLAN.md`, approved 2026-12-24 ("phase 5 go", then "ok app is approved along with phase 5
 plan"). Its decisions:
@@ -10,7 +10,7 @@ plan"). Its decisions:
 - BigQuery and Snowflake against stand-ins until DCS has accounts (P5-Q5).
 - Passwords of databases in an office never reach DCS (P5-Q7); no unencrypted database over the internet (P5-Q8).
 
-The architecture decisions are ADR-0152 to ADR-0192. The work ran on the build server (Oracle ARM64, 2 cores, 12 GB;
+The architecture decisions are ADR-0152 to ADR-0193. The work ran on the build server (Oracle ARM64, 2 cores, 12 GB;
 Docker is off on the PC) and on GitHub's machines: x86 Linux, where alone a real SQL Server runs, and Windows Server 2022
 and 2025, where the installers and Microsoft Access' own drivers are.
 
@@ -48,29 +48,32 @@ and 2025, where the installers and Microsoft Access' own drivers are.
 
 ## Test summary
 
-Run on the build server, 2026-12-26, on P5-T13's tree. The fast gate is CI's lint, type-check, unit, Go and web jobs;
+Run on the build server, 2026-12-26, on P5-T14's tree. The fast gate is CI's lint, type-check, unit, Go and web jobs;
 the integration run is CI's python-integration, databases and bridge jobs:
 
-unit: services 3304 ✓, 1 skipped (integration tests deselected) · libraries and floors 5865 ✓ (the 36 connectors 1323,
-each at 97.5 to 100 %; the connector SDK 688 at 98.5 %; contracts 479 at 98.9 %; authz 540, vault 66 and the DSL 888 at
-100 %; the CBM 414, the model gateway 150, the tool SDK 78 and transform 69 at 99.2 to 99.96 %; common 103 at 97.6 %;
-mapping worker 465 at 96.6 %; the acquire worker's part 325 at 98.3 %; sandbox launcher 118 at 98.9 %; the tool runner's
-96 at 100 %; reference tools 63) · web 610 ✓ · admin 104 ✓ · ui 11 ✓ · api-client 4 ✓ · cbm 4 ✓
+unit: services 3370 ✓, 1 skipped (integration tests deselected) · libraries and floors 5988 ✓ (the 36 connectors 1323,
+each at 97.5 to 100 %; the connector SDK 699 at 98.5 %; contracts 488 at 98.9 %; authz 540, vault 66 and the DSL 906 at
+100 %; the CBM 414, the model gateway 150, the tool SDK 78 and transform 91 at 99.3 to 99.96 %; common 103 at 97.6 %;
+mapping worker 528 at 96.8 %; the acquire worker's part 325 at 98.3 %; sandbox launcher 118 at 98.9 %; the tool runner's
+96 at 100 %; reference tools 63) · web 611 ✓ · admin 104 ✓ · ui 11 ✓ · api-client 4 ✓ · cbm 4 ✓
 Go: every package of the agent, the relay and the protocol ✓, lint, vulnerabilities and licences ✓ · four fuzz targets,
-527,167 inputs ✓
+527,167 inputs ✓ (on P5-T13's tree; no Go file has changed since)
 corpus: 141 ✓ · mapping benchmark: 124 ✓ · security: 100 ✓ · tool fixtures: 5 ✓ · connector Bronze: 3 ✓ · connector
 contract: 5 ✓ · connector templates: 52 ✓
 integration (real Postgres, MySQL, MariaDB, MongoDB and Oracle, RustFS, Temporal's test server, the sandbox images):
-services 4413 ✓, 1 skipped, 1 failed by its own timing (below), coverage 95 % · databases 84 ✓ · bridge 65 ✓, 7 skipped ·
-dsl 468 ✓ · tool SDK 6 ✓ · reference tools 71 ✓ · tool fixtures 1 ✓ · connector templates 5 ✓ · transform 90 ✓ ·
+services 4491 ✓, 1 skipped, coverage 95 % · databases 84 ✓ · bridge 65 ✓, 7 skipped ·
+dsl 468 ✓ · tool SDK 6 ✓ · reference tools 71 ✓ · tool fixtures 1 ✓ · connector templates 5 ✓ · transform 113 ✓ ·
 isolation 363 ✓
-SQL Server runs on x86 only: its 21 tests and the 7 of the bridge skipped here run on GitHub's machines.
-E2E, a fresh system on the build server: Phases 3 and 5 together 16 ✓, Phases 0, 2, 3 and 4 with the staff's first login
-25 ✓, Phase 5 alone 6 ✓, the demo 6 ✓
+SQL Server runs on x86 only: its 21 tests and the 7 of the bridge skipped here run on GitHub's machines. GitHub CI is
+green on P5-T13's commit in all 15 jobs, among them the installers on Windows Server 2022 and 2025 and this phase's
+journey beside its office.
+E2E, a fresh system on the build server: on P5-T14's tree Phases 2, 3 and 5 with the staff's first login 21 ✓; on
+P5-T13's Phases 3 and 5 together 16 ✓, Phases 0, 2, 3 and 4 with the staff's first login 25 ✓, Phase 5 alone 6 ✓, the
+demo 6 ✓
 
-The failure was a test that gave the acquire worker 0.3 seconds to write its jobs, on a busy server. Four tests guessed
-like that; they now wait for the jobs, and pass with a worker made a second slower, where three of the old ones fail.
-All of the acquire worker's integration tests ran again: 166 ✓.
+The run before it, on P5-T13's tree, had one failure: a test that gave the acquire worker 0.3 seconds to write its jobs,
+on a busy server. Four tests guessed like that; they now wait for the jobs, and pass with a worker made a second slower,
+where three of the old ones fail.
 
 ## Demo script result
 
@@ -91,8 +94,9 @@ office beside it, 6 passed in 2 min 30 s:
    paired. Choose another computer in Settings", and its Sync now is off.
 
 Not as the plan had it: the demo's computer runs Linux, where DCS Bridge does not offer Access files (ADR-0179), so
-Microsoft Access stays planned; CI reads one with Windows' own drivers. The shop's customers and its orders' items wait
-for a person in D-04 (Known issues: detail tables), until P5-T14.
+Microsoft Access stays planned; CI reads one with Windows' own drivers. The shop's customers and its orders' items waited
+for a person in D-04; since P5-T14 the items load by themselves (ADR-0193): in the journey's core all 120 of them name one
+of the shop's 60 orders.
 
 | Step | Screenshot |
 |---|---|
@@ -125,16 +129,19 @@ Found by the journey and the demo, and fixed in P5-T13:
 - An empty progress bar was dark, so it read as full, and S-08's freshness badge was stretched over its card.
 
 ## Contracts changed
-Two new ones, so none that existed changed:
+Two new ones, and two that grew by a new version beside the old, which stays valid:
 - **Connector Spec v2** (`contracts/connector_spec.v2.json`, ADR-0152): v1's rules and a `database` block. The connectors
   of Phase 4 stay on v1.
 - **Bridge Protocol v1** (`contracts/bridge/v1/bridge.proto`, ADR-0157), between the agent, the relay and the acquire
   worker. It has no field for SQL, a command, a path or an address; `contracts/examples/bridge` holds valid and hostile
   messages, and the statements that the agent and the connectors both send.
+- **Mapping Spec v3** (`contracts/mapping_spec.v3.json`, ADR-0193): v2 and a reference to another table's record.
+- **Ingestion Manifest v2** (`contracts/ingestion_manifest.v2.json`, ADR-0193): v1 and a table's foreign keys. A batch
+  without any is still written as v1, which already had the channels `DATABASE` and `BRIDGE`.
 
-Ingestion Manifest v1 is unchanged: it already had the channels `DATABASE` and `BRIDGE`. Control DB migrations 0027 to
-0031: what a database holds (sealed), the Bridge's codes, computers and events, its jobs, its releases, and the keys to
-owners' SSH servers. The CBM grew by a minor version: cost centres and Search Console's rows (ADR-0165). OpenAPI grows:
+Control DB migrations 0027 to 0031: what a database holds (sealed), the Bridge's codes, computers and events, its jobs,
+its releases, and the keys to owners' SSH servers. The CBM grew by a minor version: cost centres and Search Console's
+rows (ADR-0165). OpenAPI grows:
 - **control-api:** a source's tables, server certificate, key pair and SSH host key; the Bridge's pairing codes,
   computers, companies and installers; for staff, the Bridge's fleet and its releases.
 - **data-api:** none new.
@@ -150,7 +157,7 @@ owners' SSH servers. The CBM grew by a minor version: cost centres and Search Co
 | Other ODBC drivers | Tried on Access', SQLite's and PostgreSQL's own drivers. FoxPro, Firebird, Informix, Sybase and others are offered and checked with the first client of each (P5-Q15) |
 | Older servers | MySQL before 8.4, MariaDB before 11.8, Oracle before 23ai and SQL Server before 2025 are held to their documentation by stand-ins or not at all. Oracle's own network encryption and Azure SQL are untried |
 | Offices' proxies | A name and password only (Basic); a proxy that asks for a Windows sign-in is said so on the agent's page (P5-Q11) |
-| Detail tables | An order's items or a bill's lines wait for a person in the Workbench, who cannot link them to their parent yet. The founder decided on 2026-12-26 to have the links built before the phase closes: P5-T14 (P5-Q10) |
+| Links between tables | A database's own foreign keys link its tables (P5-T14, ADR-0193). Where a database declares none, as Access through its driver, a person adds the link in the Workbench, or Phase 7 finds it. Tally's journal lines are not linked to their voucher and ledger yet (P5-Q18, proposed) |
 | Deleted records | A voucher deleted in Tally, or a row deleted in a database, stays in core until Phase 7 (P4-Q5, P5-Q12) |
 | One very large row | A page ends at its size in bytes, but one row is held whole (P5-Q17) |
 | Browser recipes | Phase 6. O-03 names them where nothing else reads a tool |
@@ -168,6 +175,5 @@ The runs found faults that the unit tests had missed, all fixed: an owner could 
 (ADR-0192), a company's ledgers were left out without a word, and S-07 could wait for ever on a computer that was ready.
 
 What remains is outside the build: a TallyPrime and a Windows 11 computer, the signing certificate (P5-Q1), and accounts
-at BigQuery and Snowflake. Inside it, P5-T14 (the links between detail tables and their parents) comes before the phase
-closes. Recommendation: GO once P5-T14 is in, GitHub CI is green on the pushed commits, and the founder has made the two
-checks by hand or put them off.
+at BigQuery and Snowflake. Recommendation: GO once GitHub CI is green on P5-T14's commit too, and the founder has made the
+two checks by hand or put them off.

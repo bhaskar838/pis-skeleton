@@ -11,7 +11,7 @@ import pytest
 from dcs_cbm.model import EntityDef
 from dcs_contracts.mapping_spec import mapping_spec_errors
 from mapping_worker.classify import classify
-from mapping_worker.facts import Column, Dataset, Locale
+from mapping_worker.facts import Column, Dataset, ForeignKey, Link, Locale
 from mapping_worker.proposal import FieldProposal, Proposal
 from mapping_worker.rules import draft
 from mapping_worker.spec import Decision, choose, decide, document
@@ -204,3 +204,35 @@ def test_an_unpivot_makes_a_v2_document(
     assert not mapping_spec_errors(doc, dictionary)
     assert document(dataclasses.replace(proposal, unpivot=None), dataset_id=long.dataset_id, version=1,
                     status="DRAFT")["mapping_spec_version"] == "1.0"  # fmt: skip
+
+
+@pytest.mark.parametrize("whose", ["the model's", "the rules'"])
+def test_a_link_makes_a_v3_document_whoever_wins(
+    whose: str, make: Any, ctx: dict[str, Any], entities: dict[str, EntityDef], dictionary: dict[str, Any]
+) -> None:
+    """ADR-0193: ``ref_of`` is Mapping Spec v3's. The source's foreign key is written into the proposal that is
+    chosen, though neither the model nor the rules wrote it."""
+    data = dataclasses.replace(
+        make(Column("order_id", "integer", 0, 150), Column("qty", "integer", 0, 9), name="order_items"),
+        foreign=(ForeignKey(("order_id",), "orders", ("id",)),),
+        links=(Link("orders", ("order_id",), ("order",), 'trim(col("order_id"))'),),
+    )
+    given = Proposal(
+        "llm:zai.glm-5:map_fields@v4",
+        "order_line",
+        (),
+        'concat(trim(col("order_id")), "|", trim(col("qty")))',
+        1.0,
+        0.95,
+        {"order_line": {"quantity": FieldProposal('cast(col("qty"), int)', 0.95)}},
+    )
+    decision = (
+        choose(given, None, data, **ctx) if whose == "the model's" else choose(None, given, data, **ctx)
+    )
+    assert decision is not None and (decision.status, decision.problems) == ("AUTO_ACCEPTED", ())
+    assert decision.document["mapping_spec_version"] == "3.0"
+    assert not mapping_spec_errors(decision.document, dictionary)
+    assert decision.document["fields"]["order_id"] == {
+        "expr": 'ref_of(order, "orders", trim(col("order_id")))',
+        "confidence": 1.0,
+    }

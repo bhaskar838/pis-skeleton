@@ -145,12 +145,12 @@ export function Workbench({ dataset, versions, live, selected, tps, can, actions
       const result = await actions.decide(dataset.id, selected.id, decision);
       if (!result.ok) return { tone: "danger", text: result.error };
       if (decision === "reject") return { tone: "success", text: `Version ${result.decided.version} rejected.` };
-      return {
-        tone: "success",
-        text: result.decided.superseded
-          ? `Version ${result.decided.version} accepted. It replaces the live version, and the business model is rebuilt from this dataset's batch on.`
-          : `Version ${result.decided.version} accepted. The dataset is loaded into the business model now.`,
-      };
+      const { version, superseded, relinked } = result.decided;
+      const loads = superseded
+        ? "It replaces the live version, and the business model is rebuilt from this dataset's batch on."
+        : "The dataset is loaded into the business model now.";
+      const others = relinked ? " The tables that refer to it are loaded again with it." : "";
+      return { tone: "success", text: `Version ${version} accepted. ${loads}${others}` };
     });
 
   const rebuild = (version: string | null) =>

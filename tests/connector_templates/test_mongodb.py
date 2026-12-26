@@ -1,6 +1,6 @@
 """A MongoDB database reaches core (P5-T1e, ADR-0172), on a real server, the way ``test_postgres.py`` takes a Postgres
 there. What is MongoDB's own: a document holds its lines. They become a table of their own, as an API's do, and a
-document's ``_id`` is its record's identity.
+document's ``_id`` is its record's identity, which each of its lines names (``_parent_key``, ADR-0193).
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 from bson import Decimal128, ObjectId
-from owner_database import Workers, owner, synced, workers_for
+from owner_database import LINES_HELD, Workers, owner, synced, workers_for
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
@@ -152,7 +152,7 @@ async def test_a_mongodb_database_reaches_core(control: Any, workers: Workers, c
     first = await synced(w, o, src["id"])
     assert {s: (t.rows, t.status) for s, t in first.items()} == {
         "orders": (60, "AUTO_ACCEPTED"),
-        "orders-items": (120, "DRAFT"),  # whose order is in another table: a person's word (P7 links them)
+        "orders-items": (120, "AUTO_ACCEPTED"),  # each of the order that its document is (ADR-0193)
         "payments": (60, "AUTO_ACCEPTED"),
     }, first
     ctx = TenantContext(uuid.UUID(o.id), o.tenant)
@@ -168,11 +168,14 @@ async def test_a_mongodb_database_reaches_core(control: Any, workers: Workers, c
             await conn.fetchval('SELECT sum(total_minor) FROM core."order"')
             == 250_00 * 60 * 61 // 2 + 50 * 60
         )
-        keyed_by = await conn.fetchval(
-            "SELECT spec ->> 'source_pk' FROM mapping.mapping_spec WHERE dataset_id = $1",
+        assert tuple(await conn.fetchrow(LINES_HELD)) == (120, 0, 60)
+        keyed_by, order_of, target = await conn.fetchrow(
+            "SELECT spec ->> 'source_pk', spec -> 'fields' -> 'order_id' ->> 'expr', target_entity "
+            "FROM mapping.mapping_spec WHERE dataset_id = $1",
             uuid.UUID(first["orders-items"].dataset_id),
         )
     assert keyed_by == 'trim(col("_key"))'  # two lines alike are two lines, and the same two in the next sync
+    assert (target, order_of) == ("order_line", 'ref_of(order, "orders", trim(col("_parent_key")))')
 
     later = datetime(2026, 10, 1, tzinfo=UTC)
     client.db.orders.update_one(
@@ -182,9 +185,10 @@ async def test_a_mongodb_database_reaches_core(control: Any, workers: Workers, c
     second = await synced(w, o, src["id"])
     # what changed, and what stands within the lookback of the cursor
     assert {s: t.rows for s, t in second.items()} == {"orders": 2, "orders-items": 4, "payments": 2}
-    assert all(second[s].notes[0].startswith("carried from") for s in ("orders", "payments")), second
+    assert all(t.notes[0].startswith("carried from") for t in second.values()), second
     async with w.registry.tenant_db(ctx) as conn:
         assert await conn.fetchval('SELECT count(*) FROM core."order"') == 60
         assert await conn.fetchval("SELECT count(*) FROM core.payment") == 61
+        assert tuple(await conn.fetchrow(LINES_HELD)) == (120, 0, 60)
         changed = 'SELECT status FROM core."order" WHERE id = $1'
         assert await conn.fetchval(changed, held_as("order", "orders", 1)) == "delivered"

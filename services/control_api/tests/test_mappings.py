@@ -44,7 +44,8 @@ class Answers:
         self.asked.append(inp)
         assert self.result is not None
         r = self.result
-        return DecisionResult(inp.spec_id, r.outcome, r.status, r.dataset_id, 1, r.superseded, r.batch_id)
+        batches = (r.batch_id, r.rebuild_from)
+        return DecisionResult(inp.spec_id, r.outcome, r.status, r.dataset_id, 1, r.superseded, *batches)
 
 
 @pytest.fixture
@@ -82,6 +83,7 @@ async def test_a_decision_is_recorded_by_the_workflow(
         "version": 1,
         "status": status,
         "superseded": None,
+        "relinked": False,
     }
     # The org, tenant and person come from the caller's membership, never from the request.
     assert answers.asked == [DecisionInput(org["id"], org["tenant_id"], spec_id, decision, org["user_id"])]
@@ -96,7 +98,17 @@ async def test_an_accepted_version_names_the_one_it_replaced(
     live = str(uuid.uuid4())
     answers.result = DecisionResult("", "decided", "ACCEPTED", str(uuid.uuid4()), 2, live, str(uuid.uuid4()))
     r = await decide(control, org["headers"], str(uuid.uuid4()))
-    assert r.status_code == 200 and r.json()["superseded"] == live
+    assert r.status_code == 200 and (r.json()["superseded"], r.json()["relinked"]) == (live, False)
+
+
+async def test_an_acceptance_that_reaches_other_tables_says_so(
+    control: Any, org: dict[str, Any], answers: Answers
+) -> None:
+    """ADR-0193: the rows that refer to this table's are loaded again with it."""
+    batches = (str(uuid.uuid4()), str(uuid.uuid4()))
+    answers.result = DecisionResult("", "decided", "ACCEPTED", str(uuid.uuid4()), 1, "", *batches)
+    r = await decide(control, org["headers"], str(uuid.uuid4()))
+    assert r.status_code == 200 and (r.json()["superseded"], r.json()["relinked"]) == (None, True)
 
 
 @pytest.mark.parametrize(

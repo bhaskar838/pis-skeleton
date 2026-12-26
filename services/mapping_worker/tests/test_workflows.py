@@ -60,8 +60,15 @@ from dcs_contracts.workflows import (
     TransformInput,
     TransformResult,
 )
-from mapping_worker.activities import MODEL_UNAVAILABLE, refused
-from mapping_worker.workflows import REMEMBER_RETRY, WORKFLOWS, check_id, replay_id, transform_id
+from mapping_worker.activities import MODEL_UNAVAILABLE, WAITING, refused
+from mapping_worker.workflows import (
+    PARENT_WAITS,
+    REMEMBER_RETRY,
+    WORKFLOWS,
+    check_id,
+    replay_id,
+    transform_id,
+)
 from transform_worker.activities import refused as transform_refused
 from transform_worker.workflows import WORKFLOWS as TRANSFORM_WORKFLOWS
 
@@ -71,8 +78,10 @@ PASSED = DryRunResult("", True, 6)
 FAILED = DryRunResult("", False, 6, ["keys_unique: 1 row without a source key"])
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 async def env() -> AsyncIterator[WorkflowEnvironment]:
+    """A test server for each test: one that has started a load (a child workflow) skips no more time, so the next
+    test would wait out its retries."""
     environment = await WorkflowEnvironment.start_time_skipping()
     yield environment
     await environment.shutdown()
@@ -104,9 +113,11 @@ async def run(
     fail: list[BaseException] | None = None,
     dry_run: DryRunResult | BaseException = PASSED,
     decided: str = "AUTO_ACCEPTED",
+    waits: int = 0,
 ) -> Run:
     """The workflow with stub activities: the mapping gives ``status``, the dry run ``dry_run`` and the decision
-    ``decided``; the load does nothing."""
+    ``decided``; the load does nothing. ``waits``: how often the mapping answers first that a table this one refers
+    to is still to be mapped, as long as it may."""
     calls = Run(None, f"mapping-{inp.dataset_id}")
     fail = fail or []
 
@@ -115,6 +126,8 @@ async def run(
         calls.maps.append(req)
         if fail:
             raise fail.pop(0)
+        if req.wait and len(calls.maps) <= waits:
+            return MappingResult(req.dataset_id, WAITING)
         return MappingResult(
             req.dataset_id, status, req.spec_id, 1, 1.0, "rules:names@1", created, ["compiled"]
         )
@@ -235,6 +248,21 @@ async def test_a_version_accepted_before_dry_runs_existed_is_loaded(env: Workflo
     assert len(calls.loads) == 1
 
 
+@pytest.mark.parametrize(("waits", "asked"), [(0, 1), (3, 4), (99, len(PARENT_WAITS) + 1)])
+async def test_a_table_is_mapped_once_those_it_refers_to_are(
+    env: WorkflowEnvironment, waits: int, asked: int
+) -> None:
+    """ADR-0193: asked again while a table it refers to is still to be mapped, for the version it was first asked
+    for; after a quarter of an hour the last time without waiting."""
+    started = await env.get_current_time()
+    calls = await run(env, mapping_input(), waits=waits)
+    assert len(calls.maps) == asked and len({c.spec_id for c in calls.maps}) == 1
+    assert [c.wait for c in calls.maps] == [True] * min(asked, len(PARENT_WAITS)) + [False] * (waits == 99)
+    assert calls.result.status == "AUTO_ACCEPTED" and len(calls.loads) == 1
+    waited = (await env.get_current_time() - started).total_seconds()
+    assert waited >= sum(PARENT_WAITS[:waits]) and 14 * 60 <= sum(PARENT_WAITS) <= 16 * 60
+
+
 async def test_a_retry_keeps_the_version_id(env: WorkflowEnvironment) -> None:
     busy = ApplicationError("the model is unavailable (ThrottlingException)", type=MODEL_UNAVAILABLE)
     calls = await run(env, mapping_input(), fail=[busy], dry_run=FAILED, decided="DRAFT")
@@ -291,7 +319,8 @@ async def decide_run(
             MAPPING_DECISION_WORKFLOW, inp, id=calls.workflow_id, task_queue=queue, result_type=DecisionResult
         )
         if await children(env, calls.workflow_id):
-            child = replay_id(inp.spec_id) if answer.superseded else transform_id(inp.spec_id)
+            rebuilds = answer.superseded or answer.rebuild_from
+            child = replay_id(inp.spec_id) if rebuilds else transform_id(inp.spec_id)
             await env.client.get_workflow_handle(child).result()
     return calls
 
@@ -322,6 +351,21 @@ async def test_a_version_that_replaced_a_live_one_rebuilds_core(env: WorkflowEnv
     assert first.remembers == [DecideInput(inp.org_id, inp.tenant_id, spec_id)]
     again = await decide_run(env, inp, answer)  # a retried request: the replay that ran is not run again
     assert again.replays == [] and again.loads == []
+
+
+@pytest.mark.parametrize("superseded", ["", str(uuid.uuid4())])
+async def test_a_decision_that_reaches_other_tables_rebuilds_from_the_first_of_them(
+    env: WorkflowEnvironment, superseded: str
+) -> None:
+    """ADR-0193: the rows that refer to the accepted table's were loaded before it, from an earlier batch."""
+    spec_id, person, earlier = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+    inp = DecisionInput(str(uuid.uuid4()), "t_abcdefghij", spec_id, "accept", person)
+    answer = DecisionResult(
+        spec_id, "decided", "ACCEPTED", str(uuid.uuid4()), 1, superseded, str(uuid.uuid4()), earlier
+    )
+    calls = await decide_run(env, inp, answer)
+    assert calls.replays == [ReplayInput(inp.org_id, inp.tenant_id, f"user:{person}", None, earlier)]
+    assert calls.loads == [] and len(calls.remembers) == 1
 
 
 async def test_a_failure_to_remember_leaves_the_decision_and_its_load(env: WorkflowEnvironment) -> None:

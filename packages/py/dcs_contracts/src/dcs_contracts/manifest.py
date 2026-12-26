@@ -1,4 +1,9 @@
-"""Ingestion Manifest v1 (SPEC §17.1, ``contracts/ingestion_manifest.v1.json``, ADR-0017).
+"""Ingestion Manifest v1 and v2 (SPEC §17.1, ``contracts/ingestion_manifest.v1.json`` and ``.v2.json``; ADR-0017,
+ADR-0193).
+
+A document is checked against the version its ``manifest_version`` names, and one of any other version against the
+latest. v2 adds a stream's ``foreign_keys``; a batch that has none is written as v1 (``version_for``), as every batch
+of a file or an API is.
 
 ``validate_manifest`` checks a document against the JSON Schema itself (the contract is the file, not this module).
 ``manifest_bytes`` gives the canonical encoding: the same manifest always gives the same bytes, so a writer that
@@ -22,9 +27,10 @@ from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict
 if TYPE_CHECKING:
     from jsonschema import Draft202012Validator
 
-MANIFEST_VERSION = "1.0"
-SCHEMA_FILE = "ingestion_manifest.v1.json"
-SCHEMA_ID = "urn:dcs-pis:contract:ingestion_manifest:v1"
+VERSIONS = {"1.0": "ingestion_manifest.v1.json", "2.0": "ingestion_manifest.v2.json"}  # the latest last
+MANIFEST_VERSION = "1.0"  # what a batch without foreign keys is written as
+LATEST = "2.0"
+SCHEMA_ID = "urn:dcs-pis:contract:ingestion_manifest:v2"
 MAX_ERRORS = 20
 
 Channel = Literal["API", "DATABASE", "FILE", "BROWSER", "BRIDGE", "CONCIERGE"]
@@ -52,6 +58,12 @@ Window = TypedDict(
 )
 
 
+class ForeignKey(TypedDict):
+    columns: list[str]
+    stream: str
+    referred_columns: list[str]
+
+
 class Stream(TypedDict):
     stream: str
     landing_uris: list[str]
@@ -61,6 +73,7 @@ class Stream(TypedDict):
     checksums: Checksums
     warnings: list[str]
     primary_key: NotRequired[list[str]]
+    foreign_keys: NotRequired[list[ForeignKey]]  # v2
     cursor_field: NotRequired[str | None]
     source_locator: NotRequired[dict[str, str | int]]
     state_after: NotRequired[dict[str, Any]]
@@ -88,20 +101,25 @@ class ManifestError(ValueError):
         self.errors = errors
 
 
-def schema() -> dict[str, Any]:
-    """The contract, as shipped inside this package (a byte-identical copy of ``contracts/``)."""
-    return dict(_schema())
+def version_for(streams: Sequence[Stream]) -> str:
+    """The version a manifest of ``streams`` is written as: the lowest that has what they say."""
+    return LATEST if any(s.get("foreign_keys") for s in streams) else MANIFEST_VERSION
+
+
+def schema(version: str = LATEST) -> dict[str, Any]:
+    """The contract of ``version``, as shipped inside this package (a byte-identical copy of ``contracts/``)."""
+    return dict(_schema(version))
 
 
 @cache
-def _schema() -> dict[str, Any]:
-    text = resources.files("dcs_contracts").joinpath("schemas", SCHEMA_FILE).read_text(encoding="utf-8")
+def _schema(version: str) -> dict[str, Any]:
+    text = resources.files("dcs_contracts").joinpath("schemas", VERSIONS[version]).read_text(encoding="utf-8")
     loaded: dict[str, Any] = json.loads(text)
     return loaded
 
 
 @cache
-def _validator() -> Draft202012Validator:
+def _validator(version: str) -> Draft202012Validator:
     from jsonschema import Draft202012Validator, FormatChecker
 
     checker = FormatChecker(formats=())
@@ -112,7 +130,7 @@ def _validator() -> Draft202012Validator:
             datetime.fromisoformat(value)  # the pattern fixes the shape; this rejects month 13, hour 25 ...
         return True
 
-    doc = _schema()
+    doc = _schema(version)
     Draft202012Validator.check_schema(doc)
     return Draft202012Validator(doc, format_checker=checker)
 
@@ -130,7 +148,9 @@ def _rule(error: Any) -> str:
 
 def manifest_errors(doc: Any) -> list[str]:
     """Every rule ``doc`` breaks, as ``"<json path>: <rule>"`` (values left out), at most ``MAX_ERRORS``."""
-    found = [(_pointer(list(e.absolute_path)), _rule(e)) for e in _validator().iter_errors(doc)]
+    named = doc.get("manifest_version") if isinstance(doc, dict) else None
+    version = named if isinstance(named, str) and named in VERSIONS else LATEST
+    found = [(_pointer(list(e.absolute_path)), _rule(e)) for e in _validator(version).iter_errors(doc)]
     return [f"{path}: {rule}" for path, rule in sorted(found)][:MAX_ERRORS]
 
 

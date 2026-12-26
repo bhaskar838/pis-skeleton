@@ -7,7 +7,7 @@ import pytest
 
 from data_api.routers.dsl import UnpivotIn, _names, _ref, _target, row_columns
 from dcs_common.problem import ProblemError
-from dcs_dsl import DslType
+from dcs_dsl import DslError, DslType, Reference, unparse
 from dcs_transform.compiler import _unpivot
 
 COLUMNS = ["member_id", "jan_2025", "name", "feb_2025"]
@@ -56,8 +56,8 @@ def test_the_type_each_field_needs() -> None:
 @pytest.mark.parametrize(
     ("expr", "entity"),
     [
-        ("ref(person)", "person"),
-        (" ref( location ) ", "location"),
+        ("ref(person)", Reference("person")),
+        (" ref( location ) ", Reference("location")),
         ('ref("person")', None),
         ("ref(person, party)", None),
         ('trim(col("a"))', None),
@@ -65,5 +65,14 @@ def test_the_type_each_field_needs() -> None:
         ("", None),
     ],
 )
-def test_which_expressions_are_a_ref(expr: str, entity: str | None) -> None:
+def test_which_expressions_are_a_ref(expr: str, entity: Reference | None) -> None:
     assert _ref(expr) == entity
+
+
+@pytest.mark.parametrize("expr", ["ref_of(order)", 'ref_of(order, "Orders!", col("no"))', "ref_of(1, 2, 3)"])
+def test_a_reference_to_another_table_is_written_in_one_way(expr: str) -> None:
+    found = _ref('ref_of(order, "orders", col("no"))')
+    assert found is not None and found.key is not None
+    assert (found.entity, found.stream, unparse(found.key)) == ("order", "orders", 'col("no")')
+    with pytest.raises(DslError, match="ref_of"):
+        _ref(expr)

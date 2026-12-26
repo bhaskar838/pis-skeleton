@@ -143,6 +143,30 @@ async def test_refs_fit_only_their_entity(control: Any, data: Any, workspace: di
     assert not_ref["valid"] is False
 
 
+async def test_a_reference_to_another_tables_record(
+    control: Any, data: Any, workspace: dict[str, Any]
+) -> None:
+    """ADR-0193: typed like any field, its key over this dataset's columns; whether that table's mapping makes such a
+    record is the dry run's to say."""
+
+    async def said(expr: str) -> dict[str, Any]:
+        found: dict[str, Any] = (
+            await validate(control, data, workspace, expr=expr, entity="membership", field="person_id")
+        ).json()
+        return found
+
+    fits = await said('ref_of(person, "people", trim(col("member_id")))')
+    assert (fits["valid"], fits["type"], fits["expected"], fits["problem"]) == (True, "uuid", "uuid", None)
+    for expr, message in (
+        ('ref_of(location, "people", col("member_id"))', "ref_of(location, ...) does not fit this field"),
+        ('ref_of(person, "people", col("nobody"))', "nobody"),
+        ('ref_of(person, "people", cast(col("member_id"), int))', "the field needs text"),
+        ("ref_of(person, people)", 'write ref_of(entity, "stream", key)'),
+    ):
+        wrong = await said(expr)
+        assert wrong["valid"] is False and message in wrong["problem"]["message"], expr
+
+
 async def test_completions_at_the_cursor(control: Any, data: Any, workspace: dict[str, Any]) -> None:
     expr = 'trim(col("me'
     r = (await validate(control, data, workspace, expr=expr, at=len(expr))).json()

@@ -79,7 +79,7 @@ class ColumnInfo:
 @dataclass(frozen=True)
 class ForeignKeyInfo:
     columns: tuple[str, ...]
-    referred_namespace: str | None
+    referred_namespace: str | None  # None: the table's own
     referred_table: str
     referred_columns: tuple[str, ...]
 

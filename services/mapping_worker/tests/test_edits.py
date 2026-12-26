@@ -50,7 +50,7 @@ def test_the_worker_sets_identity_status_and_provenance() -> None:
         }
     )
     assert doc == {
-        "mapping_spec_version": "2.0",
+        "mapping_spec_version": "3.0",
         "target_entity": "person",
         "source_pk": 'col("member_id")',
         "fields": {},

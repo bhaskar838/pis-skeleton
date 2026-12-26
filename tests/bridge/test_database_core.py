@@ -2,10 +2,10 @@
 and the relay are the real programs, and every worker does its own work (``bridge_business``).
 
 What it shows: its owner allows it on the computer's page, and chooses its tables in DCS as they do for a database DCS
-signs in to; orders, invoices and payments load with no one's help, keyed by the table's own primary key, and so are the
-very records DCS's own connector makes of the same shop (``tests/connector_templates/test_postgres``); the next sync
-brings what changed, carries the mappings and updates the same records. DCS never learns where the database is or its
-password, and the computer's log names no table.
+signs in to; orders with their lines, invoices and payments load with no one's help, keyed by the table's own primary
+key and linked by its foreign keys (ADR-0193), and so are the very records DCS's own connector makes of the same shop
+(``tests/connector_templates/test_postgres``); the next sync brings what changed, carries the mappings and updates the
+same records. DCS never learns where the database is or its password, and the computer's log names no table.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 from bridge_business import Business, Workers, working
 from bridge_programs import Machine, Office, relay, until
-from shop_database import LOADS, TABLES, Client, corner_shop
+from shop_database import LINES, LINKED, LOADS, TABLES, Client, corner_shop
 
 from dcs_connector_postgres import Postgres
 from dcs_contracts.bridge.v1 import bridge_pb2 as pb
@@ -98,10 +98,10 @@ async def test_a_database_in_an_office_reaches_core_as_the_same_records(
         "orders": 60,
         "payments": 60,
     }
-    assert {t for t in TABLES if first[t].status == "AUTO_ACCEPTED"} == set(LOADS), first
+    assert {t for t in TABLES if first[t].status == "AUTO_ACCEPTED"} == {*LOADS, LINES}, first
     # the changed row, the new one and those within the lookback of the cursor; an order's lines have no cursor
     assert (second["payments"].rows, second["order_items"].rows) == (3, 120)
-    assert all(second[t].notes[0].startswith("carried from") for t in LOADS), second
+    assert all(second[t].notes[0].startswith("carried from") for t in (*LOADS, LINES)), second
 
     tenant = office.org["tenant_id"]
     async with b.tenant() as conn:
@@ -110,6 +110,9 @@ async def test_a_database_in_an_office_reaches_core_as_the_same_records(
             rows = range(1, 62 if table == "payments" else 61)
             assert ids == {core_id(tenant, entity, source, table, str(n)) for n in rows}, table
         assert await conn.fetchval("SELECT sum(total_minor) FROM core.invoice") == 250_50 * 60 * 61 // 2
+        assert await conn.fetchval("SELECT count(*) FROM core.order_line") == 120
+        # the payment that came since is of invoice 1, but not all of it
+        assert tuple(await conn.fetchrow(LINKED)) == (0, 60, 0, 1)
         changed = await conn.fetchrow(
             "SELECT status, amount_minor FROM core.payment WHERE id = $1",
             core_id(tenant, "payment", source, "payments", "7"),

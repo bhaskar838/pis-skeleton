@@ -2,6 +2,9 @@
 
 The ingest workflow starts one per profiled dataset, with the ID ``mapping-<dataset_id>``, and does not wait for it.
 
+0. A table that refers to others by a foreign key is mapped once they are (ADR-0193): while the activity answers
+   ``WAITING``, the workflow asks again (``PARENT_WAITS``, about a quarter of an hour), and then maps it with the links
+   it can make.
 1. ``mapping.map_dataset`` (queue ``mapping``) proposes, compiles, decides and stores the version as a draft. The
    workflow makes the version's ID, so an attempt that stored it before its worker died finds it again instead of
    writing a second. A dataset that already has a version gets that one back.
@@ -89,6 +92,9 @@ with workflow.unsafe.imports_passed_through():
 
 MAP_ATTEMPTS = 4  # the activity's last attempt does not wait for the model (activities.py)
 MAP_TIMEOUT = timedelta(minutes=10)  # one model turn plus a repair turn, with room to spare
+# How long to wait before asking whether the tables this one refers to are mapped, in seconds: soon at first, as most
+# are within the minute, and no longer than a model that is away keeps their mapping (``MAP_RETRY``).
+PARENT_WAITS = (5, 10, 15, 30, *(60 for _ in range(14)))
 MAP_RETRY = RetryPolicy(
     initial_interval=timedelta(seconds=30),
     backoff_coefficient=2.0,
@@ -156,13 +162,12 @@ class MappingWorkflow:
     @workflow.run
     async def run(self, inp: MappingInput) -> MappingResult:
         spec_id = str(workflow.uuid4())
-        result: MappingResult = await workflow.execute_activity(
-            MAP_DATASET_ACTIVITY,
-            MapDatasetInput(inp.org_id, inp.tenant_id, inp.dataset_id, spec_id),
-            result_type=MappingResult,
-            start_to_close_timeout=MAP_TIMEOUT,
-            retry_policy=MAP_RETRY,
-        )
+        result = await self.map(inp, spec_id, wait=True)
+        for asked, delay in enumerate(PARENT_WAITS, start=1):
+            if result.status != "WAITING":
+                break
+            await workflow.sleep(delay)
+            result = await self.map(inp, spec_id, wait=asked < len(PARENT_WAITS))
         if result.created and result.status == "DRAFT" and workflow.patched(DRY_RUN_PATCH):
             result = await self.dry_run_and_decide(inp, result, spec_id)
         if result.created and result.status == "AUTO_ACCEPTED" and result.spec_id is not None:
@@ -174,6 +179,16 @@ class MappingWorkflow:
                     task_queue=TRANSFORM_TASK_QUEUE,
                     parent_close_policy=workflow.ParentClosePolicy.ABANDON,
                 )
+        return result
+
+    async def map(self, inp: MappingInput, spec_id: str, *, wait: bool) -> MappingResult:
+        result: MappingResult = await workflow.execute_activity(
+            MAP_DATASET_ACTIVITY,
+            MapDatasetInput(inp.org_id, inp.tenant_id, inp.dataset_id, spec_id, wait),
+            result_type=MappingResult,
+            start_to_close_timeout=MAP_TIMEOUT,
+            retry_policy=MAP_RETRY,
+        )
         return result
 
     async def dry_run_and_decide(
@@ -216,14 +231,15 @@ class MappingDecisionWorkflow:
         )
         if result.outcome == "decided" and result.status == "ACCEPTED":
             with contextlib.suppress(WorkflowAlreadyStartedError):  # running, or it ran and did not fail
-                if result.superseded:  # rebuild what the replaced version loaded (ADR-0072)
+                # rebuild what the replaced version loaded (ADR-0072), and the rows that refer to it (ADR-0193)
+                if result.superseded or result.rebuild_from:
                     await workflow.start_child_workflow(
                         REPLAY_WORKFLOW,
                         ReplayInput(
                             inp.org_id,
                             inp.tenant_id,
                             f"user:{inp.user_id}",
-                            from_batch=result.batch_id or None,
+                            from_batch=result.rebuild_from or result.batch_id or None,
                         ),
                         id=replay_id(inp.spec_id),
                         task_queue=TRANSFORM_TASK_QUEUE,

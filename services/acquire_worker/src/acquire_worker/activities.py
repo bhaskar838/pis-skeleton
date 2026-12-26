@@ -105,7 +105,7 @@ from control_api.config import ConfigRegistry
 from control_api.consent_records import record_at
 from control_api.db import Database
 from control_api.infra.objectstore import lock_args
-from control_api.models import CatalogEntry, Org, Source, SyncRun, SyncState, TenantKey
+from control_api.models import CatalogEntry, Org, Source, SourceDiscovery, SyncRun, SyncState, TenantKey
 from control_api.realtime import Publisher, org_channel
 from control_api.settings import ControlSettings
 from dcs_common import context
@@ -116,10 +116,12 @@ from dcs_connector_sdk.manifest import api_manifest, database_manifest, timestam
 from dcs_connector_sdk.ratelimit import BucketStore, Limiter, MemoryBuckets, limit
 from dcs_connector_sdk.rest import ConnectorError, RestConnector
 from dcs_connector_sdk.sql.base import Reach, TableConnector
+from dcs_connector_sdk.sql.catalog import CatalogError, from_bytes
+from dcs_connector_sdk.sql.links import foreign_keys
 from dcs_connector_sdk.sql.reading import Limits
 from dcs_connector_sdk.sql.warehouse import Warehouse
 from dcs_connector_sdk.state import StateError, StreamState
-from dcs_connector_sdk.types import ResolvedConfig, StreamSelection
+from dcs_connector_sdk.types import ResolvedConfig, StreamDescriptor, StreamSelection
 from dcs_connector_sdk.webhooks import parse_event, verify
 from dcs_contracts.connector_spec import CREDENTIAL_HOSTS, ConnectorSpec, Signature, credential_hosts
 from dcs_contracts.manifest import Manifest, ManifestError, Producer, validate_manifest
@@ -128,6 +130,7 @@ from dcs_contracts.workflows import (
     DRIVE_LISTING_PURPOSE,
     DROP_INBOX_ACTIVITY,
     READ_CHANNELS,
+    SOURCE_DISCOVERY_PURPOSE,
     SYNCED_CHANNELS,
     TABLE_ADAPTERS,
     WEBHOOK_SECRET_FIELD,
@@ -141,7 +144,7 @@ from dcs_contracts.workflows import (
     inbox_prefix,
     read_inbox_document,
 )
-from dcs_vault import Sealed, Vault, build_aad
+from dcs_vault import Sealed, Vault, VaultIntegrityError, WrongKeyError, build_aad
 from dcs_vault import TenantKey as VaultTenantKey
 
 T = TypeVar("T")
@@ -444,8 +447,10 @@ class SyncActivities:
             ).scalar_one_or_none() or _now()
             consent = await record_at(s, org_id, source_id, started)
             per_second = await rate_override(s, source.catalog_id)
+            looked = await s.get(SourceDiscovery, source_id) if isinstance(shipped, ShippedDatabase) else None
         fields = await open_fields(self.vault, sync.tenant_id, sync.source_id, kind, key, cred)
         assert key is not None  # noqa: S101 - open_fields refused a missing key
+        held = await self._discovered(sync, key, looked, config.settings_at)
         hooks = shipped.spec.get("webhooks")
         if sync.inbox and not hooks:
             raise refused("the source's connector takes no webhooks")
@@ -526,7 +531,7 @@ class SyncActivities:
         outcomes += [StreamOutcome(name, "failed", reason="invalid_settings") for name in unknown]
         if database:
             return await self.close_tables(
-                batch, shipped.spec, chosen, states, outcomes, started, consent, inp.workflow_id
+                batch, shipped.spec, chosen, states, outcomes, started, consent, inp.workflow_id, held
             )
         finished = batch.finished([c.name for c in chosen])
         if not (stored := tables_of(finished)):
@@ -559,10 +564,13 @@ class SyncActivities:
         started: datetime,
         consent: uuid.UUID | None,
         workflow_id: str,
+        held: Sequence[StreamDescriptor],
     ) -> ExtractResult:
         """A database's batch, whoever read it: a table that had nothing new keeps its state at once, as no batch will;
-        the others' go into the manifest."""
+        the others' go into the manifest. ``held``: what the database holds, whose foreign keys between the owner's
+        tables the manifest names (ADR-0193)."""
         sync, finished = batch.sync, batch.finished([c.name for c in chosen])
+        links = foreign_keys(held, keys_of(chosen, states_of(finished), held))
         version = f"{spec['connector']}/{spec['version']}"
         unchanged = states_of([c for c in finished if not c.tables])
         moved = {name: s.to_json() for name, s in unchanged.items() if s != states.get(name)}
@@ -582,11 +590,30 @@ class SyncActivities:
                     states=states_of(finished),
                     producer=producer,
                     consent_record_id=None if consent is None else str(consent),
+                    links=links,
                 )
 
             key_name = await self._write(batch, made, workflow_id)
         await self._keep_states(sync, moved, version, batch.id)
         return ExtractResult(batch.id, key_name, outcomes)
+
+    async def _discovered(
+        self, sync: SyncSourceInput, key: Any, row: SourceDiscovery | None, settings_at: datetime | None
+    ) -> Sequence[StreamDescriptor]:
+        """What the last look at the source's database found, which its owner chose the tables from; nothing where that
+        may be another database's, or cannot be read: the batch then names no links."""
+        if row is None or row.ciphertext is None or row.nonce is None or row.found_at is None:
+            return ()
+        if settings_at is not None and row.found_at < settings_at:
+            return ()
+        tkey = VaultTenantKey(sync.tenant_id, key.kms_key_arn, bytes(key.wrapped_dek))
+        aad = build_aad(sync.tenant_id, SOURCE_DISCOVERY_PURPOSE, sync.source_id)
+        try:
+            data = await self.vault.open(tkey, Sealed(bytes(row.ciphertext), bytes(row.nonce), aad))
+            return (await asyncio.to_thread(from_bytes, data)).tables
+        except (VaultIntegrityError, WrongKeyError, CatalogError) as exc:
+            log.warning("what the database holds cannot be read", extra={"error": type(exc).__name__})
+            return ()
 
     async def _write(self, batch: Batch, made: Callable[[Producer], Manifest], workflow_id: str) -> str:
         try:
@@ -969,6 +996,17 @@ async def check_org(s: Any, org_id: str, tenant_id: str) -> None:
         raise refused("the organisation and the tenant do not match")
     if org.status != "active":
         raise refused("the organisation is not active")
+
+
+def keys_of(
+    chosen: Sequence[StreamSelection], states: Mapping[str, StreamState], held: Sequence[StreamDescriptor]
+) -> dict[str, tuple[str, ...]]:
+    """The columns each chosen table's rows are told apart by: as it was just read, else as its owner or the database
+    says."""
+    known = {t.name: t.primary_key for t in held}
+    return {
+        c.name: states[c.name].key if c.name in states else c.key or known.get(c.name, ()) for c in chosen
+    }
 
 
 def parsed_config(config: Mapping[str, Any]) -> SourceConfig:

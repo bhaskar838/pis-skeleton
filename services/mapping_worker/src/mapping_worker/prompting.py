@@ -23,6 +23,9 @@ decide.
 **Row filters and the unpivot** are the rules' (P2-T6b1, P2-T6b2): the answer's schema has neither, so the model's
 proposal keeps the draft's. The model sees an unpivoted dataset as the unpivot makes it; where it reads the period
 column for the same field as the rules, the rules' expression stands, as only it adds the day a month's header lacks.
+
+**Links** (ADR-0193) are the source's: a field that a foreign key fills keeps the rules' reference, whatever the model
+answers for it, and a reference to another table's row that only the model writes does not fit its field.
 """
 
 from __future__ import annotations
@@ -40,6 +43,7 @@ from dcs_model_gateway.providers.fake import tool_reply
 from dcs_model_gateway.types import Pii
 from mapping_worker.classify import Classification
 from mapping_worker.facts import Dataset, Locale
+from mapping_worker.links import linked
 from mapping_worker.proposal import FieldProposal, Proposal, col, columns_read
 from mapping_worker.rules import CURRENCY, source_key, value
 
@@ -460,6 +464,9 @@ def reconcile(
                 notes.append(
                     f"{entity}.{name}: {entity} has no such field, so the model's expression {UNFIT}"
                 )
+                continue
+            if rule is not None and linked(rule.expr):
+                out[name] = rule  # the source declared it; the model only read names
                 continue
             if spec is not None and not _fits(expr, spec, typed):
                 mended = _mended(expr, spec, rule, dataset, locale, currency, typed)

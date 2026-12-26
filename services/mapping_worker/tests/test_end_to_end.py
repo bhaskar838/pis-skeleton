@@ -32,7 +32,7 @@ from control_api.memory import MappingMemory, Remembered
 from control_api.models import LlmCallRecord
 from control_api.realtime import MemoryPublisher, org_channel
 from control_api.registry import RegistryActivities
-from control_api.testing import seed_dataset
+from control_api.testing import SeededDataset, Table, seed_dataset, seed_tables
 from dcs_cbm import CBM_VERSION
 from dcs_common.tenant import TenantContext
 from dcs_contracts.workflows import (
@@ -44,6 +44,7 @@ from dcs_contracts.workflows import (
     EditInput,
     EditResult,
     MapDatasetInput,
+    MappingResult,
     ReplayInput,
     TransformInput,
 )
@@ -52,7 +53,13 @@ from dcs_model_gateway.masking import scan
 from dcs_model_gateway.providers.fake import FakeProvider
 from dcs_vault import LocalKeyService, Vault
 from mapping_worker import store
-from mapping_worker.activities import ACCEPTED_EVENT, PROPOSED_EVENT, ControlFacts, MappingActivities
+from mapping_worker.activities import (
+    ACCEPTED_EVENT,
+    PROPOSED_EVENT,
+    WAITING,
+    ControlFacts,
+    MappingActivities,
+)
 from mapping_worker.edits import EDITABLE
 from mapping_worker.memory import EMBEDDING_MODEL, column_text
 from mapping_worker.prompting import echo_draft
@@ -580,3 +587,200 @@ async def test_a_persons_edit_replaces_the_live_version(
     assert sorted(r["full_name"] for r in names) == sorted(n.upper() for n in MEMBERS["name"] if n)
     [entry] = json.loads(tps["tps"])["datasets"]
     assert entry["mapping_spec_id"] == edit.spec_id
+
+
+SHOP = {
+    "customers": Table(
+        {
+            "id": ["1", "2", "3"],
+            "full_name": ["Asha Rao", "Ravi Kumar", "Meera Iyer"],
+            "phone": ["9876543210", "9123456789", "9988776655"],
+            "created_at": [
+                "2026-01-05T10:00:00+05:30",
+                "2026-02-05T10:00:00+05:30",
+                "2026-03-05T10:00:00+05:30",
+            ],
+        },
+        ("id",),
+    ),
+    "orders": Table(
+        {
+            "id": ["5001", "5002", "5003", "5004"],
+            "customer_id": ["1", "2", "1", None],
+            "order_number": ["SO-1", "SO-2", "SO-3", "SO-4"],
+            "ordered_at": [f"2026-04-0{day}T11:30:00+05:30" for day in range(1, 5)],
+            "total_amount": ["900.00", "450.00", "120.50", "75.00"],
+            "currency": ["INR"] * 4,
+        },
+        ("id",),
+        (("customer_id", "customers", "id"),),
+    ),
+    "order_items": Table(
+        {
+            "id": ["1", "2", "3", "4", "5"],
+            "order_id": ["5001", "5001", "5002", "5003", "5004"],
+            "sku": ["TEA", "MUG", "TEA", "TIN", "MUG"],
+            "quantity": ["2", "1", "1", "3", "1"],
+            "unit_price": ["400.00", "100.00", "450.00", "40.00", "75.00"],
+        },
+        ("id",),
+        (("order_id", "orders", "id"),),
+    ),
+}
+
+
+async def test_the_tables_of_a_database_refer_to_each_other(
+    control: Any,
+    registry: RegistryActivities,
+    mapper: MappingActivities,
+    loader: TransformActivities,
+    s3_client: Any,
+) -> None:
+    """ADR-0193 on the real tables. A table waits for those it refers to; an order's lines name their order, and the
+    orders their customer, though a person has yet to say what the customers are. The person says that they are
+    people, not parties: the orders follow in the same transaction, and the replay from their batch rebuilds core."""
+    org = await members_org(control)
+    shop = await seed_tables(registry, s3_client, org, SHOP)
+    who = (org["id"], org["tenant_id"])
+
+    async def mapped(stream: str, *, wait: bool = True) -> MappingResult:
+        inp = MapDatasetInput(*who, shop[stream].dataset_id, str(uuid.uuid4()), wait)
+        result: MappingResult = await ActivityEnvironment().run(mapper.map_dataset, inp)
+        return result
+
+    async def checked(result: MappingResult) -> str:
+        spec_id = str(result.spec_id)
+        ran = await ActivityEnvironment().run(loader.dry_run_spec, DryRunInput(*who, spec_id))
+        assert ran.passed, ran.problems
+        status: str = await ActivityEnvironment().run(mapper.decide_version, DecideInput(*who, spec_id))
+        return status
+
+    async def fields(spec_id: str) -> dict[str, str]:
+        async with registry.tenant_db(ctx(org)) as conn:
+            doc = json.loads(
+                await conn.fetchval("SELECT spec FROM mapping.mapping_spec WHERE id = $1", uuid.UUID(spec_id))
+            )
+        return {name: found["expr"] for name, found in doc["fields"].items()}
+
+    async def joined() -> list[tuple[Any, ...]]:
+        async with registry.tenant_db(ctx(org)) as conn:
+            rows = await conn.fetch(
+                "SELECT l.sku, o.number, p.full_name, o.party_id IS NOT NULL AS party FROM core.order_line l "
+                'JOIN core."order" o ON o.id = l.order_id LEFT JOIN core.person p ON p.id = o.person_id '
+                "ORDER BY o.number, l.sku"
+            )
+        return [tuple(r) for r in rows]
+
+    # nothing is mapped yet: the lines wait for the orders, the orders for the customers, which wait for nobody
+    for stream in ("order_items", "orders"):
+        assert (await mapped(stream)).status == WAITING
+    async with registry.tenant_db(ctx(org)) as conn:
+        assert await conn.fetchval("SELECT count(*) FROM mapping.mapping_spec") == 0
+    customers = await mapped("customers")
+    assert (customers.status, await checked(customers)) == ("DRAFT", "DRAFT")  # a person's to say
+    assert (await mapped("order_items")).status == WAITING
+    orders = await mapped("orders")
+    assert await checked(orders) == "AUTO_ACCEPTED"
+    assert (await fields(str(orders.spec_id)))["party_id"] == (
+        'ref_of(party, "customers", trim(col("customer_id")))'
+    )
+    lines = await mapped("order_items")
+    assert await checked(lines) == "AUTO_ACCEPTED"
+    assert (await fields(str(lines.spec_id)))["order_id"] == 'ref_of(order, "orders", trim(col("order_id")))'
+    for result in (lines, orders):
+        await ActivityEnvironment().run(loader.load_dataset, TransformInput(*who, str(result.spec_id)))
+    known = [("MUG", "SO-1"), ("TEA", "SO-1"), ("TEA", "SO-2"), ("TIN", "SO-3"), ("MUG", "SO-4")]
+    named = [*[(*k, None, True) for k in known[:4]], (*known[4], None, False)]
+    assert await joined() == named
+
+    # a person reads the customers as people
+    person = str(uuid.uuid4())
+    spec = {
+        "target_entity": "person",
+        "source_pk": 'trim(col("id"))',
+        "fields": {
+            "full_name": {"expr": 'trim(col("full_name"))'},
+            "phone_e164": {"expr": 'phone_e164(col("phone"), "IN")'},
+        },
+    }
+    edit = EditInput(*who, shop["customers"].dataset_id, 1, spec, person, str(uuid.uuid4()))
+    assert (await ActivityEnvironment().run(mapper.save_edit, edit)).outcome == "saved"
+    accept = DecisionInput(*who, edit.spec_id, "accept", person)
+    decided = await ActivityEnvironment().run(mapper.record_decision, accept)
+    batch = shop["customers"].batch_id
+    assert (decided.status, decided.superseded, decided.rebuild_from) == ("ACCEPTED", "", batch)
+    assert await ActivityEnvironment().run(mapper.record_decision, accept) == decided  # a retry
+    async with registry.tenant_db(ctx(org)) as conn:
+        versions = await conn.fetch(
+            "SELECT s.id, s.version, s.status, s.proposed_by FROM mapping.mapping_spec s WHERE s.dataset_id = $1 "
+            "ORDER BY s.version",
+            uuid.UUID(shop["orders"].dataset_id),
+        )
+        tps = json.loads(await conn.fetchval("SELECT tps FROM mapping.tps_version WHERE is_current"))
+    assert [(v["version"], v["status"], v["proposed_by"]) for v in versions] == [
+        (1, "SUPERSEDED", orders.proposer),
+        (2, "AUTO_ACCEPTED", "rules:links@1"),
+    ]
+    relinked = await fields(str(versions[1]["id"]))
+    assert "party_id" not in relinked
+    assert relinked["person_id"] == 'ref_of(person, "customers", trim(col("customer_id")))'
+    live = {e["dataset_id"]: e["mapping_spec_id"] for e in tps["datasets"]}
+    assert live == {
+        shop["customers"].dataset_id: edit.spec_id,
+        shop["orders"].dataset_id: str(versions[1]["id"]),
+        shop["order_items"].dataset_id: str(lines.spec_id),
+    }
+    replay = ReplayInput(*who, f"user:{person}", from_batch=decided.rebuild_from)
+    await ActivityEnvironment().run(loader.replay_core, replay)
+    by_order = {"SO-1": "Asha Rao", "SO-2": "Ravi Kumar", "SO-3": "Asha Rao", "SO-4": None}
+    assert await joined() == [(sku, number, by_order[number], False) for sku, number in known]
+
+
+async def test_a_table_synced_later_is_linked_to_what_its_source_holds(
+    control: Any,
+    registry: RegistryActivities,
+    mapper: MappingActivities,
+    loader: TransformActivities,
+    s3_client: Any,
+) -> None:
+    """The lines' batch does not hold the orders: their mapping is found in the source's earlier batch, by the newest
+    dataset that has one. Nothing waits for a table whose batch is not there, nor for one that nothing fits."""
+    org = await members_org(control)
+    first = await seed_tables(registry, s3_client, org, {"orders": SHOP["orders"]})
+    source = first["orders"].source_id
+    who = (org["id"], org["tenant_id"])
+    inp = MapDatasetInput(*who, first["orders"].dataset_id, str(uuid.uuid4()), True)
+    orders = await ActivityEnvironment().run(mapper.map_dataset, inp)
+    assert orders.status == "DRAFT"  # the customers were never read: nothing to wait for
+    assert "'customer_id': refers to 'customers', which has no mapping to link to" in orders.notes
+    newer = await seed_tables(
+        registry,
+        s3_client,
+        org,
+        {"orders": SHOP["orders"], "order_items": SHOP["order_items"]},
+        source_id=source,
+        extracted_at="2026-12-05T09:30:00Z",
+    )
+    async with registry.tenant_db(ctx(org)) as conn:
+        found: dict[str, SeededDataset] = {**newer}
+        items = uuid.UUID(found["order_items"].dataset_id)
+        assert await store.foreign_keys(conn, items) == [("order_items", "orders"), ("orders", "customers")]
+        # the newer orders have no version, but their stream is mapped: nobody waits for it
+        assert await store.unmapped_yet(conn, source, ["orders", "order_items", "customers"]) == {
+            "order_items"
+        }
+        [(stream, parent)] = (await store.parents(conn, source, ["orders", "customers"])).items()
+        assert (stream, parent.known, parent.columns["id"]) == ("orders", True, "id")
+        assert (
+            await store.parents(conn, str(uuid.uuid4()), ["orders"])
+        ) == {}  # another source's are not its
+        nothing = await store.open_review(conn, store.UNMAPPED_REVIEW, items, items, {"reasons": []})
+        assert nothing is not None
+        assert await store.unmapped_yet(conn, source, ["order_items"]) == set()  # a person was told
+    lines = await ActivityEnvironment().run(
+        mapper.map_dataset, MapDatasetInput(*who, newer["order_items"].dataset_id, str(uuid.uuid4()), True)
+    )
+    assert (
+        "order_line.order_id: the row of 'orders' that 'order_id' names, by the source's foreign key"
+        in lines.notes
+    )

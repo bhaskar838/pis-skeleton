@@ -3759,6 +3759,12 @@
             "title": "Dataset Id",
             "type": "string"
           },
+          "relinked": {
+            "default": false,
+            "description": "Whether rows of other tables that refer to this one's are loaded again, as the records they refer to are made otherwise than before.",
+            "title": "Relinked",
+            "type": "boolean"
+          },
           "spec_id": {
             "format": "uuid",
             "title": "Spec Id",
@@ -4146,7 +4152,7 @@
       },
       "EditableSpec": {
         "additionalProperties": false,
-        "description": "What a person writes in the Workbench (contracts/mapping_spec.v2.json, without the dataset, version, status,\nprovenance and confidences, which the worker sets). The worker checks the rest as the compiler will.",
+        "description": "What a person writes in the Workbench (contracts/mapping_spec.v3.json, without the dataset, version, status,\nprovenance and confidences, which the worker sets). The worker checks the rest as the compiler will.",
         "properties": {
           "also_creates": {
             "anyOf": [

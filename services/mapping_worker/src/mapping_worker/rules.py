@@ -28,6 +28,9 @@ matched the referenced entity's name field, becomes that entity's name (``PARENT
 a campaign, a ledger account), and the reference is ``ref(<parent>)``. Each source row creates its own parent row,
 keyed like the target's: entity resolution (P7) merges the ones that are one customer.
 
+**Links** (ADR-0193): where the source declares a foreign key to a table whose mapping is known, the reference is that
+table's record, ``ref_of(order, "orders", trim(col("order_id")))``, and no parent is made of the row (``links``).
+
 The source key is a key-like column (its name ends in id, code, no, number or key) that the profile found filled and
 unique; failing that, a hash of every column, which keeps rows apart but cannot follow a row whose values change, so
 it is never sure enough to accept on its own.
@@ -54,8 +57,15 @@ from dataclasses import replace
 from dcs_cbm.model import MAPPABLE_COMMON, CbmField, EntityDef, FieldType
 from dcs_dsl import Expr, Literal, Name, unparse
 from dcs_dsl.formats import AMOUNT_LOCALES, ISO_DATETIME_NAME
-from mapping_worker import names
-from mapping_worker.classify import MIN_SCORE, Classification, Match, date_format, datetime_format
+from mapping_worker import links, names
+from mapping_worker.classify import (
+    MIN_SCORE,
+    PARENTS,
+    Classification,
+    Match,
+    date_format,
+    datetime_format,
+)
 from mapping_worker.facts import AMOUNT_FORMATS, Column, Dataset, Locale
 from mapping_worker.proposal import FieldProposal, Proposal, call, col, columns_read, ref
 
@@ -71,15 +81,6 @@ UTC = "UTC"
 TOTAL_LABEL = r"(?i)^\s*(grand\s*total|sub\s*-?\s*total|total)\s*:?\s*$"
 TOTAL_TEXT = re.compile(TOTAL_LABEL.removeprefix("(?i)"), re.IGNORECASE)
 MAX_FILTERS = 20  # Mapping Spec: row_filters
-# Dimensions a row names in a text column (a customer, an assignee, a branch), by the field that holds the name: the
-# target's reference to one gets the row's own (P2-T14). Entity resolution (P7) merges the rows that are one.
-PARENTS: dict[str, str] = {
-    "party": "name",
-    "employee": "full_name",
-    "location": "name",
-    "campaign": "name",
-    "ledger_account": "name",
-}
 MAX_CHILDREN = 10  # Mapping Spec: also_creates
 
 
@@ -211,11 +212,14 @@ def parents(
     """parent entity -> (the target's reference field, the column naming it, the score), for each reference to a
     ``PARENTS`` entity that the draft does not create yet, read from a text column no field reads."""
     taken = {c for entity in fields.values() for f in entity.values() for c in columns_read(f.expr)}
+    taken |= {c for key in dataset.foreign for c in key.columns}  # another table's key is nobody's name
     texts = [c for c in dataset.columns if c.inferred_type == "text" and c.name not in taken]
     found: dict[str, tuple[str, str, float]] = {}
     for f in target.fields:
         parent = f.spec.ref
         if f.type is not FieldType.REF or parent not in PARENTS or parent in fields or parent in found:
+            continue
+        if f.name in fields.get(target.table, {}):  # a link fills it
             continue
         if len(fields) + len(found) > MAX_CHILDREN:
             break
@@ -295,6 +299,9 @@ def draft(
     }
     common = entity_fields(entities[target], fit.common, dataset, locale, notes, MAPPABLE_COMMON)
     fields[target].update({k: v for k, v in common.items() if k not in fields[target]})
+    found, said = links.fields(entities[target], dataset.links, dataset, entities)
+    fields[target].update(found)
+    notes += said
     for child in classification.children:
         entity = entities[child]
         child_fields = {
@@ -302,11 +309,14 @@ def draft(
             for f in entity.fields
             if f.type is FieldType.REF and f.spec.ref == target
         }
+        found, said = links.fields(entity, dataset.links, dataset, entities, child_fields.keys())
+        child_fields.update(found)
         child_fields.update(entity_fields(entity, classification.fits[child].matches, dataset, locale, notes))
         missing = [f.name for f in entity.fields if f.spec.required and f.name not in child_fields]
         if missing:  # a child the rows cannot fill would stop the target loading too
             notes.append(f"{child}: not created, as no column fills its required {', '.join(missing)}")
             continue
+        notes += said
         fields[child] = child_fields
     for parent, (link, column, score) in parents(entities[target], fields, classification, dataset).items():
         name = PARENTS[parent]

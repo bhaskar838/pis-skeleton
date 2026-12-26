@@ -243,6 +243,7 @@ class MapDatasetInput:
     tenant_id: str
     dataset_id: str
     spec_id: str  # the ID a new version gets, made by the workflow, so a retried activity finds what it wrote
+    wait: bool = False  # answer WAITING while a table this one refers to is still to be mapped (ADR-0193)
 
 
 @dataclass(frozen=True)
@@ -256,7 +257,8 @@ class DecideInput:
 class MappingResult:
     """``status``: the version's (``DRAFT`` until it is decided, then ``AUTO_ACCEPTED`` or still ``DRAFT``), an
     earlier version's whatever it became, ``UNMAPPED`` when nothing could be proposed, or ``KEPT`` for a dataset
-    known to stay in Bronze as it came (ADR-0163). ``created`` is False when the dataset already had a version, which
+    known to stay in Bronze as it came (ADR-0163); ``WAITING``, only when asked to, for a table that refers to another
+    whose mapping is still to come. ``created`` is False when the dataset already had a version, which
     is returned instead. ``problems``: why the version did not compile or
     its dry run failed (paths, fields, rules and counts, never values); ``notes``: what a reviewer should check."""
 
@@ -286,7 +288,8 @@ class DecisionResult:
     tenant), ``not_decidable`` (``status`` is one a person cannot change: only drafts are rejected, and drafts and
     auto-accepted versions accepted) or ``live_version`` (another version of the dataset is live; workers before
     P2-T13b2). An accepted version replaces the dataset's live one, which is then ``superseded`` (its spec ID), and
-    core is rebuilt from the dataset's batch (``batch_id``) on (ADR-0072)."""
+    core is rebuilt from the dataset's batch (``batch_id``) on (ADR-0072). When the records of other tables refer to
+    the accepted version's otherwise than before, it is rebuilt from ``rebuild_from`` on (ADR-0193)."""
 
     spec_id: str
     outcome: str
@@ -295,6 +298,7 @@ class DecisionResult:
     version: int = 0
     superseded: str = ""  # the spec ID of the version this one replaced; "" when none was live
     batch_id: str = ""  # the dataset's batch: a replay from it rebuilds what the replaced version loaded
+    rebuild_from: str = ""  # the first batch with a table whose references changed; "" when none did
 
 
 @dataclass(frozen=True)

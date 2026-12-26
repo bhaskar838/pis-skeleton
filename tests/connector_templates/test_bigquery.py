@@ -16,7 +16,7 @@ import pytest
 from bigquery_api import PROJECT, Google, of
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from owner_database import Workers, owner, synced, workers_for
+from owner_database import LINES_HELD, Workers, owner, synced, workers_for
 
 from dcs_common.tenant import TenantContext
 from dcs_connector_bigquery import BigQuery
@@ -150,10 +150,7 @@ async def test_a_bigquery_project_reaches_core(
     first = await synced(w, o, src["id"])
     assert {s: (t.rows, t.status) for s, t in first.items()} == {
         SHOP_ORDERS: (60, "AUTO_ACCEPTED"),
-        f"{SHOP_ORDERS}-items": (
-            120,
-            "DRAFT",
-        ),  # whose order is in another table: a person's word (P7 links them)
+        f"{SHOP_ORDERS}-items": (120, "AUTO_ACCEPTED"),  # each of the order that its row is (ADR-0193)
         SHOP_PAYMENTS: (60, "AUTO_ACCEPTED"),
     }, first
     # Every row was read as it lies, for nothing. Of each table two questions were asked, neither for its rows: does
@@ -172,6 +169,7 @@ async def test_a_bigquery_project_reaches_core(
             await conn.fetchval('SELECT sum(total_minor) FROM core."order"')
             == 250_00 * 60 * 61 // 2 + 50 * 60
         )
+        assert tuple(await conn.fetchrow(LINES_HELD)) == (120, 0, 60)
 
     later = datetime(2026, 10, 1, tzinfo=UTC)
     orders, payments = google.held["shop", "orders"], google.held["shop", "payments"]
@@ -185,7 +183,7 @@ async def test_a_bigquery_project_reaches_core(
         f"{SHOP_ORDERS}-items": 4,
         SHOP_PAYMENTS: 2,
     }
-    assert all(second[s].notes[0].startswith("carried from") for s in (SHOP_ORDERS, SHOP_PAYMENTS)), second
+    assert all(t.notes[0].startswith("carried from") for t in second.values()), second
     asked = [q["query"] for q in google.queries if not q.get("dryRun")]
     changes = [q for q in asked if "ORDER BY" in q]
     assert len(changes) == 2 and all("`updated_at` >" in q for q in changes), asked
@@ -195,6 +193,7 @@ async def test_a_bigquery_project_reaches_core(
     async with w.registry.tenant_db(ctx) as conn:
         assert await conn.fetchval('SELECT count(*) FROM core."order"') == 60
         assert await conn.fetchval("SELECT count(*) FROM core.payment") == 61
+        assert tuple(await conn.fetchrow(LINES_HELD)) == (120, 0, 60)
         changed = 'SELECT status FROM core."order" WHERE id = $1'
         one = core_id(o.tenant, "order", src["id"], SHOP_ORDERS, "1")
         assert await conn.fetchval(changed, one) == "delivered"

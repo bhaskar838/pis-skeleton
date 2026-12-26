@@ -558,6 +558,88 @@ async def seed_dataset(
 
 
 @dataclass(frozen=True)
+class Table:
+    """A database's table for ``seed_tables``."""
+
+    columns: dict[str, list[str | None]]
+    key: tuple[str, ...]
+    foreign: tuple[
+        tuple[str, str, str], ...
+    ] = ()  # (its column, the table it refers to, that table's column)
+
+
+async def seed_tables(
+    registry: Any,
+    s3: Any,
+    org: dict[str, Any],
+    tables: dict[str, Table],
+    *,
+    source_id: str | None = None,
+    extracted_at: str = "2026-12-04T09:30:00Z",
+) -> dict[str, SeededDataset]:
+    """One batch of a database source for ``org``, a stream per table with its key and foreign keys, registered and
+    profiled through ``registry`` as the control worker does with what the acquire worker wrote."""
+    from dcs_common.tenant import TenantContext
+    from dcs_contracts.manifest import manifest_bytes, version_for
+    from dcs_contracts.workflows import ProfileBatchInput, RegisterBatchInput
+
+    bucket, tenant = registry.settings.s3_bucket, org["tenant_id"]
+    batch, source = str(uuid.uuid4()), source_id or str(uuid.uuid4())
+    zone, digest = f"tenants/{tenant}/bronze/", "sha256:" + "ab" * 32
+    streams: list[Any] = []
+    for name, table in tables.items():
+        prefix = f"{zone}{source}/{name}/batch={batch}/"
+        body = bronze_part(
+            table.columns, 1, name=name, parser="postgres/1.0.0", originals=None, row_group_rows=1_000
+        )
+        s3.put_object(Bucket=bucket, Key=f"{prefix}part-00000.parquet", Body=body)
+        entry: dict[str, Any] = {
+            "stream": name,
+            "source_locator": {"stream": name, "table": name},
+            "landing_uris": [f"s3://{bucket}/tenants/{tenant}/landing/{source}/{name}"],
+            "bronze_uri": f"s3://{bucket}/{prefix}",
+            "row_count": len(next(iter(table.columns.values()))),
+            "schema_snapshot_hash": digest,
+            "checksums": {"bronze": digest},
+            "warnings": [],
+            "primary_key": list(table.key),
+        }
+        if table.foreign:
+            entry["foreign_keys"] = [
+                {"columns": [ours], "stream": parent, "referred_columns": [theirs]}
+                for ours, parent, theirs in table.foreign
+            ]
+        streams.append(entry)
+    doc = {
+        "manifest_version": version_for(streams),
+        "batch_id": batch,
+        "tenant_id": tenant,
+        "source_id": source,
+        "channel": "DATABASE",
+        "connector": {"id": "postgres", "version": "1.0.0"},
+        "extracted_at": extracted_at,
+        "streams": streams,
+        "consent_record_id": None,
+        "producer": {"service": "acquire-worker", "version": "0.0.1", "workflow_id": "wf:sync:test"},
+    }
+    key = f"{zone}{source}/_manifests/batch={batch}.json"
+    s3.put_object(Bucket=bucket, Key=key, Body=manifest_bytes(doc))
+    await registry.register_batch(RegisterBatchInput(org["id"], tenant, key))
+    await registry.profile_batch(ProfileBatchInput(org["id"], tenant, batch))
+    async with registry.tenant_db(TenantContext(uuid.UUID(org["id"]), tenant)) as conn:
+        rows = await conn.fetch(
+            "SELECT id, stream, row_count FROM raw_registry.raw_dataset WHERE batch_id = $1", uuid.UUID(batch)
+        )
+    uris = {s["stream"]: s["bronze_uri"] for s in streams}
+    return {
+        r["stream"]: SeededDataset(
+            batch, str(r["id"]), source, r["stream"], uris[r["stream"]], r["row_count"]
+        )
+        for r in rows
+    }
+
+
+@dataclass(frozen=True)
 class SeededDocument:
     batch_id: str
     text_dataset_id: str

@@ -129,7 +129,7 @@ from dcs_model_gateway import (
 from dcs_transform import TransformError, carry, prepare_document, tps
 from dcs_transform.loader import field_dictionary
 from dcs_vault import Vault
-from mapping_worker import memory, normalise, store, templated, wide
+from mapping_worker import links, memory, normalise, relink, store, templated, wide
 from mapping_worker.calibration import Calibration
 from mapping_worker.classify import Classification, Recalls, classify
 from mapping_worker.edits import edited
@@ -161,6 +161,7 @@ KEPT = "kept in Bronze as it came: no template needs it"
 PRINTED_ASIDE = ("printed", "quarantined rows")  # a parser and its dataset for lines that are no rows
 ASIDE = "kept in Bronze as it came: page heads, totals and other lines of a printed report that are no rows"
 NO_VALID_SPEC = "neither the model's answer nor the rule draft is a valid Mapping Spec"
+WAITING = "WAITING"  # a table it refers to is still to be mapped: the workflow asks again
 CARRIED = "carried from the stream's mapping {spec_id} (version {version} of dataset {dataset_id})"
 CANNOT_CARRY = "the stream's mapping needs columns this dataset lacks ({columns}): it waits for a person"
 REKEYED = (
@@ -327,6 +328,9 @@ class MappingActivities:
             if not missing and not root.rekeyed:
                 return await self._carried(ctx, data, spec_id, root)
             review = CANNOT_CARRY.format(columns=", ".join(missing)) if missing else REKEYED
+        data, unlinked = await self._linked(ctx, data, wait=inp.wait)
+        if unlinked is None:
+            return MappingResult(inp.dataset_id, WAITING)
         locale = await self.org.locale(ctx.org_id)
         if locale is None:
             raise refused("no such organisation")
@@ -344,10 +348,10 @@ class MappingActivities:
             data = wide.unpivoted(data) or data  # a column per month: read as a row per month (P2-T6b2)
             decision, notes = await self._proposed(ctx, data, locale, review=review is not None)
             if decision is None:
-                return await self._unmapped(ctx, data, [*notes, *([review] if review else [])])
-        if review is not None:
+                return await self._unmapped(ctx, data, [*notes, *unlinked, *([review] if review else [])])
+        if said := (*unlinked, *([review] if review else [])):
             decision = replace(
-                decision, proposal=replace(decision.proposal, notes=(*decision.proposal.notes, review))
+                decision, proposal=replace(decision.proposal, notes=(*decision.proposal.notes, *said))
             )
 
         async with self.tenant_db(ctx) as conn:
@@ -393,6 +397,23 @@ class MappingActivities:
             },
         )
         return result
+
+    async def _linked(
+        self, ctx: TenantContext, data: Dataset, *, wait: bool
+    ) -> tuple[Dataset, tuple[str, ...] | None]:
+        """The dataset with its foreign keys as links to the tables they refer to (``links``), and a note for each
+        that is none; None for the notes when ``wait`` and such a table is still to be mapped."""
+        if not data.foreign:
+            return data, ()
+        streams = {key.stream for key in data.foreign}
+        async with self.tenant_db(ctx) as conn:
+            if wait:
+                keys = await store.foreign_keys(conn, uuid.UUID(data.dataset_id))
+                if await store.unmapped_yet(conn, data.source_id, links.awaited(data.stream, keys)):
+                    return data, None
+            parents = await store.parents(conn, data.source_id, streams)
+        found, notes = links.resolved(data, parents, self.entities)
+        return replace(data, links=found), notes
 
     async def _carried(
         self, ctx: TenantContext, data: Dataset, spec_id: uuid.UUID, root: carry.Root
@@ -451,7 +472,7 @@ class MappingActivities:
         """The version a mapping template writes (ADR-0067); None when no template knows the dataset, or the one
         that does writes no valid spec from its columns. ``review``: it waits for a person, whatever its
         confidence."""
-        proposal = templated.propose(data, self.entities, locale)
+        proposal = links.applied(templated.propose(data, self.entities, locale), data, self.entities)
         if proposal is None:
             return None
         return decide(
@@ -539,7 +560,8 @@ class MappingActivities:
 
     @activity.defn(name=RECORD_DECISION_ACTIVITY)
     async def record_decision(self, inp: DecisionInput) -> DecisionResult:
-        """A person accepts or rejects a version (``store.record``)."""
+        """A person accepts or rejects a version (``store.record``). The references of the tables that refer to an
+        accepted one follow it (``relink``)."""
         ctx = TenantContext(_uuid(inp.org_id, "organisation"), inp.tenant_id)
         context.tenant_id_var.set(ctx.tenant_id)
         if inp.decision not in store.DECISIONS:
@@ -547,7 +569,19 @@ class MappingActivities:
         spec_id, user_id = _uuid(inp.spec_id, "spec"), _uuid(inp.user_id, "user")
         async with self.tenant_db(ctx) as conn, conn.transaction():
             done = await store.record(conn, spec_id, inp.decision, user_id)
-            if done.changed and done.status == store.ACCEPTED:
+            followed = relink.Followed()
+            if done.outcome == store.DECIDED and done.status == store.ACCEPTED and not done.changed:
+                followed = await relink.before(conn, spec_id)
+            elif done.changed and done.status == store.ACCEPTED:
+                followed = await relink.relink(
+                    conn,
+                    spec_id,
+                    done.superseded,
+                    self.entities,
+                    self.dictionary,
+                    tenant_id=ctx.tenant_id,
+                    user_id=user_id,
+                )
                 await self.record_tps(
                     conn, reason=f"mapping spec {inp.spec_id} accepted", actor=f"user:{user_id}"
                 )
@@ -566,6 +600,18 @@ class MappingActivities:
                     "status": done.status,
                 },
             )
+        for w in followed.written:
+            log.info("mapping spec relinked", extra={"dataset_id": w.dataset_id, "spec_id": w.spec_id})
+            await self._publish(
+                ctx,
+                {
+                    "type": ACCEPTED_EVENT,
+                    "dataset_id": w.dataset_id,
+                    "spec_id": w.spec_id,
+                    "version": w.version,
+                    "status": store.AUTO_ACCEPTED,
+                },
+            )
         return DecisionResult(
             inp.spec_id,
             done.outcome,
@@ -574,6 +620,7 @@ class MappingActivities:
             done.version,
             done.superseded,
             done.batch_id,
+            followed.batch_id,
         )
 
     @activity.defn(name=SAVE_EDIT_ACTIVITY)

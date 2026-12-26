@@ -22,7 +22,7 @@ from mapping_worker.classify import (
     datetime_format,
     fit,
 )
-from mapping_worker.facts import Column, Dataset, Locale
+from mapping_worker.facts import Column, Dataset, ForeignKey, Link, Locale
 
 
 @pytest.mark.parametrize(
@@ -358,3 +358,64 @@ def test_mapping_memory_is_a_learned_synonym(members: Dataset, entities: dict[st
     assert found.target == "person" and person["phone_e164"].score == 1.0
     assert found.fits["person"].score == plain.fits["person"].score + 1.0
     assert classify(odd, entities, recalled={}) == plain  # nothing recalled changes nothing
+
+
+def order_lines(make: Any) -> Dataset:
+    data: Dataset = make(
+        Column("order_id", "integer", 0, 150),
+        Column("line_no", "integer", 0, 6),
+        Column("qty", "integer", 0, 9),
+        Column("price", "decimal", 0, 80),
+        name="details",
+    )
+    return data
+
+
+def test_a_row_that_names_its_order_is_not_an_order(make: Any, entities: dict[str, EntityDef]) -> None:
+    """ADR-0193: the foreign key's column is the order's, so it is no evidence that these rows are orders; that the
+    line's order is known is evidence that they are lines."""
+    data = order_lines(make)
+    link = Link("orders", ("order_id",), ("order",), 'trim(col("order_id"))')
+    key = ForeignKey(("order_id",), "orders", ("id",))
+    linked = dataclasses.replace(data, foreign=(key,), links=(link,))
+    before, after = classify(data, entities), classify(linked, entities)
+    assert "order_id" in {m.column for m in before.fits["order"].matches}
+    assert "order" not in after.fits or "order_id" not in after.fits["order"].columns
+    line = after.fits["order_line"]
+    assert (after.target, line.linked, line.owned, line.lacks) == (
+        "order_line",
+        frozenset({"order_id"}),
+        1,
+        False,
+    )
+    assert line.score == before.fits["order_line"].score + 1.0
+    # a bill's line has no bill here: no row is one, and it is no rival of what is
+    assert after.fits["bill_line"].lacks and "bill_line" not in after.candidates
+
+
+def test_another_tables_number_says_nothing(make: Any, entities: dict[str, EntityDef]) -> None:
+    """``carrier`` holds a shipper's number: no shipment's carrier. A key in words may still be one."""
+    data = make(
+        Column("order_id", "integer", 0, 400, original_name="Order ID"),
+        Column("carrier", "integer", 0, 3),
+        Column("status", "text", 0, 4, semantic="enum"),
+        name="orders",
+    )
+    key = ForeignKey(("carrier",), "shippers", ("shipper_id",))
+    words = dataclasses.replace(
+        data, columns=tuple(dataclasses.replace(c, inferred_type="text") for c in data.columns)
+    )
+    for found, expected in ((data, False), (words, True)):
+        fit_of = classify(dataclasses.replace(found, foreign=(key,)), entities).fits["shipment"]
+        assert ("carrier" in {m.column for m in fit_of.matches}) is expected
+
+
+def test_nothing_that_stands_alone(make: Any, entities: dict[str, EntityDef]) -> None:
+    """All that the columns speak of is a line of a record nothing names: a person says what the rows are. Without
+    links there is nothing to tell by, and the lines are proposed as before."""
+    data = make(Column("thing_id", "integer", 0, 9), Column("bill_line_total", "decimal", 0, 9), name="x")
+    link = Link("things", ("thing_id",), ("location",), 'trim(col("thing_id"))')
+    found = classify(dataclasses.replace(data, links=(link,)), entities)
+    assert (found.target, found.candidates, found.confidence) == (None, (), 0.0)
+    assert {e: f.lacks for e, f in found.fits.items()} == {"order_line": True, "invoice_line": True}
+    assert classify(data, entities).target == "order_line"

@@ -355,6 +355,17 @@ async def test_chosen_tables_sync_whole_and_then_by_their_changes(rig: Rig) -> N
     assert rig.manifest(again)["window"]["mode"] == "full"
 
 
+async def test_a_batch_names_the_foreign_keys_the_machine_found(rig: Rig) -> None:
+    """ADR-0193: every run asks what the database holds, so nobody has to have looked."""
+    await rig.configure(tables=[{"stream": "order_lines", "cursor": "modified"}, ORDERS_CHOICE])
+    doc = rig.manifest(await rig.synced())
+    assert doc["manifest_version"] == "2.0"
+    assert {s["stream"]: s.get("foreign_keys") for s in doc["streams"]} == {
+        "order_lines": [{"columns": ["order_id"], "stream": "orders", "referred_columns": ["id"]}],
+        "orders": None,
+    }
+
+
 async def test_what_a_driver_there_reads_is_synced_the_same_way(rig: Rig) -> None:
     """An Access file or an ODBC data source (ADR-0180): the machine reads it by another adapter, and the connector
     ``odbc`` says how its tables become streams."""

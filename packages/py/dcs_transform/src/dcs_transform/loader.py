@@ -1,7 +1,8 @@
 """Load one dataset into the tenant's core with an accepted Mapping Spec (P2-T9b1, plan D9, ADR-0046).
 
 ``prepare`` reads the spec, the dataset and its batch from the tenant DB, and the committed datasets its lookups
-read (ADR-0065), and compiles the spec (``dcs_transform.compiler``). The caller then copies the Bronze parts of the
+read (ADR-0065), and what the live mappings of the streams it refers to make (``dcs_transform.links``, ADR-0193), and
+compiles the spec (``dcs_transform.compiler``). The caller then copies the Bronze parts of the
 dataset and of each lookup's dataset into a work directory, and ``load`` stages them with DuckDB and writes ``core``
 in one transaction, as the tenant's worker role (``<tenant>_rw``):
 
@@ -20,7 +21,8 @@ in one transaction, as the tenant's worker role (``<tenant>_rw``):
    keys (``dcs_transform.protect``): a secret field fills its ``_enc``, ``_hmac`` and ``_hint`` columns, and a
    pseudonymous entity's values hold pseudonyms whose values are sealed into ``core.pii_vault`` (the worker role may
    only add to it). Only those plans' rows pass through Python.
-7. ``mapping_spec.compiled`` records the queries, and ``audit_local.event`` the load.
+7. ``mapping_spec.compiled`` records the queries, and ``audit_local.event`` the load, with the references it left empty
+   because the other stream's mapping changed.
 
 A lock per dataset keeps two loads of one dataset from running at once, and each load shares the replay lock, so
 no load runs while a replay rebuilds core (ADR-0068). Any failure rolls the whole load back.
@@ -43,7 +45,7 @@ import duckdb
 
 from dcs_cbm.entities import CBM
 from dcs_cbm.model import SECRET_SUFFIXES, EntityDef, EntityKind, FieldType, qi
-from dcs_transform import duck
+from dcs_transform import duck, links
 from dcs_transform.compiler import CompiledSpec, EntityPlan, Protect, TransformError, compile_spec
 from dcs_transform.protect import Keys, hint, matching, pseudonym, seal
 
@@ -180,6 +182,7 @@ async def prepare_document(
         trial=trial,
         lookups={str(d.id): d.columns for d in lookups},
         sparse=sparse,
+        parents=await links.live(conn, dataset.source_id, links.linked_streams(doc), entities),
     )
     found = {str(d.id): d for d in lookups}
     used = tuple(found[i] for i in compiled.lookup_datasets)
@@ -537,6 +540,7 @@ async def load(
                 "batch_id": str(d.batch_id),
                 "tps_version": prepared.tps_version,
                 **({"lookups": [str(x.id) for x in prepared.lookups]} if prepared.lookups else {}),
+                **({"broken_links": list(prepared.compiled.broken)} if prepared.compiled.broken else {}),
                 "entities": {
                     r.entity: {
                         "staged": r.staged,

@@ -95,7 +95,7 @@ hold a command past its time. The driver's own limit, thirty seconds more, then 
 - S-04 offers MongoDB wherever the catalog's entry is; it needed the snippet's quoting (JavaScript's), the reason's
   words and the optional port.
 - **Lines and their orders are not linked yet.** `_parent_key` holds what the link needs; making it is P7's, with every
-  other database's detail tables (P5-Q10).
+  other database's detail tables (P5-Q10). *Made since, from the list's own `_parent_key` (ADR-0193).*
 - **What is deleted stays in core**, as with every source (P5-Q12): a document, and the last lines of a list that became
   shorter.
 - An `ObjectId` and a text of the same 24 letters would be one key in core. Nobody has both in one collection.

@@ -39,6 +39,13 @@ fit. Memory thus adds a learned synonym; it never takes a column from a field wh
 **Calibration** (P2-T4c, ADR-0061): with a ``Calibration``, the confidence is what the raw one has meant on the
 corpus (``calibration``); ``raw_confidence`` keeps the rule of thumb above.
 
+**Links** (ADR-0193): in a dataset whose source declares foreign keys (``Dataset.links``), a column that names a record
+of another table says nothing about a record of that kind here: an order's lines are not orders because each has an
+``order_id``. A whole number that is another table's key says nothing at all: the 3 in ``ship_via`` is no carrier's
+name. A required reference that a link fills counts like a matched column, and an entity whose required
+reference nothing can fill is not what a row is, nor a rival of what is. A row that names its parent in another table is
+not the parent, so it does not belong to it here. A dataset without links is judged as if there were none.
+
 ``tests/mapping_benchmark`` measures all this on the corpus (ADR-0059) and fits the calibration.
 """
 
@@ -52,6 +59,7 @@ from dcs_dsl import formats
 from mapping_worker import names
 from mapping_worker.calibration import RULES, SIMILARITY, Calibration
 from mapping_worker.facts import Column, Dataset
+from mapping_worker.links import references
 
 MIN_SCORE = 0.5  # weaker matches are left to the model and to people
 HINT = 0.5
@@ -66,6 +74,14 @@ DATE_ONLY = 0.8  # a date column for a timestamp field: the time of day is not k
 DAY_OF = 0.9  # a date-and-time column for a date field: the time is let go
 WEIGHT = 0.75  # similarity against the rules' score, both scaled to 0..1 (ADR-0060)
 DISAGREE = 0.6  # the most the confidence can be when the rules and the similarity point at different entities
+# Dimensions a row may name in a text column, by the field that holds the name (``rules.parents``, P2-T14).
+PARENTS: dict[str, str] = {
+    "party": "name",
+    "employee": "full_name",
+    "location": "name",
+    "campaign": "name",
+    "ledger_account": "name",
+}
 
 
 @dataclass(frozen=True)
@@ -96,6 +112,9 @@ class EntityFit:
     score: float
     matches: tuple[Match, ...]  # business fields, best first
     common: tuple[Match, ...]  # mappable common fields (``is_deleted`` ...): every entity has them
+    linked: frozenset[str] = frozenset()  # the reference fields that links to other tables fill
+    owned: int = 0  # how many of those are required: what the record belongs to
+    lacks: bool = False  # a required reference that nothing here can fill: no row is one of these by itself
 
     @property
     def columns(self) -> frozenset[str]:
@@ -205,22 +224,41 @@ def _hinted(entity: EntityDef, dataset: Dataset) -> bool:
     return any(names.singular(names.words(s)) in said for s in own if " " not in names.words(s))
 
 
-def _fit(entity: EntityDef, dataset: Dataset, recalled: Recalls | None = None) -> EntityFit:
-    assigned = _assign(((f.name, f.spec) for f in entity.fields), dataset.columns, entity.table, recalled)
+def _fit(
+    entity: EntityDef, dataset: Dataset, entities: Mapping[str, EntityDef], recalled: Recalls | None = None
+) -> EntityFit:
+    named = {c for link in dataset.links if entity.table in link.entities for c in link.columns}
+    named |= {
+        c for key in dataset.foreign for c in key.columns if dataset.column(c).inferred_type == "integer"
+    }
+    columns = tuple(c for c in dataset.columns if c.name not in named)
+    assigned = _assign(((f.name, f.spec) for f in entity.fields), columns, entity.table, recalled)
     common = _assign(MAPPABLE_COMMON.items(), dataset.columns, entity.table, recalled)
-    score = sum(m.score for m in assigned) + (HINT if assigned and _hinted(entity, dataset) else 0.0)
-    return EntityFit(entity.table, round(score, 4), assigned, common)
+    score = sum(m.score for m in assigned)
+    refs = references(entity, dataset.links, dataset, entities) if dataset.links else {}
+    required = {f.name: f.spec.ref for f in entity.fields if f.type is FieldType.REF and f.spec.required}
+    # a link counts once: customers who are both a party and a person say no more than those who are one
+    owned = {link.columns: sure for name, (link, sure) in refs.items() if name in required}
+    score += sum(owned.values())
+    if (assigned or owned) and _hinted(entity, dataset):
+        score += HINT
+    lacks = bool(dataset.links) and any(n not in refs and r not in PARENTS for n, r in required.items())
+    return EntityFit(entity.table, round(score, 4), assigned, common, frozenset(refs), len(owned), lacks)
 
 
 def _points_at(entity: EntityDef, target: str) -> bool:
     return any(f.type is FieldType.REF and f.spec.ref == target for f in entity.fields)
 
 
-def _belongs_to(entity: EntityDef, parent: str) -> bool:
+def _belongs_to(entity: EntityDef, parent: str, linked: frozenset[str] = frozenset()) -> bool:
     """A dimension whose rows belong to ``parent``: a ``needed`` reference (a membership's person), or any reference
-    to one of the ``OWNERS`` (an address's party)."""
+    to one of the ``OWNERS`` (an address's party). Not by a reference that a link fills (``linked``): that parent is
+    another table's row."""
     return entity.meta.kind is EntityKind.DIMENSION and any(
-        f.type is FieldType.REF and f.spec.ref == parent and (f.spec.needed or parent in OWNERS)
+        f.type is FieldType.REF
+        and f.spec.ref == parent
+        and (f.spec.needed or parent in OWNERS)
+        and f.name not in linked
         for f in entity.fields
     )
 
@@ -240,7 +278,9 @@ def _target(ranked: list[EntityFit], entities: Mapping[str, EntityDef]) -> Entit
     """The best-ranked entity, or the best entity it belongs to that reads more columns."""
     best = ranked[0]
     parents = [
-        f for f in ranked[1:] if _belongs_to(entities[best.entity], f.entity) and f.columns - best.columns
+        f
+        for f in ranked[1:]
+        if _belongs_to(entities[best.entity], f.entity, best.linked) and f.columns - best.columns
     ]
     return parents[0] if parents else best
 
@@ -270,18 +310,23 @@ def classify(
     """``similarity``: every entity's similarity to the dataset (``EntityIndex.similarities``); None, rules only.
     ``calibration``: the corpus's measure of the confidence; None, the raw confidence. ``recalled``: what Mapping
     Memory recalls for the columns; None, nothing."""
-    found = [fit for fit in (_fit(e, dataset, recalled) for e in entities.values()) if fit.matches]
+    found = [
+        fit
+        for fit in (_fit(e, dataset, entities, recalled) for e in entities.values())
+        if fit.matches or fit.owned
+    ]
     found.sort(key=lambda f: -f.score)  # stable: dictionary order breaks ties
     fits = {f.entity: f for f in found}
-    if not found:
+    whole = [f for f in found if not f.lacks]  # what a row may be; the others only a part of it
+    if not whole:
         return Classification(None, (), 0.0, fits)
-    ranked = found
-    target = by_rules = _target(found, entities)
+    ranked = whole
+    target = by_rules = _target(whole, entities)
     agree = True
     if similarity:
-        ranked = _ranked(found, similarity)
+        ranked = _ranked(whole, similarity)
         target = _target(ranked, entities)
-        nearest = max(found, key=lambda f: similarity.get(f.entity, -1.0))
+        nearest = max(whole, key=lambda f: similarity.get(f.entity, -1.0))
         agree = target is by_rules is nearest
     children: list[str] = []
     claimed = set(target.columns)
@@ -296,10 +341,10 @@ def classify(
         children.append(f.entity)
         claimed |= child.columns
     children = children[:MAX_CHILDREN]
-    rivals = [f.score for f in found if f is not target and f.entity not in children]
+    rivals = [f.score for f in whole if f is not target and f.entity not in children]
     ratio = rivals[0] / target.score if rivals else 0.0
     confidence = 1.0 if ratio <= CLOSE else max(0.5, 1.0 - (ratio - CLOSE) / (1 - CLOSE) * 0.5)
-    if len(target.matches) < 2:
+    if len(target.matches) + target.owned < 2:
         confidence = min(confidence, SINGLE_COLUMN)
     if not agree:
         confidence = min(confidence, DISAGREE)

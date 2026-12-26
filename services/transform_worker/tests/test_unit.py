@@ -257,7 +257,7 @@ def test_a_trial_document_is_the_persons_draft_of_the_dataset() -> None:
     }
     doc = trial_document(written, dataset, user)
     assert doc == {
-        "mapping_spec_version": "2.0",
+        "mapping_spec_version": "3.0",  # the newest: a person may write a link to another table's record
         "target_entity": "person",
         "source_pk": 'col("id")',
         "fields": {"full_name": {"expr": 'col("name")'}},

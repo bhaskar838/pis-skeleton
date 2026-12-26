@@ -2,7 +2,10 @@
 
 * ``dataset``: the committed dataset with its profile (ADR-0021, ADR-0052) and its columns' profiles, in file order. A
   dataset whose batch is not committed, or that has no profile yet, has no facts to map. A synced stream's key is
-  the one its batch's manifest names (ADR-0155).
+  the one its batch's manifest names (ADR-0155), and so are its foreign keys (ADR-0193).
+* ``parents``: the mapping of each stream that a dataset's foreign keys refer to: the live one of its newest dataset,
+  else its newest draft. ``unmapped_yet``: those whose first mapping is still to come. ``foreign_keys``: every foreign
+  key of the dataset's batch, to see which tables refer to each other.
 * ``latest``: the dataset's highest version, whatever its status.
 * ``insert``: the version and its audit event in one transaction, as a draft; ``auto_acceptable`` when the mapping
   decided it needs no person (ADR-0062). ``False`` when the dataset got a version in the meantime (any unique rule:
@@ -45,8 +48,10 @@ import asyncpg
 
 from control_api import semantics
 from dcs_cbm.model import Pii
+from dcs_contracts.mapping_spec import LIVE
 from dcs_transform import carry
-from mapping_worker.facts import Column, Dataset
+from mapping_worker.facts import Column, Dataset, ForeignKey
+from mapping_worker.links import Parent
 from mapping_worker.spec import Decision
 
 ACTOR = "mapping-worker"
@@ -193,8 +198,8 @@ async def dataset(conn: asyncpg.Connection, dataset_id: uuid.UUID) -> Dataset | 
     row = await conn.fetchrow(
         "SELECT d.source_id, d.stream, d.name, d.source_locator, d.schema_snapshot ->> 'parser' AS parser, "
         "p.row_count, p.profile, "
-        "(SELECT s.entry -> 'primary_key' FROM jsonb_array_elements(b.manifest -> 'streams') AS s(entry) "
-        "WHERE s.entry ->> 'stream' = d.stream LIMIT 1) AS key "
+        "(SELECT s.entry FROM jsonb_array_elements(b.manifest -> 'streams') AS s(entry) "
+        "WHERE s.entry ->> 'stream' = d.stream LIMIT 1) AS entry "
         "FROM raw_registry.raw_dataset d "
         "JOIN raw_registry.ingestion_batch b ON b.id = d.batch_id "
         "JOIN raw_registry.dataset_profile p ON p.dataset_id = d.id "
@@ -208,7 +213,7 @@ async def dataset(conn: asyncpg.Connection, dataset_id: uuid.UUID) -> Dataset | 
         "FROM raw_registry.column_profile WHERE dataset_id = $1 ORDER BY ordinal",
         dataset_id,
     )
-    profile = _json(row["profile"]) or {}
+    profile, entry = _json(row["profile"]) or {}, _json(row["entry"]) or {}
     scanned = profile.get("scanned_rows")
     return Dataset(
         dataset_id=str(dataset_id),
@@ -220,7 +225,8 @@ async def dataset(conn: asyncpg.Connection, dataset_id: uuid.UUID) -> Dataset | 
         columns=(profiled := tuple(profiled_column(c) for c in columns)),
         file=file_name(_json(row["source_locator"]) or {}),
         parser=parser_family(row["parser"]),
-        key=declared_key(_json(row["key"]), profiled),
+        key=declared_key(entry.get("primary_key"), profiled),
+        foreign=declared_links(entry.get("foreign_keys"), profiled),
     )
 
 
@@ -231,6 +237,76 @@ def declared_key(names: Any, columns: Iterable[Column]) -> tuple[str, ...]:
     if not isinstance(names, list) or not all(isinstance(n, str) and n in held for n in names):
         return ()
     return tuple(held[n] for n in names)
+
+
+def declared_links(given: Any, columns: Iterable[Column]) -> tuple[ForeignKey, ...]:
+    """The foreign keys a manifest gives its stream (``foreign_keys``), with the dataset's columns as Bronze names
+    them; one the dataset lacks a column of is left out."""
+    held = tuple(columns)
+    found: list[ForeignKey] = []
+    for item in given if isinstance(given, list) else []:
+        ours, referred = declared_key(item.get("columns"), held), item.get("referred_columns")
+        if ours and isinstance(referred, list) and len(referred) == len(ours):
+            found.append(ForeignKey(ours, str(item.get("stream")), tuple(str(r) for r in referred)))
+    return tuple(found)
+
+
+async def foreign_keys(conn: asyncpg.Connection, dataset_id: uuid.UUID) -> list[tuple[str, str]]:
+    """Each foreign key the dataset's batch declares, as (the stream that has it, the stream it refers to)."""
+    rows = await conn.fetch(
+        "SELECT DISTINCT s.entry ->> 'stream' AS stream, f.key ->> 'stream' AS parent "
+        "FROM raw_registry.raw_dataset d JOIN raw_registry.ingestion_batch b ON b.id = d.batch_id, "
+        "jsonb_array_elements(b.manifest -> 'streams') AS s(entry), "
+        "jsonb_array_elements(coalesce(s.entry -> 'foreign_keys', '[]'::jsonb)) AS f(key) WHERE d.id = $1",
+        dataset_id,
+    )
+    return [(r["stream"], r["parent"]) for r in rows]
+
+
+async def unmapped_yet(conn: asyncpg.Connection, source_id: str, streams: Iterable[str]) -> set[str]:
+    """Those of a source's ``streams`` that have a profiled dataset and are still to be mapped: no version of any of
+    their datasets, and nobody was told that nothing could be proposed."""
+    rows = await conn.fetch(
+        "SELECT DISTINCT d.stream FROM raw_registry.raw_dataset d "
+        "JOIN raw_registry.ingestion_batch b ON b.id = d.batch_id "
+        "JOIN raw_registry.dataset_profile p ON p.dataset_id = d.id "
+        "WHERE d.source_id = $1 AND d.stream = ANY($2::text[]) AND b.status = 'committed' "
+        "AND NOT EXISTS (SELECT 1 FROM raw_registry.raw_dataset o WHERE o.source_id = d.source_id "
+        "AND o.stream = d.stream AND (EXISTS (SELECT 1 FROM mapping.mapping_spec s WHERE s.dataset_id = o.id) "
+        "OR EXISTS (SELECT 1 FROM raw_registry.review_item r WHERE r.dataset_id = o.id AND r.kind = $3)))",
+        source_id,
+        sorted(set(streams)),
+        UNMAPPED_REVIEW,
+    )
+    return {r["stream"] for r in rows}
+
+
+async def parents(conn: asyncpg.Connection, source_id: str, streams: Iterable[str]) -> dict[str, Parent]:
+    """The mapping of each of a source's ``streams``: the live one of its newest dataset that has one, else its newest
+    draft, which counts as known while nothing but its dry run stands between it and being accepted."""
+    rows = await conn.fetch(
+        "SELECT DISTINCT ON (d.stream) d.stream, d.id AS dataset_id, s.spec, s.status = ANY($3::text[]) OR "
+        "(s.auto_acceptable AND NOT EXISTS (SELECT 1 FROM raw_registry.review_item r WHERE r.dataset_id = d.id "
+        "AND r.kind = $5 AND r.status = 'open' AND r.payload ->> 'spec_id' = s.id::text)) AS known "
+        "FROM mapping.mapping_spec s JOIN raw_registry.raw_dataset d ON d.id = s.dataset_id "
+        "JOIN raw_registry.ingestion_batch b ON b.id = d.batch_id "
+        "WHERE d.source_id = $1 AND d.stream = ANY($2::text[]) AND b.status = 'committed' "
+        "AND s.status = ANY($3::text[] || $4::text) "
+        "ORDER BY d.stream, s.status = $4, b.extracted_at DESC, b.id DESC, s.version DESC",
+        source_id,
+        sorted(set(streams)),
+        list(LIVE),
+        DRAFT,
+        SPEC_REVIEW,
+    )
+    columns = await conn.fetch(
+        "SELECT dataset_id, name, original_name FROM raw_registry.column_profile WHERE dataset_id = ANY($1::uuid[])",
+        [r["dataset_id"] for r in rows],
+    )
+    named: dict[uuid.UUID, dict[str, str]] = {}
+    for c in columns:
+        named.setdefault(c["dataset_id"], {})[c["original_name"] or c["name"]] = c["name"]
+    return {r["stream"]: Parent(_json(r["spec"]), named.get(r["dataset_id"], {}), r["known"]) for r in rows}
 
 
 def parser_family(parser: str | None) -> str | None:
@@ -282,7 +358,7 @@ def profiled_column(row: Any) -> Column:
     )
 
 
-async def _audit(
+async def audit(
     conn: asyncpg.Connection,
     action: str,
     target_id: uuid.UUID,
@@ -325,7 +401,7 @@ async def open_review(
         if opened is None:
             return None
         details = {"kind": kind, "dataset_id": str(dataset_id), "reasons": payload.get("reasons", [])}
-        await _audit(conn, REVIEW_ACTION, ident, details, target_type="review_item")
+        await audit(conn, REVIEW_ACTION, ident, details, target_type="review_item")
     return ident
 
 
@@ -366,7 +442,7 @@ async def insert(
         )
         if inserted is None:
             return False
-        await _audit(conn, AUDIT_ACTION, spec_id, details)
+        await audit(conn, AUDIT_ACTION, spec_id, details)
     return True
 
 
@@ -440,7 +516,7 @@ async def accept(conn: asyncpg.Connection, spec_id: uuid.UUID) -> Settled | None
             except asyncpg.UniqueViolationError:
                 live = True
             else:
-                await _audit(
+                await audit(
                     conn,
                     ACCEPTED_ACTION,
                     spec_id,
@@ -486,7 +562,7 @@ async def _replaced(conn: asyncpg.Connection, spec_id: uuid.UUID) -> str:
     return str(found) if found is not None else ""
 
 
-async def _supersede(
+async def supersede(
     conn: asyncpg.Connection, dataset_id: uuid.UUID, spec_id: uuid.UUID, user_id: uuid.UUID
 ) -> str:
     """Retire the dataset's live version, other than ``spec_id``, so that one can be accepted; its spec ID, or ""."""
@@ -510,7 +586,7 @@ async def _supersede(
         "from": live["status"],
         "by": str(spec_id),
     }
-    await _audit(conn, SUPERSEDED_ACTION, live["id"], details, user_id=user_id)
+    await audit(conn, SUPERSEDED_ACTION, live["id"], details, user_id=user_id)
     return str(live["id"])
 
 
@@ -540,7 +616,7 @@ async def record(conn: asyncpg.Connection, spec_id: uuid.UUID, decision: str, us
             return replace(found, outcome=DECIDED, superseded=replaced)
         if row["status"] not in starts:
             return found
-        superseded = await _supersede(conn, row["dataset_id"], spec_id, user_id) if status == ACCEPTED else ""
+        superseded = await supersede(conn, row["dataset_id"], spec_id, user_id) if status == ACCEPTED else ""
         try:
             async with conn.transaction():  # a savepoint: the live-version rule may refuse it
                 await conn.execute(
@@ -562,7 +638,7 @@ async def record(conn: asyncpg.Connection, spec_id: uuid.UUID, decision: str, us
             review_id(SPEC_REVIEW, spec_id),
             user_id,
         )
-        await _audit(
+        await audit(
             conn,
             action,
             spec_id,
@@ -626,7 +702,7 @@ async def save(
             "status": DRAFT,
             "base_version": base_version,
         }
-        await _audit(conn, EDITED_ACTION, spec_id, details, user_id=user_id)
+        await audit(conn, EDITED_ACTION, spec_id, details, user_id=user_id)
     return Saved(SAVED, str(spec_id), version)
 
 

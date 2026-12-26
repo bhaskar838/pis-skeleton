@@ -108,6 +108,19 @@ def test_v2_is_v1_with_an_unpivot_and_lookups() -> None:
     } == {k: v for k, v in v1.items() if k not in {"$id", "title", "description", "properties", "$defs"}}
 
 
+def test_v3_is_v2_and_says_how_another_streams_record_is_named() -> None:
+    v2, v3 = ms.schema("2.0"), ms.schema("3.0")
+    for name, rule in v2["properties"].items():
+        assert name == "mapping_spec_version" or v3["properties"][name] == rule, name
+    assert set(v3["properties"]) == set(v2["properties"]) and v3["required"] == v2["required"]
+    defs = {k: v for k, v in v3["$defs"].items() if k != "expr"}
+    assert defs == {k: v for k, v in v2["$defs"].items() if k != "expr"}
+    expr = dict(v3["$defs"]["expr"])
+    assert 'ref_of(entity, "stream", key)' in expr.pop("description")
+    assert expr == {k: v for k, v in v2["$defs"]["expr"].items() if k != "description"}
+    assert ms.WITH_LINKS == "3.0"
+
+
 def test_the_example_passes() -> None:
     assert ms.mapping_spec_errors(spec()) == []
     assert ms.mapping_spec_errors(spec(), DICTIONARY) == []
@@ -131,7 +144,7 @@ def test_a_minimal_draft_passes() -> None:
 @pytest.mark.parametrize(
     ("path", "value", "error"),
     [
-        ("mapping_spec_version", "3.0", "/mapping_spec_version: const"),
+        ("mapping_spec_version", "4.0", "/mapping_spec_version: const"),
         ("mapping_spec_version", 2, "/mapping_spec_version: const"),
         ("dataset_id", "rds_7f2a", "/dataset_id: pattern"),
         ("target_entity", "Person", "/target_entity: pattern"),

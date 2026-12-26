@@ -27,6 +27,14 @@ A carried version (a stream's later batch keeping its mapping, plan D9, ADR-0120
 reads that the dataset's Bronze lacks reads as null, since an API batch's Bronze has only the fields its records hold
 (a batch of failed payments has no ``fee``). Whether the version may still load is the dry run's to say.
 
+A v3 spec (ADR-0193) may refer to a record that another stream of its source makes, or another row of its own:
+``ref_of(entity, "stream", key)`` is the core ID which that stream's mapping gives the row whose source key is ``key``.
+The ID is computed, never looked up, so the order of the loads does not matter; a key with a blank part refers to
+nothing. The key must be made as that mapping makes its own (``dcs_dsl.key_shape``). Where the stream's live mapping
+(``parents``) makes no such record, a trial names it as a problem, and a load leaves the reference empty and says so
+(``CompiledSpec.broken``): it never points at a record that cannot be. A link alone makes no child row, and its columns
+are kept with the target's attributes, as the ID cannot be read back.
+
 Protected values (§8.6, ADR-0069) are staged as read and protected by the loader (``dcs_transform.protect``) before
 they reach Postgres, and are never ``shown``: a secret field, and every personal field, attribute and source key of a
 pseudonymous entity (``PSEUDONYMOUS``; nothing of its rows is shown). The entities of one spec share the source key,
@@ -46,13 +54,13 @@ evaluated by Python. The model's output reaches this module only as a spec that 
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
 from dcs_cbm.model import MAPPABLE_COMMON, SECRET_SUFFIXES, CbmField, EntityDef, FieldType, Pii
-from dcs_contracts.mapping_spec import ATTRIBUTE, LIVE, mapping_spec_errors
+from dcs_contracts.mapping_spec import ATTRIBUTE, LIVE, VERSIONS, WITH_LINKS, mapping_spec_errors
 from dcs_dsl import (
     DUCKDB,
     Call,
@@ -61,13 +69,16 @@ from dcs_dsl import (
     Expr,
     Literal,
     Lookup,
-    Name,
     Params,
+    Reference,
     check,
     for_field,
+    key_shape,
     lookup_table,
     parse,
+    reference,
     to_sql,
+    unparse,
     with_lookups,
 )
 from dcs_dsl.sql import quote_ident, quote_text
@@ -182,9 +193,25 @@ class LookupPlan:
 
 
 @dataclass(frozen=True)
+class ParentSpec:
+    """What a stream's mapping makes, as far as references to its records depend on it (ADR-0193)."""
+
+    entities: frozenset[str]
+    key: str  # how it makes its source key (``dcs_dsl.key_shape``)
+    keyed: bool  # its IDs are made from a keyed source key
+
+    def makes(self, entity: str, key: Expr, keyed: bool) -> bool:
+        """Whether ``ref_of(entity, ..., key)`` is the ID of a record it makes, for some row of its stream."""
+        return entity in self.entities and self.key == key_shape(key) and self.keyed == keyed
+
+
+@dataclass(frozen=True)
 class CompiledSpec:
     entities: tuple[EntityPlan, ...]  # the target first
     lookups: tuple[LookupPlan, ...] = ()
+    broken: tuple[
+        str, ...
+    ] = ()  # the fields left empty: the record they refer to is made otherwise now, or not at all
 
     @property
     def lookup_datasets(self) -> tuple[str, ...]:
@@ -226,6 +253,17 @@ class _Field:
     expr: Expr
     where: str
     protect: Protect | None = None
+    ref: Reference | None = None  # what it refers to, when its expression is a reference
+
+
+@dataclass(frozen=True)
+class _Link:
+    """A reference to another stream's record: the SQL of the source key it names, and of that stream."""
+
+    entity: str
+    stream: str
+    key: str
+    keyed: bool
 
 
 @dataclass(frozen=True)
@@ -233,6 +271,8 @@ class _Value:
     field: StagedField
     sql: str
     used: tuple[str, ...]  # the Bronze columns its value is read from (``values_in``)
+    link: _Link | None = None  # where the record it refers to is another stream's
+    refers: bool = False  # it is such a reference, even one left empty
 
 
 @dataclass(frozen=True)
@@ -266,18 +306,6 @@ def values_in(node: Expr) -> Iterator[str]:
             yield from values_in(arg)
 
 
-def _ref_target(node: Expr) -> str | None:
-    """``ref(entity)``: the entity; anything else: None."""
-    if (
-        isinstance(node, Call)
-        and node.name == "ref"
-        and len(node.args) == 1
-        and isinstance(node.args[0], Name)
-    ):
-        return node.args[0].name
-    return None
-
-
 def _col(name: str) -> str:
     return f"{DUCKDB.fn('col')}({quote_ident(name)})"
 
@@ -292,6 +320,11 @@ def _code(code: str, field: str) -> str:
 
 def _hash_column(entity: str) -> str:
     return quote_ident(f"__dcs_h_{entity}")
+
+
+def _link_columns(field: str) -> tuple[str, str]:
+    """A linked field's columns: the source key it names, and the hash its ID is made of."""
+    return quote_ident(f"__dcs_k_{field}"), quote_ident(f"__dcs_l_{field}")
 
 
 def _allowed(spec: CbmField, entity: EntityDef, name: str, v: str) -> str | None:
@@ -313,6 +346,8 @@ class _Compiler:
         entities: Mapping[str, EntityDef],
         unpivot: _Unpivot | None = None,
         lookups: Mapping[str, Sequence[str]] | None = None,
+        parents: Mapping[str, ParentSpec] | None = None,
+        trial: bool = False,
     ) -> None:
         self.columns = {c: DslType.TEXT for c in columns if not c.startswith(RESERVED_PREFIX)}
         self.keys = keys  # tenant, source, stream
@@ -323,6 +358,9 @@ class _Compiler:
         self.relations: dict[str, Lookup] = {}  # the lookup tables the plans read
         self.problems: list[str] = []
         self.absent: tuple[str, ...] = ()  # columns a sparse spec reads that the Bronze lacks: null
+        self.parents = dict(parents or {})  # what the streams its links name make, by stream
+        self.trial = trial
+        self.broken: list[str] = []
 
     def parse(self, where: str, text: str) -> Expr | None:
         try:
@@ -340,20 +378,44 @@ class _Compiler:
 
     def value(self, f: _Field, params: Params) -> _Value | None:
         kind = for_field(f.spec.type)
-        ref = _ref_target(f.expr)
+        ref = f.ref
         if ref is None:
             return _Value(
                 StagedField(f.name, kind, f.protect),
                 self.sql(f.where, f.expr, params, kind),
                 tuple(sorted(set(values_in(f.expr)))),
             )
-        if f.spec.type is not FieldType.REF or f.spec.ref != ref:
-            self.problems.append(f"{f.where}: ref({ref}) does not fit this field")
-        elif ref not in self.entities:
-            self.problems.append(f"{f.where}: ref({ref}): this spec creates no {ref}")
+        if f.spec.type is not FieldType.REF or f.spec.ref != ref.entity:
+            self.problems.append(f"{f.where}: {unparse(f.expr)} does not fit this field")
+        elif ref.stream is not None and ref.key is not None:
+            return self.linked(f, ref.entity, ref.stream, ref.key, params)
+        elif ref.entity not in self.entities:
+            self.problems.append(f"{f.where}: ref({ref.entity}): this spec creates no {ref.entity}")
         else:
-            return _Value(StagedField(f.name, kind), uuid_sql(_hash_column(ref)), ())
+            return _Value(StagedField(f.name, kind), uuid_sql(_hash_column(ref.entity)), ())
         return None
+
+    def linked(self, f: _Field, entity: str, stream: str, key: Expr, params: Params) -> _Value | None:
+        """A field that refers to the record another row makes, of ``stream`` or of this one (ADR-0193)."""
+        used = tuple(sorted(set(columns_in(key))))
+        if not used:
+            self.problems.append(f"{f.where}: the key of its ref_of reads no column")
+            return None
+        own = stream == self.keys[2]
+        keyed = self.protect_keys if own else entity in PSEUDONYMOUS
+        parent = self.parents.get(stream)
+        staged = StagedField(f.name, DslType.UUID)
+        if parent is not None and not parent.makes(entity, key, keyed):
+            why = f"the mapping of {stream} makes no {entity} with a key like this one"
+            if self.trial or own:
+                self.problems.append(f"{f.where}: {why}")
+                return None
+            self.broken.append(f.where)
+            return _Value(staged, "CAST(NULL AS UUID)", used, refers=True)
+        whole = " AND ".join(f"{_col(c)} IS NOT NULL" for c in used)
+        sql = f"CASE WHEN {whole} THEN {self.sql(f.where, key, params, DslType.TEXT)} END"
+        link = _Link(entity, params.add(stream, DslType.TEXT), sql, keyed)
+        return _Value(staged, uuid_sql(_link_columns(f.name)[1]), used, link, refers=True)
 
     def plan(
         self,
@@ -371,8 +433,9 @@ class _Compiler:
         ]
         pk_sql = self.sql("/source_pk", pk, params, DslType.TEXT)
         values = [v for v in (self.value(f, params) for f in fields) if v is not None]
-        refs = {_ref_target(f.expr) for f in fields} & set(self.entities)
-        links = sorted({entity.table} | {r for r in refs if r is not None})
+        refs = {f.ref.entity for f in fields if f.ref is not None and f.ref.stream is None}
+        made = sorted({entity.table} | (refs & set(self.entities)))
+        links = {v.field.name: v.link for v in values if v.link is not None}
         prefix = f"/child_mappings/{entity.table}" if child else ""
         attr_sql = [
             self.sql(f"{prefix}/fields/{ATTRIBUTE}{k}", e, params, DslType.TEXT) for k, e in attributes
@@ -382,10 +445,17 @@ class _Compiler:
         rows, order = self.rows(params)
         tenant, source, stream = (params.add(v, DslType.TEXT) for v in self.keys)
         files = len(params.values) + 1
-        key = keyed_sql(f"CAST(${files + 1} AS VARCHAR)", PK) if self.protect_keys else PK
+        identity = f"CAST(${files + 1} AS VARCHAR)"
+        key = keyed_sql(identity, PK) if self.protect_keys else PK
         hashes = ", ".join(
-            f"{hash_sql(tenant, quote_text(e), source, stream, key)} AS {_hash_column(e)}" for e in links
+            f"{hash_sql(tenant, quote_text(e), source, stream, key)} AS {_hash_column(e)}" for e in made
         )
+        named = ""
+        for name, link in links.items():
+            k, h = _link_columns(name)
+            named += f", {link.key} AS {k}"
+            other = keyed_sql(identity, k) if link.keyed else k
+            hashes += f", {hash_sql(tenant, quote_text(link.entity), source, link.stream, other)} AS {h}"
         cols = [f"{v.sql} AS {quote_ident(v.field.stage)}" for v in values]
         cols += [
             f"({' OR '.join(f'{_col(c)} IS NOT NULL' for c in v.used)}) AS {quote_ident('p_' + v.field.name)}"
@@ -423,15 +493,16 @@ class _Compiler:
         hidden = entity.table in PSEUDONYMOUS
         shown = [
             "CAST(NULL AS VARCHAR)"
-            if hidden or v.field.protect
+            if hidden or v.field.protect or (v.link is not None and v.link.keyed)
             else f"coalesce(CAST({quote_ident(v.field.stage)} AS VARCHAR), {quote_ident('r_' + v.field.name)})"
             if v.used
             else f"CAST({quote_ident(v.field.stage)} AS VARCHAR)"
             for v in values
         ]
-        own = [f"{quote_ident(v.field.stage)} IS NOT NULL" for v in values if v.used]
+        own = [f"{quote_ident(v.field.stage)} IS NOT NULL" for v in values if v.used and not v.refers]
         if attr_sql:
             own.append("len(list_filter(attr_values, lambda x: x IS NOT NULL)) > 0")
+        own = own or [f"{quote_ident('p_' + v.field.name)}" for v in values if v.refers]
         where = f"\nWHERE {' OR '.join(own)}" if child and own else ""
         stage = "".join(f", {quote_ident(v.field.stage)}" for v in values)
         latest = ", ".join(f"{c} DESC" for c in order)
@@ -446,7 +517,7 @@ class _Compiler:
             f"WITH src AS (SELECT *{''.join(f', CAST(NULL AS VARCHAR) AS {quote_ident(a)}' for a in self.absent)}"
             f" FROM read_parquet(${files})),\n{read}"
             f"kept AS (SELECT * FROM {last}{f' WHERE NOT ({dropped})' if dropped else ''}),\n"
-            f"keyed AS (SELECT *, {pk_sql} AS {PK} FROM kept),\n"
+            f"keyed AS (SELECT *, {pk_sql} AS {PK}{named} FROM kept),\n"
             f"hashed AS (SELECT *, {hashes}, {dup} FROM keyed),\n"
             f"valued AS (SELECT *, {', '.join(cols)} FROM hashed),\n"
             f"checked AS (SELECT *, list_filter({_list(reasons)}, lambda x: x IS NOT NULL) AS reasons FROM valued)\n"
@@ -462,7 +533,7 @@ class _Compiler:
             keys,
             sql,
             tuple(params.values),
-            keyed=self.protect_keys,
+            keyed=self.protect_keys or any(link.keyed for link in links.values()),
             protect_key=self.protect_keys,
             protect_attributes=hidden,
         )
@@ -580,11 +651,13 @@ def compile_spec(
     trial: bool = False,
     lookups: Mapping[str, Sequence[str]] | None = None,
     sparse: bool = False,
+    parents: Mapping[str, ParentSpec] | None = None,
 ) -> CompiledSpec:
     """Check an accepted spec against its contract, the CBM and the dataset's Bronze columns, and compile it.
     ``trial``: a spec of any status, for a dry run (ADR-0062), which writes nothing. ``lookups``: the Bronze columns
     of the tenant's committed datasets that the spec's lookups name, by dataset ID. ``sparse``: a carried version,
-    whose columns the dataset lacks read as null (``absent_columns``)."""
+    whose columns the dataset lacks read as null (``absent_columns``). ``parents``: what the live mappings of the
+    streams its links name make (``dcs_transform.links``); a stream without one is taken at the link's word."""
     problems = mapping_spec_errors(dict(doc), dict(dictionary))
     if problems:
         raise TransformError(problems)
@@ -602,7 +675,7 @@ def compile_spec(
     )
     aliases, missing_datasets = _lookup_columns(doc.get("lookups", {}), lookups or {})
     problems += missing_datasets
-    c = _Compiler(rows, (tenant_id, source_id, stream), chosen, unpivot, aliases)
+    c = _Compiler(rows, (tenant_id, source_id, stream), chosen, unpivot, aliases, parents, trial)
     c.absent = tuple(absent)
     pk = c.parse("/source_pk", doc["source_pk"])
     if unpivot is not None and pk is not None and unpivot.name not in set(columns_in(pk)):
@@ -613,6 +686,8 @@ def compile_spec(
         c.parse(f"/row_filters/{i}/exclude", f["exclude"]) for i, f in enumerate(doc.get("row_filters", []))
     ]
 
+    versions = list(VERSIONS)
+    with_links = versions.index(doc["mapping_spec_version"]) >= versions.index(WITH_LINKS)
     used: set[str] = set()
     for node in (pk, *filters):
         if node is not None:
@@ -629,18 +704,28 @@ def compile_spec(
             node = c.parse(where, item["expr"])
             if node is None:
                 continue
-            used.update(columns_in(node))
             if name.startswith(ATTRIBUTE):
+                used.update(columns_in(node))
                 attributes.append((name[len(ATTRIBUTE) :], node))
-            else:
-                spec = _field_spec(chosen[n], name)
-                fields.append(_Field(name, spec, node, where, _protection(n, spec)))
+                continue
+            try:
+                ref = reference(node)
+            except DslError as exc:
+                problems.append(f"{where}: {exc}")
+                continue
+            if ref is not None and ref.stream is not None and not with_links:
+                problems.append(f"{where}: ref_of needs mapping_spec_version {WITH_LINKS}")
+            if ref is None or ref.stream is None or ref.entity in PSEUDONYMOUS:
+                used.update(columns_in(node))  # another link's columns stay with the target's attributes
+            spec = _field_spec(chosen[n], name)
+            fields.append(_Field(name, spec, node, where, _protection(n, spec), ref))
         parsed[n] = (fields, attributes)
     secret, clear = _clear_reads(parsed, prefixes)
     problems += clear
     if problems or c.problems or pk is None or None in filters:
         raise TransformError(_unique(problems + c.problems))
-    c.protect_keys = bool(secret & set(columns_in(pk))) or any(n in PSEUDONYMOUS for n in names)
+    c.protect_keys = keyed_ids(names, secret, pk)
+    c.parents[stream] = ParentSpec(frozenset(names), key_shape(pk), c.protect_keys)
 
     kept = [x for x in c.columns if x not in used and x not in c.absent]
     valid = [f for f in filters if f is not None]
@@ -655,7 +740,13 @@ def compile_spec(
         )
         for relation, lk in sorted(c.relations.items())
     )
-    return CompiledSpec(tuple(plans), tables)
+    return CompiledSpec(tuple(plans), tables, tuple(_unique(c.broken)))
+
+
+def keyed_ids(names: Iterable[str], secret: set[str], pk: Expr) -> bool:
+    """Whether a spec's IDs are made from a keyed source key (§8.6): it creates a pseudonymous entity, or its key reads
+    a column that a secret field reads (``secret``)."""
+    return bool(secret & set(columns_in(pk))) or any(n in PSEUDONYMOUS for n in names)
 
 
 def _unique(items: list[str]) -> list[str]:

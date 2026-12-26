@@ -119,7 +119,7 @@ test.describe("with the customer signed in", () => {
     await expect(page.getByText("2 of 2 tools done")).toBeVisible();
 
     // thirty vouchers a year, three years, two companies: each once, though Tally gave both the same IDs; their thirteen
-    // ledgers each, all customers and vendors; and the shop's payments
+    // ledgers each, all customers and vendors; and the shop's payments and its orders' lines, which the database links
     const entities = page.getByRole("table", { name: "Entities" });
     await expect(async () => {
       await page.goto("/studio/model");
@@ -127,6 +127,7 @@ test.describe("with the customer signed in", () => {
       await expect(entities.getByRole("row", { name: /^Ledger account / })).toContainText("26", { timeout: 1_000 });
       await expect(entities.getByRole("row", { name: /^Party Party / })).toContainText("26", { timeout: 1_000 });
       await expect(entities.getByRole("row", { name: /^Payment / })).toContainText("60", { timeout: 1_000 });
+      await expect(entities.getByRole("row", { name: /^Order line / })).toContainText("120", { timeout: 1_000 });
     }).toPass({ timeout: 8 * 60_000, intervals: [10_000] });
 
     const revenue = page.getByRole("article", { name: "Revenue by Month" });

@@ -209,6 +209,9 @@ def discover(
                 for c in cols
             )
             cursors = candidates(infos, moved, frozenset(indexed))
+            # To SQLAlchemy, a schema that is not named is the one names are looked for in; to our own catalogues it is
+            # the table's.
+            unnamed = defaults[0] if catalogue is None and namespace is not None and defaults else None
             found.append(
                 StreamDescriptor(
                     name=stream_name(namespace, table, defaults),
@@ -224,7 +227,7 @@ def discover(
                     foreign_keys=tuple(
                         ForeignKeyInfo(
                             tuple(fk["constrained_columns"]),
-                            fk.get("referred_schema"),
+                            fk.get("referred_schema") or unnamed,
                             fk["referred_table"],
                             tuple(fk["referred_columns"]),
                         )
