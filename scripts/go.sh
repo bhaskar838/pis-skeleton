@@ -165,7 +165,7 @@ fuzz() {
   local dir file target
   for dir in $(modules); do
     (cd "$dir"
-     grep -rl --include='*_test.go' '^func Fuzz' . | LC_ALL=C sort | while read -r file; do
+     { grep -rl --include='*_test.go' '^func Fuzz' . || [ $? = 1 ]; } | LC_ALL=C sort | while read -r file; do # 1: none
        for target in $(sed -n 's/^func \(Fuzz[A-Za-z0-9_]*\)(.*/\1/p' "$file"); do
          echo "== $(dirname "$file") $target"
          go test "$(dirname "$file")" -run '^$' -fuzz "^$target\$" -fuzztime "$1" < /dev/null || {
