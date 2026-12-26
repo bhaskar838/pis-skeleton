@@ -5,20 +5,14 @@ exports."""
 
 from __future__ import annotations
 
-import threading
 import uuid
 from pathlib import Path
 from typing import Any
 
 import pytest
 from bridge_programs import REPO, Machine, Office, relay, tally, until
-from sqlalchemy import select
 
-from acquire_worker.bridge import Piece, join
-from control_api.db import Database
-from control_api.models import BridgeChunk
 from dcs_contracts.bridge.v1 import bridge_pb2 as pb
-from dcs_contracts.workflows import bridge_chunk_key
 from parse_worker.formats import ParseSource
 from parse_worker.formats.tally import TallyParser
 from parse_worker.sniff import BytesSource, sniff
@@ -34,32 +28,10 @@ async def test_a_financial_year(
     control: Any, cluster: Any, s3_client: Any, s3_container: dict[str, str], tmp_path: Path
 ) -> None:
     office = await Office.opened(control, cluster, "Tally")
-    org, ask, code = office.org, office.ask, await office.pairing_code()
+    ask, code = office.ask, await office.pairing_code()
 
     async def file_of(finished: pb.JobFinished, part: pb.Part) -> Path:
-        acquire = Database(
-            cluster.control("dcs_control_acquire"), pool_size=1
-        )  # the login that may read them
-        try:
-            async with acquire.org_tx(uuid.UUID(org["id"]), None) as s:
-                chunks = (
-                    await s.scalars(
-                        select(BridgeChunk).where(BridgeChunk.job_id == uuid.UUID(finished.job_id))
-                    )
-                ).all()
-        finally:
-            await acquire.dispose()
-
-        def fetch(index: int) -> bytes:
-            key = bridge_chunk_key("staging/", org["tenant_id"], finished.job_id, finished.attempt, index)
-            data: bytes = s3_client.get_object(Bucket="dcs-test", Key=key)["Body"].read()
-            return data
-
-        pieces = {c.index: Piece(c.size, bytes(c.sha256), c.compression) for c in chunks}
-        into = tmp_path / "part.xml"
-        with into.open("wb") as out:
-            join(part, pieces, fetch, out, threading.Event())
-        return into
+        return await office.document(s3_client, finished, part, tmp_path / "part.xml")
 
     def tables(path: Path) -> dict[str, list[dict[str, Any]]]:
         sniffed = sniff(BytesSource(path.read_bytes()), "xml")

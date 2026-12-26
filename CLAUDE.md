@@ -741,7 +741,8 @@ Commit format: conventional commits.
   `test_folder_core.py` a folder and printed reports, `test_database_core.py` a PostgreSQL, `test_access_core.py` an
   Access file (`ODBC_STAND_IN`); `bridge_business.py` is every worker's work, for all of them. Every program started by
   `bridge_programs.py` has its log searched for what `hush()` was told (a new secret of a test goes there; ADR-0191).
-  `scripts/go.sh fuzz [20s]` runs every fuzz target of Go's; `FuzzReadTable`: a new engine or field of a job goes there
+  `test_chaos.py` (P5-T12): a `Line` that is slow, breaks and leads to another relay. `scripts/go.sh fuzz [20s]` runs
+  every fuzz target of Go's; `FuzzReadTable`: a new engine or field of a job goes there
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `tests/e2e` — Playwright: a journey per phase (`specs/phaseN.spec.ts`, CI's `e2e-smoke`) and demos (`demo/`, by
   hand). The `staff` setup project does the staff's first login, once per stack; specs work as staff through

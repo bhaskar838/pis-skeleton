@@ -7,14 +7,16 @@ import asyncio
 import json
 import os
 import shutil
+import signal
 import socket
 import subprocess
+import threading
 import time
 import urllib.request
 import uuid
-from collections.abc import Awaitable, Callable, Iterator, Mapping
-from contextlib import contextmanager
-from dataclasses import dataclass
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
+from contextlib import asynccontextmanager, contextmanager
+from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -23,9 +25,12 @@ from urllib.parse import urlsplit
 import pytest
 from sqlalchemy import select
 
-from control_api.models import BridgeJob
+from acquire_worker.bridge import Piece, join
+from control_api.db import Database
+from control_api.models import BridgeChunk, BridgeJob
 from control_api.testing import BRIDGE_PAIRING_KEY, seed_bridge_job
 from dcs_contracts.bridge.v1 import bridge_pb2 as pb
+from dcs_contracts.workflows import bridge_chunk_key
 
 REPO = Path(__file__).parents[2]
 ODBC_STAND_IN = (
@@ -99,6 +104,13 @@ def process(
 @contextmanager
 def relay(cluster: Any, s3: dict[str, str], folder: Path) -> Iterator[int]:
     """The relay, with a CA of its own in ``folder``. Gives the port agents call."""
+    with replica(cluster, s3, folder) as (port, _):
+        yield port
+
+
+@contextmanager
+def replica(cluster: Any, s3: dict[str, str], folder: Path) -> Iterator[tuple[int, subprocess.Popen[bytes]]]:
+    """One of several relays, which share the CA in ``folder``: its port and its process."""
     port, health = free_port(), free_port()
     env = {
         "DCS_ENV": "ci",
@@ -116,7 +128,7 @@ def relay(cluster: Any, s3: dict[str, str], folder: Path) -> Iterator[int]:
     }
     hush(BRIDGE_PAIRING_KEY, s3["secret_key"], urlsplit(env["DCS_CONTROL_DB_URL"]).password or "")
     program = built("services/bridge_relay", "./cmd/bridge-relay")
-    with process([str(program)], folder / "relay.log", env):
+    with process([str(program)], folder / "relay.log", env) as running:
         for _ in range(100):
             asked = subprocess.run([str(program), "-healthy"], env={**os.environ, **env}, capture_output=True)  # noqa: S603
             if asked.returncode == 0:
@@ -124,7 +136,62 @@ def relay(cluster: Any, s3: dict[str, str], folder: Path) -> Iterator[int]:
             time.sleep(0.1)
         else:
             raise AssertionError((folder / "relay.log").read_text()[-3000:])
-        yield port
+        yield port, running
+
+
+@dataclass
+class Line:
+    """An office's line: what its computer calls DCS over. It leads to the relay it was last told of, brings no more
+    than ``rate`` bytes a second there, and can be cut."""
+
+    leads_to: int
+    rate: int
+    port: int = 0
+    whole: bool = True
+    brought: int = 0  # bytes, to DCS
+    _open: set[asyncio.StreamWriter] = field(default_factory=set)
+
+    @asynccontextmanager
+    async def laid(self) -> AsyncIterator[Line]:
+        server = await asyncio.start_server(self._call, "127.0.0.1", 0)
+        self.port = server.sockets[0].getsockname()[1]
+        try:
+            yield self
+        finally:
+            server.close()
+            self.cut()
+
+    def cut(self) -> None:
+        """Every connection breaks as it stands, and no other is made until ``mended``."""
+        self.whole = False
+        for end in self._open:
+            end.transport.abort()
+
+    def mended(self, leads_to: int | None = None) -> None:
+        self.whole, self.leads_to = True, leads_to or self.leads_to
+
+    async def _call(self, reads: asyncio.StreamReader, writes: asyncio.StreamWriter) -> None:
+        self._open.add(writes)
+        try:
+            if self.whole:
+                there, to_dcs = await asyncio.open_connection("127.0.0.1", self.leads_to)
+                self._open.add(to_dcs)
+                async with asyncio.TaskGroup() as both:
+                    both.create_task(self._pass(reads, to_dcs, slowly=True))
+                    both.create_task(self._pass(there, writes, slowly=False))
+        except* OSError:
+            pass
+        finally:
+            writes.transport.abort()
+
+    async def _pass(self, reads: asyncio.StreamReader, to: asyncio.StreamWriter, *, slowly: bool) -> None:
+        while data := await reads.read(1 << 14):
+            if slowly:
+                self.brought += len(data)
+                await asyncio.sleep(len(data) / self.rate)
+            to.write(data)
+            await to.drain()
+        raise ConnectionResetError  # one end has hung up: so does the other
 
 
 @contextmanager
@@ -192,6 +259,24 @@ class Machine:
             yield running
         for log in self.logs.glob("*"):  # those of days before too
             keeps_quiet(log)
+
+    @staticmethod
+    def agent(running: subprocess.Popen[bytes]) -> int:
+        """The process that does the work: the installed program starts it (ADR-0169)."""
+        begun = [
+            child
+            for thread in Path(f"/proc/{running.pid}/task").iterdir()
+            for child in (thread / "children").read_text().split()
+        ]
+        assert len(begun) == 1, begun
+        return int(begun[0])
+
+    def loses_power(self, running: subprocess.Popen[bytes]) -> None:
+        """Both programs are gone in the middle of what they did, and neither is told."""
+        agent = self.agent(running)
+        running.kill()
+        os.kill(agent, signal.SIGKILL)
+        running.wait()
 
     def allows(self, adapter: str, label: str, **values: str) -> None:
         """Its owner lets DCS read something, on the agent's local page."""
@@ -262,25 +347,58 @@ class Office:
         return None
 
     async def ask(self, agent: dict[str, Any], **spec: Any) -> pb.JobFinished:
-        """One job as the acquire worker writes it, and its end. Asked for by a person: office hours do not hold it."""
-        job_id = await seed_bridge_job(
+        """One job as the acquire worker writes it, and its end."""
+        return await self.ended(await self.asked(agent, **spec))
+
+    async def asked(self, agent: dict[str, Any], **spec: Any) -> uuid.UUID:
+        """A job is there to be done. Asked for by a person: office hours do not hold it."""
+        return await seed_bridge_job(
             self.cluster,
             self.org["id"],
             uuid.UUID(agent["id"]),
             resource_id=uuid.UUID(agent["resources"][0]["id"]),
             kind=next(iter(spec)),
             spec=pb.Job(run_now=True, **spec).SerializeToString(),
-            max_bytes=64 << 20,
+            max_bytes=1 << 30,
         )
 
-        async def ended() -> BridgeJob | None:
-            async with self.control.state.db.org_tx(uuid.UUID(self.org["id"]), None) as s:
-                job: BridgeJob | None = await s.scalar(
-                    select(BridgeJob).where(BridgeJob.id == job_id, BridgeJob.status == "finished")
-                )
-                return job
+    async def job(self, job_id: uuid.UUID) -> BridgeJob:
+        async with self.control.state.db.org_tx(uuid.UUID(self.org["id"]), None) as s:
+            found: BridgeJob = (await s.scalars(select(BridgeJob).where(BridgeJob.id == job_id))).one()
+            return found
 
-        return pb.JobFinished.FromString((await until("the job has ended", ended, 60)).result)
+    async def ended(self, job_id: uuid.UUID, within: float = 60) -> pb.JobFinished:
+        async def result() -> bytes | None:
+            job = await self.job(job_id)
+            return job.result if job.status == "finished" else None
+
+        return pb.JobFinished.FromString(await until("the job has ended", result, within))
+
+    async def document(self, s3_client: Any, finished: pb.JobFinished, part: pb.Part, into: Path) -> Path:
+        """What a part of the answer brought, joined of its pieces as the acquire worker does it."""
+        acquire = Database(
+            self.cluster.control("dcs_control_acquire"), pool_size=1
+        )  # the login that may read them
+        try:
+            async with acquire.org_tx(uuid.UUID(self.org["id"]), None) as s:
+                wanted = select(BridgeChunk).where(
+                    BridgeChunk.job_id == uuid.UUID(finished.job_id), BridgeChunk.attempt == finished.attempt
+                )
+                pieces = {
+                    c.index: Piece(c.size, bytes(c.sha256), c.compression) for c in await s.scalars(wanted)
+                }
+        finally:
+            await acquire.dispose()
+
+        def fetch(index: int) -> bytes:
+            job, tenant = finished.job_id, self.org["tenant_id"]
+            key = bridge_chunk_key("staging/", tenant, job, finished.attempt, index)
+            data: bytes = s3_client.get_object(Bucket="dcs-test", Key=key)["Body"].read()
+            return data
+
+        with into.open("wb") as out:
+            join(part, pieces, fetch, out, threading.Event())
+        return into
 
 
 async def until(what: str, check: Callable[[], Awaitable[Any]], within: float = 30) -> Any:
